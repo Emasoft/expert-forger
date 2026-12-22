@@ -1,0 +1,17 @@
+{
+  "name": "expert-forger",
+  "version": "0.3.0",
+  "description": "Turns a subject or document corpus into a validated, security-scanned expert-agent plugin (agent + routed skills) using a gated SEARCH->INGEST->SECURITY->CHUNK->INDEX->DECIDE->DRAFT->VERIFY->VALIDATE->AUDIT loop.",
+  "author": {
+    "name": "Expert Forger"
+  },
+  "license": "MIT AND Apache-2.0",
+  "keywords": [
+    "agent-builder",
+    "plugin",
+    "knowledge",
+    "rag",
+    "security",
+    "skills"
+  ]
+}

@@ -1,0 +1,9 @@
+.DS_Store
+__pycache__/
+.janitor/
+.trashcan/
+.claude/
+*_dev/
+# forge workspaces can hold copyrighted corpora
+/forge/
+.env

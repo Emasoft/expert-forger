@@ -1,0 +1,13 @@
+Bundled from anthropics/claude-plugins-official, plugins/plugin-dev (v0.1.2), commit c9308d8f85c0dd11919e9c9620743e5246980241.
+Licensed under the Apache License, Version 2.0 (see LICENSE in this directory).
+Bundled components (content unmodified except where listed in MODIFICATIONS below):
+  skills/plugin-structure, skills/skill-development, skills/agent-development,
+  skills/command-development, skills/hook-development, skills/mcp-integration,
+  skills/plugin-settings, agents/plugin-validator.md, agents/skill-reviewer.md,
+  agents/agent-creator.md
+MODIFICATIONS:
+  - agents/plugin-validator.md, agents/skill-reviewer.md, agents/agent-creator.md: the multi-line
+    (block-scalar) description was converted to a single-line description with one inline <example>,
+    and the original <example> blocks were moved verbatim into a "When to invoke" section at the top
+    of the body. Reason: plugin-dev's own validate-agent.sh cannot parse block-scalar descriptions.
+    System prompt text is otherwise unchanged.
