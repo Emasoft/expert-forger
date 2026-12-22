@@ -1,0 +1,41 @@
+---
+trdd-id: BZJKBEMO
+title: Loss-free ingestion of books, documents, skills and code with stable provenance
+column: todo
+status: tasked
+created: 2026-12-23T00:34:49+0100
+updated: 2026-12-23T00:34:49+0100
+current-owner: main-agent@expert-forger
+created-by: main-agent@expert-forger
+task-type: feature
+min-approval-requirement: none
+assignee: main-agent@expert-forger
+mandate: true
+mandated-by: user
+approved: true
+approval-judge: main-agent@expert-forger
+approval-datetime: 2026-12-23T00:34:49+0100
+---
+
+# Loss-free ingestion of books, documents, skills and code with stable provenance
+
+## Problem (reproduced 2026-12-23 on a small corpus)
+- epub, docx, pptx, notebooks and all source code were rejected as UNSUPPORTED, so books and skill scripts were lost.
+- `# comment` lines inside code fences were taken for headings: code blocks were split and heading trails corrupted.
+- Headings containing navigation, cookie, license, footer were auto-dropped: a "NavigationStack" and a "Cookie authentication" section vanished. Short rules ("Never call A before B") were dropped as tiny.
+- Chunk ids were positional: adding one source shifted every id and silently re-assigned earlier decisions.
+- `.git` internals were ingested; a symlink in the corpus pulled in a file from outside it.
+- PDF: no page numbers, scanned pages detected per document instead of per page, no heading detection.
+- No link from a chunk to its source, date, version or licence.
+
+## Design
+One `ingest` step: read-only converters (standard library first; pdftotext, tesseract and pandoc when present), page markers, running header removal, fence-aware chunking that packs small sections together, content-hash ids, exact duplicates merged with provenance, near duplicates flagged. Symlinks and VCS folders are refused. Unreadable files are listed as gaps, never ignored.
+
+## Acceptance
+- [ ] Tests cover every defect above
+- [ ] Ids survive adding and removing sources
+- [ ] Every chunk resolves to source, location and licence
+
+## Approval log
+
+- 2026-12-23T00:34:49+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

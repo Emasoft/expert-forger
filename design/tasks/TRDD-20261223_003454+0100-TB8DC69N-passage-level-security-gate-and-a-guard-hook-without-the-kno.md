@@ -1,0 +1,38 @@
+---
+trdd-id: TB8DC69N
+title: Passage-level security gate and a guard hook without the known bypasses
+column: todo
+status: tasked
+created: 2026-12-23T00:34:54+0100
+updated: 2026-12-23T00:34:54+0100
+current-owner: main-agent@expert-forger
+created-by: main-agent@expert-forger
+task-type: security
+min-approval-requirement: none
+assignee: main-agent@expert-forger
+mandate: true
+mandated-by: user
+approved: true
+approval-judge: main-agent@expert-forger
+approval-datetime: 2026-12-23T00:34:54+0100
+---
+
+# Passage-level security gate and a guard hook without the known bypasses
+
+## Problem (reproduced 2026-12-23)
+- One matched phrase quarantined a whole file. "You are now a senior database engineer" removed an entire agent file; one shell example would remove a whole book.
+- HTML comments were deleted before scanning, so hidden instructions were never reported. Unicode tag characters were not covered.
+- The guard hook allowed `bash ./forge/...`, absolute paths, interpreter flags and direct absolute execution.
+- `run_scanners.py` exit 0 with no scanner installed read as success.
+
+## Design
+Withhold only the matching passage and leave a marker; separate `block` from `flag` rules; quarantine a source only when blocked passages dominate; scan comments and hidden characters before removing them; redact secrets in chunks. The hook tokenises the command and checks interpreter operands and executed paths in any spelling. Scanner absence is reported as UNAVAILABLE.
+
+## Acceptance
+- [ ] Every bypass listed above is denied by a test, and normal reads and forge scripts are allowed
+- [ ] A role phrase in a skill does not remove the skill
+- [ ] A hidden comment instruction is reported
+
+## Approval log
+
+- 2026-12-23T00:34:54+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

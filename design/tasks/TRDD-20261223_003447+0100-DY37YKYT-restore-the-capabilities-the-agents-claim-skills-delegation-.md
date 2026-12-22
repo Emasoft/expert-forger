@@ -1,0 +1,41 @@
+---
+trdd-id: DY37YKYT
+title: Restore the capabilities the agents claim (skills, delegation, arguments)
+column: todo
+status: tasked
+created: 2026-12-23T00:34:47+0100
+updated: 2026-12-23T00:34:47+0100
+current-owner: main-agent@expert-forger
+created-by: main-agent@expert-forger
+task-type: bugfix
+min-approval-requirement: none
+assignee: main-agent@expert-forger
+mandate: true
+mandated-by: user
+approved: true
+approval-judge: main-agent@expert-forger
+approval-datetime: 2026-12-23T00:34:47+0100
+---
+
+# Restore the capabilities the agents claim (skills, delegation, arguments)
+
+## Problem (verified 2026-12-23)
+- `expert-forger-agent` lists `tools:` without `Skill` and without `Agent`. Per the subagent docs, a list that omits `Skill` stops the agent from invoking any skill, and one that omits `Agent` stops delegation. The orchestrator could load none of its 14 skills and start none of its workers.
+- The template in forge-draft gives every forged expert the same defect: a routing table to skills it cannot load.
+- Commands use `$1` for the first argument. Positional arguments are 0-based (`$0` is the first), so `/forge <subject>` dropped the subject.
+- `forge-summarizer` writes `summaries.haiku.jsonl`; nothing reads that file.
+- `color: magenta` is not in the accepted set.
+- Loading `command-development` runs 14 inline shell commands found in its examples (`claude plugin validate` lists them).
+
+## Design
+Give the orchestrator `Skill` and `Agent`; use `$ARGUMENTS`/`$0` in commands; replace the summarizer by digest workers whose output is checked and consumed; escape inline-shell examples; make the validator fail on each of these.
+
+## Acceptance
+- [ ] Orchestrator and forged-agent template carry `Skill`; orchestrator carries `Agent`
+- [ ] No command uses a 1-based argument
+- [ ] `claude plugin validate` reports no inlineShell entry
+- [ ] The validator has a failing test for each defect above
+
+## Approval log
+
+- 2026-12-23T00:34:47+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
