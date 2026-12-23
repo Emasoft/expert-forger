@@ -22,7 +22,7 @@ Conflicts, starting with the pairs the packet lists:
 - State the winner. Mention the losing value only if readers will meet it: "Older guides give 0.05; the official value is 0.01."
 - The packet ends with a list "Community statement: firm statements on the same matter". Firm means official, standard, changelog, book or paper. Write one line for each entry in `<topic>.compared.tsv`: community id, tab, verdict, tab, the firm id that decided it, tab, reason. Verdicts:
   - `same`: the firm statement says it too. Cite both in one mark.
-  - `overruled`: following the community statement would go against the firm one, or the firm one shows a unit, scope or condition that the community statement gets wrong ("per connection" where it is per operation), or a newer way replaces the workaround. Drop it with `overruled by <id>`, together with every formula or example built on the same mistake.
+  - `overruled`: following the community statement would go against the firm one, or the firm one shows a unit, scope or condition that the community statement gets wrong (a dose "per meal" where the label says per day), or a newer way replaces it. Drop it with `overruled by <id>`, together with every formula or example built on the same mistake.
   - `apart`: both can be followed at the same time without contradiction. Say in the reason in what they differ. "Different conditions" is not a reason: name them.
 - Never put a claim that only the community statement makes under a mark that also cites a firm one: a script labels what is unconfirmed by its mark. Do not write such labels yourself.
 
