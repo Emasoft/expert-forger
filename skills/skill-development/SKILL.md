@@ -193,7 +193,7 @@ To complete SKILL.md body, answer the following questions:
 
 **Shell injection:** BANG followed by a backticked command, at line start or after whitespace, runs when the skill loads, also inside examples and code fences (BANG stands for an exclamation mark).
 
-**Keep SKILL.md lean:** Target 1,500-2,000 words for the body, under 500 lines. Move detailed content to references/:
+**Keep SKILL.md lean:** Stay under 500 lines; there is no minimum. Every line is paid on each load. Move detailed content to references/:
 - Detailed patterns → `references/patterns.md`
 - Advanced techniques → `references/advanced.md`
 - Migration guides → `references/migration.md`
@@ -204,6 +204,8 @@ To complete SKILL.md body, answer the following questions:
 ## Additional Resources
 
 ### Reference Files
+
+- `references/mistakes-and-layouts.md`: common mistakes with before and after, folder layouts for minimal to complete skills, examples from plugin-dev
 
 For detailed patterns and techniques, consult:
 - **`references/patterns.md`** - Common patterns
@@ -223,7 +225,7 @@ Working examples in `examples/`:
 2. **Validate SKILL.md**: Frontmatter parses (`claude plugin validate <path>`) and has a `description`
 3. **Check trigger phrases**: Description includes specific user queries
 4. **Verify writing style**: Body uses imperative/infinitive form, not second person
-5. **Test progressive disclosure**: SKILL.md is lean (~1,500-2,000 words), detailed content in references/
+5. **Test progressive disclosure**: SKILL.md is lean (under 500 lines), detailed content in references/
 6. **Check references**: All referenced files exist
 7. **Validate examples**: Examples are complete and correct
 8. **Test scripts**: Scripts are executable and work correctly
@@ -298,30 +300,6 @@ claude --plugin-dir /path/to/plugin
 # Verify skill loads correctly
 ```
 
-## Examples from Plugin-Dev
-
-Study the skills in this plugin as examples of best practices:
-
-**hook-development skill:**
-- Excellent trigger phrases: "create a hook", "add a PreToolUse hook", etc.
-- Lean SKILL.md (1,651 words)
-- 3 references/ files for detailed content
-- 3 examples/ of working hooks
-- 3 scripts/ utilities
-
-**agent-development skill:**
-- Strong triggers: "create an agent", "agent frontmatter", etc.
-- Focused SKILL.md (1,438 words)
-- References include the AI generation prompt from Claude Code
-- Complete agent examples
-
-**plugin-settings skill:**
-- Specific triggers: "plugin settings", ".local.md files", "YAML frontmatter"
-- References show real implementations (multi-agent-swarm, ralph-loop)
-- Working parsing scripts
-
-Each demonstrates progressive disclosure and strong triggering.
-
 ## Progressive Disclosure in Practice
 
 ### What Goes in SKILL.md
@@ -333,7 +311,7 @@ Each demonstrates progressive disclosure and strong triggering.
 - Pointers to references/examples/scripts
 - Most common use cases
 
-**Keep under 500 lines, ideally 1,500-2,000 words**
+**Keep under 500 lines; shorter is better**
 
 ### What Goes in references/
 
@@ -437,7 +415,7 @@ Before finalizing a skill:
 
 **Content Quality:**
 - [ ] SKILL.md body uses imperative/infinitive form
-- [ ] Body is focused and lean (1,500-2,000 words ideal, SKILL.md under 500 lines)
+- [ ] Body is focused and lean (SKILL.md under 500 lines, no padding)
 - [ ] Detailed content moved to references/
 - [ ] Examples are complete and working
 - [ ] Scripts are executable and documented
@@ -455,143 +433,12 @@ Before finalizing a skill:
 - [ ] No duplicated information across files
 - [ ] References load when needed
 
-## Common Mistakes to Avoid
-
-### Mistake 1: Weak Trigger Description
-
-❌ **Bad:**
-```yaml
-description: Provides guidance for working with hooks.
-```
-
-**Why bad:** Vague, no specific trigger phrases, not third person
-
-✅ **Good:**
-```yaml
-description: This skill should be used when the user asks to "create a hook", "add a PreToolUse hook", "validate tool use", or mentions hook events. Provides comprehensive hooks API guidance.
-```
-
-**Why good:** Third person, specific phrases, concrete scenarios
-
-### Mistake 2: Too Much in SKILL.md
-
-❌ **Bad:**
-```
-skill-name/
-└── SKILL.md  (8,000 words - everything in one file)
-```
-
-**Why bad:** Bloats context when skill loads, detailed content always loaded
-
-✅ **Good:**
-```
-skill-name/
-├── SKILL.md  (1,800 words - core essentials)
-└── references/
-    ├── patterns.md (2,500 words)
-    └── advanced.md (3,700 words)
-```
-
-**Why good:** Progressive disclosure, detailed content loaded only when needed
-
-### Mistake 3: Second Person Writing
-
-❌ **Bad:**
-```markdown
-You should start by reading the configuration file.
-You need to validate the input.
-You can use the grep tool to search.
-```
-
-**Why bad:** Second person, not imperative form
-
-✅ **Good:**
-```markdown
-Start by reading the configuration file.
-Validate the input before processing.
-Use the grep tool to search for patterns.
-```
-
-**Why good:** Imperative form, direct instructions
-
-### Mistake 4: Missing Resource References
-
-❌ **Bad:**
-```markdown
-# SKILL.md
-
-[Core content]
-
-[No mention of references/ or examples/]
-```
-
-**Why bad:** Claude doesn't know references exist
-
-✅ **Good:**
-```markdown
-# SKILL.md
-
-[Core content]
-
-## Additional Resources
-
-### Reference Files
-- **`references/patterns.md`** - Detailed patterns
-- **`references/advanced.md`** - Advanced techniques
-
-### Examples
-- **`examples/script.sh`** - Working example
-```
-
-**Why good:** Claude knows where to find additional information
-
-## Quick Reference
-
-### Minimal Skill
-
-```
-skill-name/
-└── SKILL.md
-```
-
-Good for: Simple knowledge, no complex resources needed
-
-### Standard Skill (Recommended)
-
-```
-skill-name/
-├── SKILL.md
-├── references/
-│   └── detailed-guide.md
-└── examples/
-    └── working-example.sh
-```
-
-Good for: Most plugin skills with detailed documentation
-
-### Complete Skill
-
-```
-skill-name/
-├── SKILL.md
-├── references/
-│   ├── patterns.md
-│   └── advanced.md
-├── examples/
-│   ├── example1.sh
-│   └── example2.json
-└── scripts/
-    └── validate.sh
-```
-
-Good for: Complex domains with validation utilities
-
 ## Best Practices Summary
 
 ✅ **DO:**
 - Use third-person in description ("This skill should be used when...")
 - Include specific trigger phrases ("create X", "configure Y")
-- Keep SKILL.md lean (1,500-2,000 words)
+- Keep SKILL.md lean (under 500 lines)
 - Use progressive disclosure (move details to references/)
 - Write in imperative/infinitive form
 - Reference supporting files clearly
@@ -602,7 +449,7 @@ Good for: Complex domains with validation utilities
 ❌ **DON'T:**
 - Use second person anywhere
 - Have vague trigger conditions
-- Put everything in SKILL.md (>3,000 words without references/)
+- Put everything in SKILL.md (over 500 lines without references/)
 - Write in second person ("You should...")
 - Leave resources unreferenced
 - Include broken or incomplete examples
@@ -634,7 +481,7 @@ To create a skill for your plugin:
 3. **Create structure**: `mkdir -p skills/skill-name/{references,examples,scripts}`
 4. **Write SKILL.md**:
    - Frontmatter with third-person description and trigger phrases
-   - Lean body (1,500-2,000 words) in imperative form
+   - Lean body in imperative form
    - Reference supporting files
 5. **Add resources**: Create references/, examples/, scripts/ as needed
 6. **Validate**: Check description, writing style, organization
