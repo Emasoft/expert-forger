@@ -20,6 +20,9 @@ BOOK = ("# Vacuum\n\nDead rows accumulate quietly until the visibility map is st
         "which is why the scale factor of 0.01 matters so much for tables that change all day long.")
 
 
+BY = ("--model", "haiku", "--grader", "sonnet stand-in")  # what only the forger knows about an exam run by subagents
+
+
 class Built(ForgeCase):
     licence = "All rights reserved"
 
@@ -60,7 +63,8 @@ class Built(ForgeCase):
         exam.check(self.ws)
         packet = self.ws.exam / "key-review.md"
         if packet.exists():
-            write_text(self.ws.exam / "key-review.jsonl", "".join(json.dumps({"block": b, "verdict": verdict, "reason": "says more"}) + "\n" for b in re.findall(r"(?m)^=== (k\w+)", packet.read_text())))
+            done = self.ws.exam / "key-review.jsonl"  # a reader keeps the lines of earlier rounds
+            write_text(done, (done.read_text() if done.exists() else "") + "".join(json.dumps({"block": b, "verdict": verdict, "reason": "says more"}) + "\n" for b in re.findall(r"(?m)^=== (k\w+)", packet.read_text())))
 
     def answers(self, text="An answer."):
         for arm in "ab":
@@ -287,12 +291,15 @@ class Exam(Built):
     def put(self, qs):
         write_text(self.ws.exam / "questions.jsonl", "".join(json.dumps(q) + "\n" for q in qs))
 
-    def grade(self, expert, baseline):
+    def graded(self, expert, baseline):
         self.keys()
         exam.sheet(self.ws)
         self.answers()
         rows = [{"id": f"q{i + 1}", "arm": arm, "pass": p} for arm, ps in (("a", expert), ("b", baseline)) for i, p in enumerate(ps)]
         write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
+
+    def grade(self, expert, baseline):
+        self.graded(expert, baseline)
         return exam.score(self.ws, None)
     def test_questions_are_checked(self):
         self.assertIn("2 keys wait for a second reader", exam.check(self.ws)[0])
@@ -334,7 +341,7 @@ class Exam(Built):
 
     def test_a_refused_score_replaces_the_pass_on_record(self):
         self.grade([True, True], [True, False])
-        run = ["-w", str(self.ws.root), "exam-score"]
+        run = ["-w", str(self.ws.root), "exam-score", *BY]
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(cli.main(run), 0)
             self.put([{**self.qs[0], "question": "Something else?"}, self.qs[1]])
@@ -344,7 +351,7 @@ class Exam(Built):
     def test_an_exam_does_not_cover_later_edits(self):
         draft.assemble(self.ws, False)
         self.grade([True, True], [True, False])
-        run = ["-w", str(self.ws.root), "exam-score"]
+        run = ["-w", str(self.ws.root), "exam-score", *BY]
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(cli.main(run), 0)
         self.assertTrue(audit.examined(self.ws, self.out))
@@ -480,9 +487,61 @@ class Exam(Built):
 
     def scored(self):
         """An exam run by subagents, scored through the command line."""
-        self.grade([True, True], [True, False])
+        self.graded([True, True], [True, False])
+        self.score_again()
+
+    def score_again(self):
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(cli.main(["-w", str(self.ws.root), "exam-score"]), 0)
+            self.assertEqual(cli.main(["-w", str(self.ws.root), "exam-score", *BY]), 0)
+
+    def audited(self):
+        audit.audit(self.ws, self.out)
+        return (self.out / "AUDIT.md").read_text()
+
+    def test_the_audit_names_the_conditions_and_every_hand_out(self):
+        draft.assemble(self.ws, False)
+        self.assertNotIn("## Exam", self.audited())
+        self.graded([True, True], [True, False])  # answered and graded, but never scored: a voided run
+        self.put([{**self.qs[0], "must": ["scale factor of 0.01 on busy tables"]}, self.qs[1]])
+        self.scored()
+        text = self.audited()
+        self.assertIn("By subagents: one run per question and arm; examinees haiku, grader sonnet stand-in, as stated by the forger.", text)
+        self.assertRegex(text, r"- Hand-out 1, \S+, to subagents: 2 questions; no valid score\n- Hand-out 2, \S+, to subagents: 2 questions, question or key changed: q1; passed: uses its corpus: expert 100%")
+        self.assertIn("| Vacuum tuning | uses its corpus | 2 | 2 | 1 of 2 |", text)
+        self.score_again()
+        self.assertRegex(self.audited(), r"passed: uses its corpus: .*; scored again, passed: uses its corpus")
+
+    def test_a_score_of_subagents_needs_their_models(self):
+        self.scored()
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(cli.main(["-w", str(self.ws.root), "exam-score", "--model", "haiku"]), 2)
+        self.assertIn("--grader", err.getvalue())
+        self.assertEqual(audit.last(self.ws, "exam-score")["exit"], 0, "a forgotten option voids no score")
+
+    def test_the_audit_names_the_conditions_of_an_official_run(self):
+        draft.assemble(self.ws, False)
+        self.keys()
+        exam.export(self.ws, self.out)
+        path = self.tmp / "result.json"
+
+        def conditions(**suite):
+            run = {"error": None}
+            write_json(path, {"schemaVersion": 1, "claudeVersion": "2.1.354", "partial": False, "suite": suite, "cases": [
+                {"name": f"exam-q{i}", "aggregates": {"score": 1.0, "delta": 0.5}, "arms": {"with": [run, run], "without": [run, {"error": "rate limit"}]}} for i in (1, 2)]})
+            exam.score(self.ws, path)
+            return self.audited()
+
+        self.assertIn("By official evals: 2 runs per question and arm; examinees haiku, judge sonnet; Claude Code 2.1.354. 2 of 8 runs ended with an error and still count.",
+                      conditions(modelOverride="haiku", judgeModel="sonnet"))
+        self.assertIn("examinees with the default model, judge with the default model", conditions())
+        self.assertIn("to official evals", self.audited())
+
+    def test_a_score_without_a_recorded_hand_out_says_so(self):
+        draft.assemble(self.ws, False)
+        self.graded([True, True], [True, False])
+        (self.ws.exam / "history.jsonl").unlink()  # as in a run that an older version handed out
+        self.score_again()
+        self.assertIn("- An earlier hand-out that is not on record; passed: uses its corpus", self.audited())
 
     def cases(self):
         return sorted(p.parent.name for p in self.out.glob("evals/*/prompt.md"))
@@ -608,7 +667,7 @@ class FieldExam(Built):
         draft.assemble(self.ws, False)
         self.page()
         self.field()
-        run = ["-w", str(self.ws.root), "exam-score"]
+        run = ["-w", str(self.ws.root), "exam-score", *BY]
 
         def score(**passed):
             self.keys()
@@ -698,7 +757,7 @@ class FieldExam(Built):
         self.answers()
         write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps({"id": q, "arm": a, "pass": a == "a"}) + "\n" for q in ("q1", "q2") for a in "ab"))
         with contextlib.redirect_stdout(io.StringIO()):
-            cli.main(["-w", str(self.ws.root), "exam-score"])
+            cli.main(["-w", str(self.ws.root), "exam-score", *BY])
         audit.audit(self.ws, self.out)
         self.assertIn("beyond the corpus was not examined: the field has no official source", (self.out / "AUDIT.md").read_text())
 

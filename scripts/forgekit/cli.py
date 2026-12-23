@@ -53,7 +53,8 @@ def build():
     cmd("exam-check", "verify the exam questions", ("--no-field", {"metavar": "REASON", "help": "examine without questions from the map alone; the audit says why"}))
     cmd("exam-sheet", "write the questions without the answers")
     cmd("exam-export", "write official eval cases", ("plugin", {"nargs": "?"}))
-    cmd("exam-score", "score the exam", ("--result", {"help": "aggregate-result.json of claude plugin eval; default: exam/grades.jsonl"}), ("--expert", {"default": "a", "help": "arm of the plugin in grades.jsonl"}))
+    cmd("exam-score", "score the exam", ("--result", {"help": "aggregate-result.json of claude plugin eval; default: exam/grades.jsonl"}), ("--expert", {"default": "a", "help": "arm of the plugin in grades.jsonl"}),
+        ("--model", {"help": "without --result: the model that both examinees ran on"}), ("--grader", {"help": "without --result: the agent and model that graded"}))
     cmd("status", "progress and next step")
     cmd("bump", "count a fix loop (limit 3)", ("stage", {}))
     cmd("audit", "write AUDIT.md from the recorded results", ("plugin", {"nargs": "?"}))
@@ -80,9 +81,12 @@ def run(a):
         log_check(ws, name, 0 if result[1] else 1, "; ".join(lines))
         return result
 
-    def scored(fn):
+    def scored():
+        by = {"model": a.model, "grader": a.grader}
+        if not a.result and not all(by.values()):  # before anything is logged: a forgotten option voids no score
+            raise ForgeError("say who took and graded the exam, as it really was: exam-score --model MODEL --grader \"AGENT, MODEL\"; the audit names both")
         try:
-            return logged("exam-score", fn())
+            return logged("exam-score", exam.score(ws, a.result and Path(a.result), a.expert, by))
         except ForgeError as e:
             log_check(ws, "exam-score", 2, f"no valid score: {e}")  # an earlier pass must not stay on record
             raise
@@ -111,7 +115,7 @@ def run(a):
         "exam-check": lambda: logged("exam-check (questions and keys)", exam.check(ws, a.no_field)),
         "exam-sheet": lambda: (exam.sheet(ws), True),
         "exam-export": lambda: (exam.export(ws, audit.output(ws, a.plugin)), True),
-        "exam-score": lambda: scored(lambda: exam.score(ws, a.result and Path(a.result), a.expert)),
+        "exam-score": scored,
         "status": lambda: (audit.status(ws), True),
         "bump": lambda: audit.bump(ws, a.stage),
         "audit": lambda: (audit.audit(ws, audit.output(ws, a.plugin)), True),

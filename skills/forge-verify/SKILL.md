@@ -44,7 +44,7 @@ expert-forge exam-score --result <ws>/exam/result.json
    - expert: "Read <ws>/out/pg-expert/agents/pg-expert.md and act as that agent. Its skills are the folders in <ws>/out/pg-expert/skills: open them with Read as it directs. Read nothing else in <ws> except exam/sheet.md. Answer every question in <ws>/exam/sheet.md; write the answers under the same headings to <ws>/exam/answers-a.md."
    - baseline: "Answer every question in <ws>/exam/sheet.md from what you know. Open no other file and use no web tool. Write the answers under the same headings to <ws>/exam/answers-b.md."
 3. Start `forge-grader` with `questions.jsonl` and `field.jsonl` as the key, both answer files as arms `a` and `b`, output `<ws>/exam/grades.jsonl`. Do not say which is which.
-4. `expert-forge exam-score --expert a`.
+4. `expert-forge exam-score --expert a --model haiku --grader "forge-grader, haiku"`. Name the model the examinees really ran on, and who really graded, also when it was a stand-in: the audit repeats it.
 
 ## 3. Repair
 The score names weak topics and failed questions. Find where the answer was lost:
@@ -53,7 +53,7 @@ The score names weak topics and failed questions. Find where the answer was lost
 - used but wrong decision: the agent's way of working is too vague; sharpen it;
 - a failed field question: the corpus is thin or wrong there. Find a source on that map question, not the key page itself, and digest it. If a statement of the corpus contradicts the official answer, that statement is wrong: overrule it.
 
-Fix the cause for the whole topic. Never write the expected answer into the plugin because a question asked for it: that games the exam. Repeat only after `expert-forge bump EXAM`; after 3 loops report the score as it is.
+Fix the cause for the whole topic. Never write the expected answer into the plugin because a question asked for it: that games the exam. Repeat only after `expert-forge bump EXAM`; after 3 loops report the score as it is. The audit lists every hand-out, what came of it, and which questions or keys changed in between.
 
 `NO GAIN` means the plugin adds nothing on these questions. If they were fair, the honest result is that the model already knew this field, or that the corpus was too basic. `HARM` means the model knows the field better without the plugin: do not hand it over as an expert. Tell the user.
 

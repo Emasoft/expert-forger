@@ -701,12 +701,25 @@ def proof(atoms, ids):
     return "\n".join(f"{atoms[i]['text']}\n{atoms[i]['quote']}\n{atoms[i]['version']}" for i in ids if i in atoms)
 
 
+def left_aside(ws, topic):
+    """{statement: reason} for what the merger did not use. A row without a reason does not count."""
+    path = ws.merged / f"{topic}.dropped.tsv"
+    rows = [row.partition("\t") for row in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+    return {aid.strip(): reason.strip() for aid, _, reason in rows if aid.strip() and reason.strip()}
+
+
+def high_drops(ws, atoms):
+    """(statement, reason) for each high-value one that was dropped for another reason than being a duplicate."""
+    topics = sorted({a["topic"] for a in atoms.values()})
+    return [(atoms[i], why) for t in topics for i, why in left_aside(ws, t).items() if i in atoms and atoms[i]["value"] == "high" and not why.startswith("duplicate")]
+
+
 def check_merge(ws):
     """Every atom is cited or dropped with a reason, and every paragraph cites atoms that hold its numbers."""
     atoms = {a["id"]: a for a in read_jsonl(ws.need(ws.atoms, "run check-atoms first"))}
     firm, weak = firm_ids(ws), unconfirmed(ws)
-    lines, failed = [], 0
-    for topic in sorted({a["topic"] for a in atoms.values()}):
+    lines, failed, used, left_out, topics = [], 0, 0, 0, sorted({a["topic"] for a in atoms.values()})
+    for topic in topics:
         mine = {k for k, a in atoms.items() if a["topic"] == topic}
         path = ws.merged / f"{topic}.md"
         if not path.exists():
@@ -741,12 +754,7 @@ def check_merge(ws):
         if re.search(r"(?im)^#{1,6} .*not covered", text):
             problems.append(f"write open questions in {topic}.questions.tsv, not in a section: assemble adds the list")
         problems += question_problems(ws, topic, cited)
-        drop_file, dropped = ws.merged / f"{topic}.dropped.tsv", {}
-        if drop_file.exists():
-            for row in drop_file.read_text(encoding="utf-8").splitlines():
-                aid, _, reason = row.partition("\t")
-                if aid.strip() and reason.strip():
-                    dropped[aid.strip()] = reason.strip()
+        dropped = left_aside(ws, topic)
         verdicts = compared(ws, topic)
         mixed = {i for m in CITE.findall(text) for i in [{x.strip() for x in m.split(",")}] if i & weak and i & firm for i in i & weak if verdicts.get(i, ("",))[0] != "same"}
         for aid, reason in dropped.items():
@@ -762,9 +770,11 @@ def check_merge(ws):
         high = [a for a in dropped if a in atoms and atoms[a]["value"] == "high" and not dropped[a].startswith("duplicate")]
         note = f"; {len(high)} high-value atoms dropped: {' '.join(high[:10])}" if high else ""
         failed += bool(problems)
+        used, left_out = used + len(cited & mine), left_out + len(mine & dropped.keys())
         lines.append(f"{topic}: {'FAIL' if problems else 'ok'} cited {len(cited & mine)}/{len(mine)} dropped {len(dropped)} tokens {tokens(text)}{note}")
         lines += [f"  - {p}" for p in problems[:12]]
         lines += [f"  note: {n}" for n in apart]
         if mixed:
             lines.append(f"  note: cited beside firm statements, so shown as confirmed: {' '.join(sorted(mixed))}; right only if those say the same")
+    lines.insert(0, f"topics ok {len(topics) - failed} of {len(topics)}; statements cited {used} of {len(atoms)}, dropped {left_out}, of these high-value and not duplicates {len(high_drops(ws, atoms))}")
     return "\n".join(lines), not failed

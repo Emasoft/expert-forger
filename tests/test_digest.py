@@ -204,6 +204,24 @@ class Merge(ForgeCase):
         self.assertLess(text.index(self.one), text.index(self.two))
         self.assertIn(f"{self.one} vs {self.two}", text)
 
+    def test_the_first_line_covers_all_topics(self):
+        ok = self.merged(f"Use 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled by {self.one}\n")
+        self.assertEqual(ok[0].split("\n")[0], "topics ok 1 of 1; statements cited 1 of 2, dropped 1, of these high-value and not duplicates 0")
+        rows = read_jsonl(self.ws.atoms)
+        write_text(self.ws.atoms, "".join(json.dumps({**r, "value": "high"}) + "\n" for r in [*rows, {**rows[0], "id": "a0", "topic": "indexes"}]))
+        self.assertTrue(digest.check_merge(self.ws)[0].startswith("topics ok 1 of 2; statements cited 1 of 3, dropped 1, of these high-value and not duplicates 1\n"))
+
+    def test_the_audit_names_high_value_drops_with_their_reason(self):
+        rows = read_jsonl(self.ws.atoms)
+        write_text(self.ws.atoms, "".join(json.dumps({**r, "value": "high"}) + "\n" for r in rows))
+        self.merged(f"Use 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled by {self.one}\n")
+        write_text(self.ws.out / "x/.claude-plugin/plugin.json", "{}")
+        audit.audit(self.ws, self.ws.out / "x")
+        self.assertIn(f"- High-value statement dropped at merge: {rows[1]['text']} Reason: overruled by \"{rows[0]['text']}\"", (self.ws.out / "x/AUDIT.md").read_text())
+        self.merged(f"Use 0.01. <!-- a:{self.one} -->", f"{self.two}\tduplicate of {self.one}\n")
+        audit.audit(self.ws, self.ws.out / "x")
+        self.assertNotIn("High-value statement dropped", (self.ws.out / "x/AUDIT.md").read_text())
+
     def test_community_knowledge_is_listed_for_confirmation(self):
         digest.topic_packets(self.ws, 18000)
         packet = (self.ws.topics / "vacuum.md").read_text()
@@ -261,7 +279,7 @@ class Merge(ForgeCase):
         def listed(*merge, **kw):
             self.merged(*merge, **kw)
             audit.audit(self.ws, self.ws.out / "x")
-            return "factor to 0.05 on large tables" in (self.ws.out / "x/AUDIT.md").read_text()
+            return "factor to 0.05 on large tables" in (self.ws.out / "x/AUDIT.md").read_text().partition("## Not confirmed")[2]
 
         apart = f"Use 0.01. <!-- a:{self.one} -->\n\nSome use 0.05. <!-- a:{self.two} -->"
         self.assertTrue(listed(apart))

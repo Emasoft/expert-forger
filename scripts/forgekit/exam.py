@@ -3,11 +3,12 @@ import json
 import re
 import shlex
 import shutil
+import time
 from collections import defaultdict
 from pathlib import Path
 
 from . import digest, ingest, sources
-from .core import (NAME, ForgeError, Workspace, norm, read_json, read_jsonl, read_map, short_hash, unproven, write_json, write_text)
+from .core import (NAME, ForgeError, Workspace, append_jsonl, norm, read_json, read_jsonl, read_map, short_hash, unproven, write_json, write_text)
 from .sources import RANK
 
 PASS_ALL = 0.85   # share of questions the expert must pass
@@ -240,7 +241,7 @@ def ship_cases(ws, plugin):
 
 def export(ws, plugin):
     """Hand the exam out as official eval cases. The baseline arm answers the same question without the plugin."""
-    lock(ws)  # first: it checks the ids that become folder names
+    lock(ws, "official evals")  # first: it checks the ids that become folder names
     write_cases(ws, plugin)
     result, results = shlex.quote(str(ws.exam / "result.json")), shlex.quote(str(ws.exam / "results"))
     # By default the results land in the plugin. They hold every key and must not ship, nor lie where an expert can read them.
@@ -317,13 +318,19 @@ def fingerprints(ws):
     return {q["id"]: fingerprint(q) for q in load(ws)}
 
 
-def lock(ws):
+def record(ws, event, **more):
+    """The history of the exam. The audit shows all of it, so a pass cannot hide the attempts before it."""
+    append_jsonl(ws.exam / "history.jsonl", {"event": event, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **more})
+
+
+def lock(ws, way):
     """Freeze the exam at the moment it is handed out. An exam that fails its check is not handed out."""
     text, ok = check(ws)
     if not ok:
         raise ForgeError(f"the exam may not be handed out yet:\n{text}")
     (ws.exam / "scored.json").unlink(missing_ok=True)
     write_json(ws.exam / "locked.json", fingerprints(ws))
+    record(ws, "hand-out", way=way, keys=fingerprints(ws))
 
 
 def check_lock(ws, qs, answered):
@@ -350,7 +357,21 @@ def tally(qs, grades):
     return total, base, sum(g["expert"] for g in both) / len(both) - base, len(both)
 
 
-def score(ws, result, expert="a"):
+def conditions(result, by):
+    """How the exam was run, in one sentence. `by` holds the models of an exam by subagents, which no file records."""
+    if not result:
+        who = f"examinees {by['model']}, grader {by['grader']}, as stated by the forger" if by else "models not stated"
+        return f"By subagents: one run per question and arm; {who}."
+    data = read_json(result)
+    suite, arms = data.get("suite") or {}, [runs or [] for case in data.get("cases", []) for runs in (case.get("arms") or {}).values()]
+    counts, failed = sorted({len(runs) for runs in arms}), sum(bool(run.get("error")) for runs in arms for run in runs)
+    times = f"{' to '.join(map(str, sorted({counts[0], counts[-1]})))} run{'' if counts == [1] else 's'} per question and arm" if counts else "number of runs not recorded"
+    text = (f"By official evals: {times}; examinees {suite.get('modelOverride') or 'with the default model'}, judge {suite.get('judgeModel') or 'with the default model'}; "
+            f"Claude Code {data.get('claudeVersion', 'of unknown version')}.")
+    return text + (f" {failed} of {sum(map(len, arms))} runs ended with an error and still count." if failed else "")
+
+
+def score(ws, result, expert="a", by=None):
     """Two scores, one line each: what the expert makes of its corpus, and what it knows of the field the map describes."""
     grades = from_eval(result) if result else from_grades(ws, expert)
     qs = {q["id"]: q for q in load(ws)}
@@ -395,8 +416,55 @@ def score(ws, result, expert="a"):
         failed = [q["id"] for q in qs.values() if q["set"] == kind and grades.get(q["id"], {}).get("expert", 0) < 1]
         if failed:
             notes.append(f"{label}: {' '.join(failed)}")
+    passed = bool(ok and not weak and not missing)
     write_json(ws.exam / "scored.json", fingerprints(ws))
-    return "\n".join(lines + notes), ok and not weak and not missing
+    record(ws, "score", passed=passed, conditions=conditions(result, by), result=lines, topics=by_topic(ws, qs.values(), grades))
+    return "\n".join(lines + notes), passed
+
+
+def by_topic(ws, qs, grades):
+    """Rows for the audit: topic, part, questions, sum of the expert's grades, sum and number of the baseline's."""
+    rows = []
+    for t in read_map(ws):
+        for kind, label in (("corpus", "uses its corpus"), ("field", "knows the field")):
+            mine = [grades.get(q["id"], {}) for q in qs if q["topic"] == t["topic"] and q["set"] == kind]
+            base = [g["baseline"] for g in mine if "baseline" in g]
+            if mine:
+                rows.append([t["title"], label, len(mine), round(sum(g.get("expert", 0.0) for g in mine), 1), round(sum(base), 1), len(base)])
+    return rows
+
+
+def report(ws):
+    """Lines for the audit: the conditions and results of the last score, then every hand-out with what came of it."""
+    rounds, last = [], None
+    for e in read_jsonl(ws.exam / "history.jsonl"):
+        if e["event"] == "hand-out":
+            rounds.append((e, []))
+        else:
+            last = e
+            if not rounds:
+                rounds.append((None, []))
+            rounds[-1][1].append(("passed" if e["passed"] else "not passed") + ": " + "; ".join(e["result"]))
+    if not rounds:
+        return []
+    out = ["", "## Exam", ""]
+    if last:
+        out += [last["conditions"], "", "| Topic | Part | Questions | Expert passed | Without the plugin |", "|---|---|---|---|---|"]
+        out += [f"| {title} | {part} | {n} | {expert:g} | {f'{base:g} of {graded}' if graded else 'not graded'} |" for title, part, n, expert, base, graded in last["topics"]]
+        out += [""]
+    before = None
+    for n, (given, scores) in enumerate(rounds, 1):
+        came = "; scored again, ".join(scores) or "no valid score"
+        if not given:
+            out.append(f"- An earlier hand-out that is not on record; {came}")
+            continue
+        now, changed = given["keys"], []
+        if before is not None:
+            changed = [("question or key changed", [k for k in now if k in before and now[k] != before[k]]), ("new", [k for k in now if k not in before]), ("removed", [k for k in before if k not in now])]
+        note = "".join(f", {what}: {' '.join(ids)}" for what, ids in changed if ids)
+        out.append(f"- Hand-out {n}, {given['at'][:10]}, to {given['way']}: {len(now)} questions{note}; {came}")
+        before = now
+    return out
 
 
 def sheet(ws):
@@ -404,7 +472,7 @@ def sheet(ws):
     results = next(ws.out.glob("*/evals/results"), None)
     if results:
         raise ForgeError(f"move {results} out of the plugin first: its files hold the answer keys, and the expert reads the plugin folder")
-    lock(ws)
+    lock(ws, "subagents")
     for evals in ws.out.glob("*/evals"):
         remove_cases(evals)
     write_text(ws.exam / "sheet.md", "".join(f"## {q['id']}\n" + " ".join(q["question"].split()) + "\n\n" for q in load(ws)))
