@@ -24,8 +24,8 @@ Every Claude Code plugin follows this organizational pattern:
 ```
 plugin-name/
 ├── .claude-plugin/
-│   └── plugin.json          # Required: Plugin manifest
-├── commands/                 # Slash commands (.md files)
+│   └── plugin.json          # Optional: Plugin manifest
+├── commands/                 # Flat command files (.md); prefer skills/ for new plugins
 ├── agents/                   # Subagent definitions (.md files)
 ├── skills/                   # Agent skills (subdirectories)
 │   └── skill-name/
@@ -33,6 +33,13 @@ plugin-name/
 ├── hooks/
 │   └── hooks.json           # Event handler configuration
 ├── .mcp.json                # MCP server definitions
+├── .lsp.json                # LSP server definitions
+├── settings.json            # Defaults: only agent and subagentStatusLine
+├── bin/                      # Executables put on the Bash tool PATH
+├── workflows/                # Workflow .js files
+├── output-styles/            # Output style .md files
+├── themes/                   # Theme JSON files
+├── monitors/monitors.json    # Background monitors
 └── scripts/                 # Helper scripts and utilities
 ```
 
@@ -58,7 +65,8 @@ The manifest defines plugin metadata and configuration. Located at `.claude-plug
 **Name requirements:**
 - Use kebab-case format (lowercase with hyphens)
 - Must be unique across installed plugins
-- No spaces or special characters
+- No spaces, `@`, `:` or path separators
+- Names starting with `claude-`, `anthropic-`, `anthropics-` or `cc-plugin-` are rejected by `claude plugin validate`
 - Example: `code-review-assistant`, `test-runner`, `api-docs`
 
 ### Recommended Metadata
@@ -80,30 +88,32 @@ The manifest defines plugin metadata and configuration. Located at `.claude-plug
 }
 ```
 
-**Version format**: Follow semantic versioning (MAJOR.MINOR.PATCH)
+**Version format**: Semantic versioning (MAJOR.MINOR.PATCH) is recommended but not checked. Setting `version` keeps users on that version until you change it
 **Keywords**: Use for plugin discovery and categorization
 
 ### Component Path Configuration
 
-Specify custom paths for components (supplements default directories):
+Specify custom paths for components (each key replaces, adds to, or merges with its default location):
 
 ```json
 {
   "name": "plugin-name",
   "commands": "./custom-commands",
-  "agents": ["./agents", "./specialized-agents"],
+  "agents": ["./custom-agents/reviewer.md", "./custom-agents/tester.md"],
   "hooks": "./config/hooks.json",
   "mcpServers": "./.mcp.json"
 }
 ```
 
-**Important**: Custom paths supplement defaults—they don't replace them. Components in both default directories and custom paths will load.
+**Important**: `commands`, `agents`, `outputStyles`, `workflows`, `experimental.themes` and `experimental.monitors` replace their default folder. `skills` adds to `skills/`. `hooks`, `mcpServers` and `lspServers` merge with their default file. `agents` entries must be `.md` files.
 
 **Path rules:**
 - Must be relative to plugin root
 - Must start with `./`
 - Cannot use absolute paths
 - Support arrays for multiple locations
+
+**Other keys**: `displayName`, `metadata`, `defaultEnabled`, `dependencies`, `settings`, `skills`, `lspServers`, `outputStyles`, `workflows`, `channels`, `types` (mods), `experimental` (`themes`, `monitors`, `evals`) and `userConfig` (values Claude Code asks the user for; referenced as `${user_config.KEY}`).
 
 ## Component Organization
 
@@ -116,28 +126,27 @@ Specify custom paths for components (supplements default directories):
 **Example structure**:
 ```
 commands/
-├── review.md        # /review command
-├── test.md          # /test command
-└── deploy.md        # /deploy command
+├── review.md        # /plugin-name:review
+├── test.md          # /plugin-name:test
+└── deploy.md        # /plugin-name:deploy
 ```
 
 **File format**:
 ```markdown
 ---
-name: command-name
 description: Command description
 ---
 
 Command implementation instructions...
 ```
 
-**Usage**: Commands integrate as native slash commands in Claude Code
+**Usage**: A command runs as `/plugin-name:command`. Commands and skills are one mechanism; `commands/*.md` still works, but use `skills/` for new plugins
 
 ### Agents
 
 **Location**: `agents/` directory
 **Format**: Markdown files with YAML frontmatter
-**Auto-discovery**: All `.md` files in `agents/` load automatically
+**Auto-discovery**: All `.md` files in `agents/`, including subfolders, load automatically
 
 **Example structure**:
 ```
@@ -150,16 +159,17 @@ agents/
 **File format**:
 ```markdown
 ---
-description: Agent role and expertise
-capabilities:
-  - Specific task 1
-  - Specific task 2
+name: code-reviewer
+description: Agent role and when to use it
+tools: Read, Grep, Glob
 ---
 
 Detailed agent instructions and knowledge...
 ```
 
-**Usage**: Users can invoke agents manually, or Claude Code selects them automatically based on task context
+**Usage**: Users can invoke agents with `@agent-plugin-name:agent-name`, or Claude Code selects them automatically based on task context
+
+**Frontmatter**: `name`, `description`, `model`, `effort`, `maxTurns`, `tools`, `disallowedTools`, `skills`, `memory`, `background`, `omitClaudeMd`, `isolation` (`worktree` only), `color` (red, blue, green, yellow, purple, orange, pink, cyan). `permissionMode`, `hooks`, `mcpServers` and `initialPrompt` are ignored in plugin agents. `tools` is a comma-separated string or a list; without `Skill` the agent cannot invoke skills, and without `Agent` it cannot delegate
 
 ### Skills
 
@@ -185,9 +195,8 @@ skills/
 **SKILL.md format**:
 ```markdown
 ---
-name: Skill Name
+name: api-testing
 description: When to use this skill
-version: 1.0.0
 ---
 
 Skill instructions and guidance...
@@ -195,7 +204,7 @@ Skill instructions and guidance...
 
 **Supporting files**: Skills can include scripts, references, examples, or assets in subdirectories
 
-**Usage**: Claude Code autonomously activates skills based on task context matching the description
+**Usage**: Claude Code activates skills based on task context matching the description; users can also run `/plugin-name:skill-name`
 
 ### Hooks
 
@@ -215,18 +224,24 @@ hooks/
 **Configuration format**:
 ```json
 {
-  "PreToolUse": [{
-    "matcher": "Write|Edit",
-    "hooks": [{
-      "type": "command",
-      "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/validate.sh",
-      "timeout": 30
+  "hooks": {
+    "PreToolUse": [{
+      "matcher": "Write|Edit",
+      "hooks": [{
+        "type": "command",
+        "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/validate.sh\"",
+        "timeout": 30
+      }]
     }]
-  }]
+  }
 }
 ```
 
-**Available events**: PreToolUse, PostToolUse, Stop, SubagentStop, SessionStart, SessionEnd, UserPromptSubmit, PreCompact, Notification
+The top-level `"hooks"` key is required in `hooks/hooks.json`; a file with only the event map fails to load. An inline object in `plugin.json` is the event map itself.
+
+**Common events** (see the hooks reference for the full list): PreToolUse, PostToolUse, Stop, SubagentStop, SessionStart, SessionEnd, UserPromptSubmit, PreCompact, Notification
+
+**Hook types**: `command`, `http`, `mcp_tool`, `prompt`, `agent`. A `modules` key in the same file lists JavaScript hook modules (a mod).
 
 **Usage**: Hooks execute automatically in response to Claude Code events
 
@@ -257,11 +272,11 @@ hooks/
 
 ### ${CLAUDE_PLUGIN_ROOT}
 
-Use `${CLAUDE_PLUGIN_ROOT}` environment variable for all intra-plugin path references:
+Use the `${CLAUDE_PLUGIN_ROOT}` variable for all intra-plugin path references. `${CLAUDE_PLUGIN_DATA}` is a directory that survives updates (dependencies, caches, state) and `${CLAUDE_PROJECT_DIR}` is the project root:
 
 ```json
 {
-  "command": "bash ${CLAUDE_PLUGIN_ROOT}/scripts/run.sh"
+  "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/run.sh\""
 }
 ```
 
@@ -285,7 +300,7 @@ Use `${CLAUDE_PLUGIN_ROOT}` environment variable for all intra-plugin path refer
 
 **In manifest JSON fields** (hooks, MCP servers):
 ```json
-"command": "${CLAUDE_PLUGIN_ROOT}/scripts/tool.sh"
+"command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/tool.sh\""
 ```
 
 **In component files** (commands, agents, skills):
@@ -296,7 +311,7 @@ Reference scripts at: ${CLAUDE_PLUGIN_ROOT}/scripts/helper.py
 **In executed scripts**:
 ```bash
 #!/bin/bash
-# ${CLAUDE_PLUGIN_ROOT} available as environment variable
+# Exported to hook, MCP and LSP processes, not to commands Claude runs through the Bash tool
 source "${CLAUDE_PLUGIN_ROOT}/lib/common.sh"
 ```
 
@@ -305,9 +320,9 @@ source "${CLAUDE_PLUGIN_ROOT}/lib/common.sh"
 ### Component Files
 
 **Commands**: Use kebab-case `.md` files
-- `code-review.md` → `/code-review`
-- `run-tests.md` → `/run-tests`
-- `api-docs.md` → `/api-docs`
+- `code-review.md` → `/plugin-name:code-review`
+- `run-tests.md` → `/plugin-name:run-tests`
+- `api-docs.md` → `/plugin-name:api-docs`
 
 **Agents**: Use kebab-case `.md` files describing role
 - `test-generator.md`
@@ -346,13 +361,14 @@ Claude Code automatically discovers and loads components:
 4. **Skills**: Scans `skills/` for subdirectories containing `SKILL.md`
 5. **Hooks**: Loads configuration from `hooks/hooks.json` or manifest
 6. **MCP servers**: Loads configuration from `.mcp.json` or manifest
+7. **Others**: `.lsp.json`, `output-styles/`, `workflows/`, `themes/`, `monitors/monitors.json`, `bin/`, `settings.json`
 
 **Discovery timing**:
 - Plugin installation: Components register with Claude Code
 - Plugin enable: Components become available for use
-- No restart required: Changes take effect on next Claude Code session
+- No restart required: `/reload-plugins` applies changes in the running session
 
-**Override behavior**: Custom paths in `plugin.json` supplement (not replace) default directories
+**Override behavior**: `commands` and `agents` paths in `plugin.json` replace the default folders; `skills` paths add to it
 
 ## Best Practices
 
@@ -428,7 +444,7 @@ my-plugin/
 │   ├── hooks.json
 │   └── scripts/
 ├── .mcp.json          # External integrations
-└── scripts/           # Shared utilities
+└── scripts/           # Shared utilities (also optional: bin/, workflows/, output-styles/, themes/, monitors/)
 ```
 
 ### Skill-Focused Plugin
@@ -452,6 +468,7 @@ my-plugin/
 - Check YAML frontmatter syntax (commands, agents, skills)
 - Ensure skill has `SKILL.md` (not `README.md` or other name)
 - Confirm plugin is enabled in Claude Code settings
+- Run `claude plugin validate <plugin-dir>`
 
 **Path resolution errors**:
 - Replace all hardcoded paths with `${CLAUDE_PLUGIN_ROOT}`
@@ -463,13 +480,13 @@ my-plugin/
 - Confirm directories are at plugin root (not in `.claude-plugin/`)
 - Check file naming follows conventions (kebab-case, correct extensions)
 - Verify custom paths in manifest are correct
-- Restart Claude Code to reload plugin configuration
+- Run `/reload-plugins` to reload plugin configuration
 
 **Conflicts between plugins**:
 - Use unique, descriptive component names
-- Namespace commands with plugin name if needed
+- Commands, agents and skills are already namespaced with the plugin name
 - Document potential conflicts in plugin README
-- Consider command prefixes for related functionality
+- No command prefixes are needed
 
 ---
 

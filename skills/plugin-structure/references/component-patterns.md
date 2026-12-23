@@ -316,7 +316,6 @@ Separate files per event type:
 
 ```
 hooks/
-├── hooks.json              # Combines all
 ├── pre-tool-use.json      # PreToolUse hooks
 ├── post-tool-use.json     # PostToolUse hooks
 ├── stop.json              # Stop hooks

@@ -131,7 +131,8 @@ After test completion, offer to:
 ---
 name: code-reviewer
 description: Expert code reviewer specializing in identifying bugs, security issues, and improvement opportunities
-skills: code-standards
+skills:
+  - code-standards
 ---
 
 # Code Reviewer Agent
@@ -174,7 +175,8 @@ For each file reviewed:
 ---
 name: test-generator
 description: Generates comprehensive test suites from code analysis
-skills: testing-patterns
+skills:
+  - testing-patterns
 ---
 
 # Test Generator Agent

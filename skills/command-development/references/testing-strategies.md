@@ -96,8 +96,8 @@ fi
 # Check 'model' field if present
 if echo "$FRONTMATTER" | grep -q "^model:"; then
   MODEL=$(echo "$FRONTMATTER" | grep "^model:" | cut -d: -f2 | tr -d ' ')
-  if ! echo "sonnet opus haiku" | grep -qw "$MODEL"; then
-    echo "ERROR: Invalid model '$MODEL' (must be sonnet, opus, or haiku)"
+  if ! echo "sonnet opus haiku inherit" | grep -qw "$MODEL" && [[ "$MODEL" != claude-* ]]; then
+    echo "ERROR: Unknown model '$MODEL' (check it against /model)"
     exit 1
   fi
   echo "✓ Model field valid: $MODEL"
@@ -156,7 +156,7 @@ tail -f ~/.claude/debug-logs/latest
 ### Level 4: Argument Testing
 
 **What to test:**
-- Positional arguments work ($1, $2, etc.)
+- Positional arguments work ($0 is the first, $1 the second)
 - $ARGUMENTS captures all arguments
 - Missing arguments handled gracefully
 - Invalid arguments detected
@@ -166,8 +166,8 @@ tail -f ~/.claude/debug-logs/latest
 | Test Case | Command | Expected Result |
 |-----------|---------|-----------------|
 | No args | `/cmd` | Graceful handling or useful message |
-| One arg | `/cmd arg1` | $1 substituted correctly |
-| Two args | `/cmd arg1 arg2` | $1 and $2 substituted |
+| One arg | `/cmd arg1` | $0 substituted correctly |
+| Two args | `/cmd arg1 arg2` | $0 and $1 substituted |
 | Extra args | `/cmd a b c d` | All captured or extras ignored appropriately |
 | Special chars | `/cmd "arg with spaces"` | Quotes handled correctly |
 | Empty arg | `/cmd ""` | Empty string handled |
@@ -485,7 +485,7 @@ jobs:
 
 **Bash command edge cases:**
 ```markdown
-# Commands that might fail
+# Commands that fail: each aborts the whole command unless it ends in || true
 !`exit 1`
 !`false`
 !`command-that-does-not-exist`
@@ -657,11 +657,11 @@ claude --debug
 
 ```bash
 # Verify syntax
-grep '\$1' .claude/commands/my-command.md
+grep '\$0' .claude/commands/my-command.md
 grep '\$ARGUMENTS' .claude/commands/my-command.md
 
 # Test with simple command first
-echo "Test: \$1 and \$2" > .claude/commands/test-args.md
+echo "Test: \$0 and \$1" > .claude/commands/test-args.md
 ```
 
 **Issue: Bash commands not executing**

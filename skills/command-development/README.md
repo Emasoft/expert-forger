@@ -7,7 +7,7 @@ Comprehensive guidance on creating Claude Code slash commands, including file fo
 This skill provides knowledge about:
 - Slash command file format and structure
 - YAML frontmatter configuration fields
-- Dynamic arguments ($ARGUMENTS, $1, $2, etc.)
+- Dynamic arguments ($ARGUMENTS, $0, $1, etc.)
 - File references with @ syntax
 - Bash execution with !` syntax
 - Command organization and namespacing
@@ -34,7 +34,7 @@ Core skill content covering:
 - Troubleshooting
 
 **Plugin-Specific:**
-- ${CLAUDE_PLUGIN_ROOT} environment variable
+- ${CLAUDE_PLUGIN_ROOT} substitution
 - Plugin command discovery and organization
 - Plugin command patterns (configuration, template, multi-script)
 - Integration with plugin components (agents, skills, hooks)
@@ -52,7 +52,7 @@ Detailed documentation:
 
 - **plugin-features-reference.md**: Plugin-specific command features
   - Plugin command discovery and organization
-  - ${CLAUDE_PLUGIN_ROOT} environment variable usage
+  - ${CLAUDE_PLUGIN_ROOT} substitution and usage
   - Plugin command patterns (configuration, template, multi-script)
   - Integration with plugin agents, skills, and hooks
   - Validation patterns and error handling
@@ -122,7 +122,7 @@ allowed-tools: Read, Bash(git:*)
 ---
 
 Command prompt content with:
-- Arguments: $1, $2, or $ARGUMENTS
+- Arguments: $0, $1, or $ARGUMENTS
 - Files: @path/to/file
 - Bash: !`command here`
 ```
@@ -137,7 +137,7 @@ Command prompt content with:
 
 **Dynamic arguments:**
 - `$ARGUMENTS` - All arguments as single string
-- `$1`, `$2`, `$3` - Positional arguments
+- `$0`, `$1`, `$2` - Positional arguments (0-based; also `$ARGUMENTS[0]`)
 
 **File references:**
 - `@path/to/file` - Include file contents
@@ -150,8 +150,8 @@ Command prompt content with:
 | Field | Purpose | Example |
 |-------|---------|---------|
 | `description` | Brief description for /help | `"Review code for issues"` |
-| `allowed-tools` | Restrict tool access | `Read, Bash(git:*)` |
-| `model` | Specify model | `sonnet`, `opus`, `haiku` |
+| `allowed-tools` | Pre-approve tools (does not restrict) | `Read, Bash(git:*)` |
+| `model` | Specify model | `sonnet`, `opus`, `haiku`, a full model ID, or `inherit` |
 | `argument-hint` | Document arguments | `[pr-number] [priority]` |
 | `disable-model-invocation` | Manual-only command | `true` |
 
@@ -175,7 +175,7 @@ description: Deploy to environment
 argument-hint: [environment] [version]
 ---
 
-Deploy to $1 environment using version $2
+Deploy to $0 environment using version $1
 ```
 
 ### Command with File Reference
@@ -186,7 +186,7 @@ description: Document file
 argument-hint: [file-path]
 ---
 
-Generate documentation for @$1
+Generate documentation for @$0
 ```
 
 ### Command with Bash Execution
@@ -235,7 +235,7 @@ Recent commits: !`git log --oneline -5`
 1. **Single responsibility**: One command, one clear purpose
 2. **Clear descriptions**: Make discoverable in `/help`
 3. **Document arguments**: Always use argument-hint
-4. **Minimal tools**: Use most restrictive allowed-tools
+4. **Minimal tools**: Pre-approve only the tools the command needs
 5. **Test thoroughly**: Verify all features work
 6. **Add comments**: Explain complex logic
 7. **Handle errors**: Consider missing arguments/files

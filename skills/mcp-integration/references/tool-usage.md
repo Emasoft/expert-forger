@@ -43,7 +43,7 @@ This shows:
 
 ### Pre-Allowing Tools
 
-Specify MCP tools in command frontmatter:
+Specify MCP tools in command frontmatter. `allowed-tools` pre-approves them during the invoking turn; it does not restrict which tools are available:
 
 ```markdown
 ---
@@ -81,7 +81,7 @@ allowed-tools: ["mcp__plugin_asana_asana__*"]
 ---
 ```
 
-**Caution:** Only use wildcards if the command truly needs access to all tools from a server.
+**Caution:** Only use wildcards if the command truly needs every tool from a server to run without a prompt.
 
 ### Tool Usage in Command Instructions
 
@@ -121,7 +121,7 @@ To create a task:
 
 ### Agent Configuration
 
-Agents can use MCP tools autonomously without pre-allowing them:
+Agents can use MCP tools autonomously:
 
 ```markdown
 ---
@@ -144,15 +144,14 @@ Autonomous agent for generating Asana project status reports.
 
 ## Available Tools
 
-The agent has access to all Asana MCP tools without pre-approval.
+The agent can call these tools; permission rules still apply.
 ```
 
 ### Agent Tool Access
 
-Agents have broader tool access than commands:
-- Can use any tool Claude determines is necessary
-- Don't need pre-allowed lists
-- Should document which tools they typically use
+An agent without a `tools` field inherits the available tools, MCP tools included:
+- A `tools` list must name the MCP tools the agent needs
+- Permission prompts and rules still apply to its tool calls
 
 ## Tool Call Patterns
 
@@ -312,6 +311,8 @@ Steps:
 
 ## Performance Optimization
 
+Claude Code defers MCP tool definitions until needed (tool search), warns when a tool result passes 10,000 tokens and limits results to 25,000 tokens by default (`MAX_MCP_OUTPUT_TOKENS`).
+
 ### Batching Requests
 
 **Good: Single query with filters**
@@ -412,7 +413,7 @@ Ensure you're authenticated to Asana before running this command.
 ### Local Testing
 
 1. **Configure MCP server** in `.mcp.json`
-2. **Install plugin locally** in `.claude-plugin/`
+2. **Load the plugin locally** with `claude --plugin-dir <plugin-folder>`
 3. **Verify tools available** with `/mcp`
 4. **Test command** that uses tools
 5. **Check debug output**: `claude --debug`
@@ -507,7 +508,7 @@ Steps:
 - MCP server configured correctly
 - Server connected (check `/mcp`)
 - Tool names match exactly (case-sensitive)
-- Restart Claude Code after config changes
+- Run `/reload-plugins` after config changes
 
 ### Tool Calls Failing
 

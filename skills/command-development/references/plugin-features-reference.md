@@ -439,7 +439,9 @@ Generate final report combining all outputs.
 
 ### Input Validation
 
-Commands should validate inputs before processing. A non-zero exit from an inline command aborts the whole invocation (end it with `|| true` or `|| echo ...`), inline commands never prompt for permission (pre-approve them in `allowed-tools`), and a positional argument that was not passed stays as literal text, so single-quote it in shell commands. There is no `${1:-default}` syntax:
+Commands should validate inputs before processing. A non-zero exit from an inline command aborts the whole invocation (end it with `|| true` or `|| echo ...`), inline commands never prompt for permission (pre-approve them in `allowed-tools`), and a positional argument that was not passed stays as literal text, so single-quote it in shell commands. There is no `${1:-default}` syntax.
+
+Arguments are pasted into the command text before the shell runs it, so an argument containing a quote can break out of the quoting. Do not treat these checks as protection against injection.
 
 ```markdown
 ---

@@ -234,10 +234,10 @@ description: Forgiving command
 
 # User Input Handling
 
-Argument: "$1"
+Argument: "$0"
 
 <!-- Check for common typos -->
-if [ "$1" = "hlep" ] || [ "$1" = "hepl" ]; then
+if [ "$0" = "hlep" ] || [ "$0" = "hepl" ]; then
   Did you mean: help?
 
   Showing help instead...
@@ -247,8 +247,8 @@ if [ "$1" = "hlep" ] || [ "$1" = "hepl" ]; then
 fi
 
 <!-- Suggest similar commands if not found -->
-if [ "$1" != "valid-option1" ] && [ "$1" != "valid-option2" ]; then
-  ❌ Unknown option: $1
+if [ "$0" != "valid-option1" ] && [ "$0" != "valid-option2" ]; then
+  ❌ Unknown option: $0
 
   Did you mean:
   - valid-option1 (most similar)
@@ -295,7 +295,7 @@ For support, include the above diagnostics.
 
 ### Namespace Awareness
 
-**Avoid name collisions:**
+**Name collisions:** plugin commands are already namespaced as `/plugin-name:command`, so commands from different plugins cannot collide and no name prefix is needed.
 
 ```markdown
 ---
@@ -303,21 +303,20 @@ description: Namespaced command
 ---
 
 <!--
-COMMAND NAME: plugin-name-command
+COMMAND NAME: command
 
-This command is namespaced with the plugin name to avoid
-conflicts with commands from other plugins.
+Invoked as /plugin-name:command, so it cannot collide with
+commands from other plugins.
 
 Alternative naming approaches:
-- Use plugin prefix: /plugin-command
-- Use category: /category-command
-- Use verb-noun: /verb-noun
+- Use category subfolder: /plugin-name:category:command
+- Use verb-noun: /plugin-name:verb-noun
 
-Chosen approach: plugin-name prefix
-Reasoning: Clearest ownership, least likely to conflict
+Chosen approach: verb-noun
+Reasoning: Clearest purpose
 -->
 
-# Plugin Name Command
+# Command Name
 
 [Implementation...]
 ```
@@ -328,17 +327,17 @@ Reasoning: Clearest ownership, least likely to conflict
 <!--
 NAMING DECISION:
 
-Command name: /deploy-app
+Command name: /plugin-name:deploy-app
 
 Alternatives considered:
-- /deploy: Too generic, likely conflicts
+- /deploy: Too generic
 - /app-deploy: Less intuitive ordering
-- /my-plugin-deploy: Too verbose
+- /my-plugin-deploy: Repeats the plugin namespace
 
 Final choice balances:
 - Discoverability (clear purpose)
 - Brevity (easy to type)
-- Uniqueness (unlikely conflicts)
+- Clarity (the plugin namespace already prevents conflicts)
 -->
 ```
 
@@ -458,7 +457,7 @@ description: Command with deprecation warnings
 
 # Deprecation Check
 
-if [ "$1" = "--old-flag" ]; then
+if [ "$0" = "--old-flag" ]; then
   ⚠️  DEPRECATION WARNING
 
   The --old-flag option is deprecated as of v2.0.0

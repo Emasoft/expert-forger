@@ -2,6 +2,8 @@
 
 This guide shows how to migrate from basic command hooks to advanced prompt-based hooks for better maintainability and flexibility.
 
+Configuration snippets that start at an event name show the event map only: in a hooks or settings file, put it under a top-level `"hooks"` key.
+
 ## Why Migrate?
 
 Prompt-based hooks offer several advantages:
@@ -63,7 +65,7 @@ fi
       "hooks": [
         {
           "type": "prompt",
-          "prompt": "Command: $TOOL_INPUT.command. Analyze for: 1) Destructive operations (rm -rf, dd, mkfs, etc) 2) Privilege escalation (sudo) 3) Network operations without user consent. Return 'approve' or 'deny' with explanation.",
+          "prompt": "Analyze the command in this tool input for: 1) Destructive operations (rm -rf, dd, mkfs, etc) 2) Privilege escalation (sudo) 3) Network operations without user consent. Respond ok: true to allow, or ok: false with an explanation. $ARGUMENTS",
           "timeout": 15
         }
       ]
@@ -109,13 +111,13 @@ file_path=$(echo "$input" | jq -r '.tool_input.file_path')
 
 # Check for path traversal
 if [[ "$file_path" == *".."* ]]; then
-  echo '{"decision": "deny", "reason": "Path traversal detected"}' >&2
+  echo "Path traversal detected" >&2
   exit 2
 fi
 
 # Check for system paths
 if [[ "$file_path" == "/etc/"* ]] || [[ "$file_path" == "/sys/"* ]]; then
-  echo '{"decision": "deny", "reason": "System file"}' >&2
+  echo "System file" >&2
   exit 2
 fi
 ```
@@ -137,7 +139,7 @@ fi
       "hooks": [
         {
           "type": "prompt",
-          "prompt": "File path: $TOOL_INPUT.file_path. Content preview: $TOOL_INPUT.content (first 200 chars). Verify: 1) Not system directories (/etc, /sys, /usr) 2) Not credentials (.env, tokens, secrets) 3) No path traversal 4) Content doesn't expose secrets. Return 'approve' or 'deny'."
+          "prompt": "Check the file path and content in this tool input. Verify: 1) Not system directories (/etc, /sys, /usr) 2) Not credentials (.env, tokens, secrets) 3) No path traversal 4) Content does not expose secrets. Respond ok: true to allow or ok: false with a reason. $ARGUMENTS"
         }
       ]
     }
@@ -147,7 +149,7 @@ fi
 
 **Benefits:**
 - Context-aware (considers content too)
-- Handles symlinks and edge cases
+- Handles edge cases
 - Natural understanding of "system directories"
 - Can detect secrets in content
 - Easy to extend criteria
@@ -165,7 +167,7 @@ file_path=$(echo "$input" | jq -r '.tool_input.file_path')
 size=$(stat -f%z "$file_path" 2>/dev/null || stat -c%s "$file_path" 2>/dev/null)
 
 if [ "$size" -gt 10000000 ]; then
-  echo '{"decision": "deny", "reason": "File too large"}' >&2
+  echo "File too large" >&2
   exit 2
 fi
 ```
@@ -214,12 +216,12 @@ Combine both for multi-stage validation:
       "hooks": [
         {
           "type": "command",
-          "command": "bash ${CLAUDE_PLUGIN_ROOT}/scripts/quick-check.sh",
+          "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/quick-check.sh",
           "timeout": 5
         },
         {
           "type": "prompt",
-          "prompt": "Deep analysis of bash command: $TOOL_INPUT",
+          "prompt": "Deep analysis of bash command: $ARGUMENTS",
           "timeout": 15
         }
       ]
@@ -281,39 +283,42 @@ my-plugin/
 
 ```json
 {
-  "PreToolUse": [
-    {
-      "matcher": "Bash",
-      "hooks": [
-        {
-          "type": "prompt",
-          "prompt": "Validate bash command safety: destructive ops, privilege escalation, network access"
-        }
-      ]
-    },
-    {
-      "matcher": "Write|Edit",
-      "hooks": [
-        {
-          "type": "prompt",
-          "prompt": "Validate file write safety: system paths, credentials, path traversal, content secrets"
-        }
-      ]
-    }
-  ],
-  "Stop": [
-    {
-      "matcher": "*",
-      "hooks": [
-        {
-          "type": "prompt",
-          "prompt": "Verify tests were run if code was modified"
-        }
-      ]
-    }
-  ]
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "prompt",
+            "prompt": "Validate bash command safety: destructive ops, privilege escalation, network access. $ARGUMENTS"
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "prompt",
+            "prompt": "Validate file write safety: system paths, credentials, path traversal, content secrets. $ARGUMENTS"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "prompt",
+            "prompt": "Verify tests were run if code was modified. $ARGUMENTS"
+          }
+        ]
+      }
+    ]
+  }
 }
 ```
+
 
 **Result:** Simpler, more maintainable, more powerful.
 

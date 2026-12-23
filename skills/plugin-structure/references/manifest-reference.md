@@ -97,7 +97,6 @@ Brief explanation of plugin purpose and functionality.
 }
 ```
 
-
 **Use cases**:
 - Credit and attribution
 - Contact for support or questions
