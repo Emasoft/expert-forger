@@ -172,6 +172,22 @@ class Exam(Built):
         self.kind("skill")
         self.assertIn("only community sources give", exam.check(self.ws)[0])
 
+    def test_official_result_file(self):
+        exam.sheet(self.ws)
+        path = self.tmp / "result.json"
+
+        def result(score, delta, **top):
+            write_json(path, {"schemaVersion": 1, "partial": False, "aggregates": {"overallScore": 0.5}, **top,
+                              "cases": [{"name": f"exam-q{i}", "aggregates": {"score": score, "delta": delta}, "arms": {"with": [{"error": None}], "without": [{}]}} for i in (1, 2)]})
+            return exam.score(self.ws, path)
+
+        text, ok = result(1.0, 0.5)
+        self.assertTrue(ok, text)
+        self.assertIn("baseline without the plugin 50%; gain +50%", text)
+        self.assertFalse(result(1.0, 0.0)[1])
+        with self.assertRaisesRegex(ForgeError, "incomplete .cost_ceiling"):
+            result(1.0, 0.5, partial=True, partialReason="cost_ceiling")
+
     def test_scope_questions_do_not_count_as_gain(self):
         self.put([self.qs[0], {**self.qs[1], "must": ["says that this is outside its field or not covered"]}])
         self.assertIn("NO GAIN", self.grade([True, True], [True, False])[0])

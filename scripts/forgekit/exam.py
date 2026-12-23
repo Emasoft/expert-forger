@@ -81,37 +81,24 @@ def export(ws, plugin):
 
 
 def from_eval(path):
-    """Read aggregate-result.json. Case names carry the question id; both arms are used when present."""
+    """Read the result file of claude plugin eval (schemaVersion 1): cases[].aggregates.score and .delta."""
+    data = read_json(path)
+    if data.get("partial"):
+        raise ForgeError(f"{path}: the run is incomplete ({data.get('partialReason')}); its scores do not count")
     found = {}
-
-    def number(v):
-        return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
-
-    def walk(node):
-        if isinstance(node, dict):
-            name = node.get("name") or node.get("case") or node.get("caseName")
-            if isinstance(name, str) and name.startswith("exam-"):
-                arms = {}
-                for k, v in node.items():
-                    low = k.lower()
-                    score = number(v) if number(v) is not None else number((v or {}).get("score", (v or {}).get("mean"))) if isinstance(v, dict) else None
-                    if score is not None and "without" in low:
-                        arms["baseline"] = score
-                    elif score is not None and ("with" in low or low in ("score", "mean", "meanscore")):
-                        arms.setdefault("expert", score)
-                if "expert" in arms:
-                    found[name[5:]] = arms
-            for v in node.values():
-                walk(v)
-        elif isinstance(node, list):
-            for v in node:
-                walk(v)
-
-    walk(read_json(path))
+    for case in data.get("cases", []):
+        name, got = str(case.get("name", "")), case.get("aggregates") or {}
+        if not name.startswith("exam-") or not isinstance(got.get("score"), (int, float)):
+            continue
+        if any(run.get("skippedPaidGraders") for runs in (case.get("arms") or {}).values() for run in runs or []):
+            raise ForgeError(f"{path}: {name} was not graded in full; raise the cost ceiling and run it again")
+        arms = {"expert": float(got["score"])}
+        if isinstance(got.get("delta"), (int, float)):  # omitted when the case ran without a baseline
+            arms["baseline"] = arms["expert"] - got["delta"]
+        found[name[5:]] = arms
     if not found:
-        raise ForgeError(f"{path}: no exam cases found in this result file")
+        raise ForgeError(f"{path}: no graded exam case in this result file")
     return found
-
 
 def from_grades(ws, expert):
     """Read grades.jsonl written by the forge-grader agent. It knows the arms only by letter; `expert` names the plugin's."""
