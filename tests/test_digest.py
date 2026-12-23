@@ -2,12 +2,13 @@
 import contextlib
 import io
 import json
+import re
 import unittest
 
 from helper import ForgeCase
 
 from forgekit import audit, cli, digest, sources
-from forgekit.core import ForgeError, read_json, read_jsonl, write_text
+from forgekit.core import ForgeError, read_json, read_jsonl, unproven, write_text
 
 TEXT = ("# Vacuum\n\nThe autovacuum scale factor of 0.2 is too high for tables over 100M rows; set it to 0.01 on each large table.\n\n"
         "# Indexes\n\nA partial index suits a sparse predicate because it stores only the matching rows and stays small in memory.")
@@ -36,7 +37,7 @@ class Atoms(ForgeCase):
 
     def test_good_atom_is_kept(self):
         self.write(self.atom())
-        text, ok = digest.check_atoms(self.ws)
+        text, ok = self.read_twice()
         self.assertTrue(ok, text)
         self.assertEqual(len(read_jsonl(self.ws.atoms)), 1)
 
@@ -59,18 +60,18 @@ class Atoms(ForgeCase):
         self.assertFalse(ok)
         self.assertIn(self.chunk["id"], text)
         self.write({"chunk": self.chunk["id"], "none": "table of contents"})
-        self.assertTrue(digest.check_atoms(self.ws)[1])
+        self.assertTrue(self.read_twice()[1])
 
     def test_new_topic_needs_a_decision(self):
         self.write(self.atom(topic="new:bloat"))
         self.assertIn("new:bloat", digest.check_atoms(self.ws)[0])
         digest.alias(self.ws, "new:bloat", "vacuum")
-        self.assertTrue(digest.check_atoms(self.ws)[1])
+        self.assertTrue(self.read_twice()[1])
 
     def test_out_of_scope_topic_is_discarded_and_recorded(self):
         self.write(self.atom(topic="new:gossip"))
         digest.alias(self.ws, "new:gossip", digest.OUT)
-        self.assertTrue(digest.check_atoms(self.ws)[1])
+        self.assertTrue(self.read_twice()[1])
         self.assertEqual(read_jsonl(self.ws.atoms), [])
 
     def test_verifier_can_add_and_drop(self):
@@ -81,6 +82,66 @@ class Atoms(ForgeCase):
                    self.atom(topic="indexes", type="decision", text="Choose a partial index for a sparse predicate.", quote="A partial index suits a sparse predicate"), kind=".verify")
         digest.check_atoms(self.ws)
         self.assertEqual([a["topic"] for a in read_jsonl(self.ws.atoms)], ["indexes"])
+
+    def test_a_changed_small_number_or_unit_is_refused(self):
+        self.add("ha.md", "# Replicas\n\nKeep 5 replicas of each shard, set `shared_buffers` to 2GB and wait 30 seconds before a failover.")
+        self.chunk = self.ingest()[1][-1]
+        self.packets()
+        write_text(self.ws.atom_files / "p001.jsonl", json.dumps({"chunk": read_json(self.ws.packets / "p001.json")["chunks"][0], "none": "not needed"}) + "\n")
+        good = {"text": "Keep 5 replicas, give shared_buffers 2 GB and wait 30 s before a failover.", "quote": "Keep 5 replicas of each shard"}
+        for change, why in ((("5 replicas", "3 replicas"), "3"), (("2 GB", "8 GB"), "8 GB"), (("2 GB", "2 MB"), "2 MB"), (("30 s", "30 minutes"), "30 min"), (("30 s", "two minutes"), "2 min")):
+            with self.subTest(change):
+                write_text(self.ws.atom_files / "p002.jsonl", json.dumps(self.atom(**{**good, "text": good["text"].replace(*change)})) + "\n")
+                digest.check_atoms(self.ws)
+                self.assertEqual(read_jsonl(self.ws.atom_files / "p002.rejects.jsonl")[0]["why"], f"numbers not in the chunk: {why}")
+        write_text(self.ws.atom_files / "p002.jsonl", json.dumps(self.atom(**good)) + "\n")
+        self.assertTrue(self.read_twice()[1])
+
+    def test_numbers_that_state_no_fact_need_no_evidence(self):
+        for text, proof in (("1. Look first (2) at step 3 and the 2nd row.", "Look."), ("the clean ones appear", ""), ("wait 2 minutes", "wait two minutes"),
+                            ("once in 1 hour", "once an hour"), ("50 percent", "50%"), ("wait 5 ms", "| Wait (ms) | 5 |"), ("10,000 rows", "10000 rows")):
+            self.assertEqual(unproven(text, proof), [], text)
+        self.assertEqual(unproven("Offer 3 options within 5 minutes.", "", counts=False), ["5 min"])
+
+    def test_every_doubt_reaches_a_second_reader(self):
+        """What words cannot decide is never refused by a script and never passes without a reader."""
+        for text, quote, why in (("Always disable autovacuum on production servers.", "A partial index suits a sparse predicate", "few words"),
+                                 ("A partial index does not suit a sparse predicate.", "A partial index suits a sparse predicate", "'not'"),
+                                 ("A partial index must serve every sparse predicate.", "A partial index suits a sparse predicate", "'must' is not in"),
+                                 ("A partial index suits a sparse predicate of 0.01 of the rows.", "A partial index suits a sparse predicate", "0.01 stands elsewhere")):
+            with self.subTest(text):
+                self.write(self.atom(text=text, quote=quote, value="low"))
+                text, ok = digest.check_atoms(self.ws)
+                self.assertFalse(ok)
+                self.assertIn("p001: high-value or doubtful", text)
+                self.assertIn(why, read_jsonl(self.ws.root / "kept/p001.jsonl")[0]["doubt"])
+                self.assertEqual(digest.audit_list(self.ws, 0), "p001")
+        self.assertIn("the source says 'may'", digest.doubts({"text": "It fails on old disks.", "quote": "It may fail on old disks"}, {"text": "It may fail on old disks."}))
+        self.write(self.atom(text="A partial index suits a sparse predicate well.", quote="A partial index suits a sparse predicate", value="low"))
+        self.assertTrue(digest.check_atoms(self.ws)[1], "plain statements of low value need no second reader")
+
+    def test_high_value_statements_are_read_twice(self):
+        self.write(self.atom())
+        self.assertIn("not read twice 1 packets", digest.check_atoms(self.ws)[0])
+        added = self.atom(topic="indexes", text="Choose a partial index for a sparse predicate.", quote="A partial index suits a sparse predicate")
+        self.write(added, kind=".verify")
+        text, ok = digest.check_atoms(self.ws)
+        self.assertFalse(ok, "nobody has read what the second reader added")
+        self.assertIn("not read twice 0 packets, 1 statements", text)
+        sheet, = (self.ws.root / "second-reading").glob("s*.md")
+        self.assertIn("Choose a partial index for a sparse predicate.\n--- source\n", sheet.read_text())
+        self.assertNotIn("scale factor to 0.01 on tables", sheet.read_text())
+        digest.check_atoms(self.ws)
+        self.assertTrue(sheet.exists(), "a new check must not take the sheet from its reader")
+        block = re.search(r"=== (a\w+)", sheet.read_text()).group(1)
+        write_text(sheet.with_suffix(".jsonl"), json.dumps({"block": block, "verdict": "wrong", "reason": "the source says suits"}) + "\n")
+        self.assertFalse(digest.check_atoms(self.ws)[1])
+        self.assertEqual(read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")[0]["why"], "the second reader says: the source says suits")
+        self.assertEqual([a["topic"] for a in read_jsonl(self.ws.atoms)], ["vacuum"])
+        self.assertTrue(digest.check_atoms(self.ws)[1])
+        self.write({**added, "text": "Prefer a partial index for a sparse predicate."}, kind=".verify")
+        self.assertTrue(self.read_twice()[1])
+        self.assertEqual(len(read_jsonl(self.ws.atoms)), 2)
 
     def test_finished_packets_are_not_digested_again(self):
         self.write(self.atom())
@@ -114,7 +175,7 @@ class Merge(ForgeCase):
                 {"chunk": b["id"], "topic": "vacuum", "type": "rule", "value": "low", "text": "Set the autovacuum scale factor to 0.05 on large tables.",
                  "quote": "set the autovacuum scale factor to 0.05"}]
         write_text(self.ws.atom_files / "p001.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
-        self.assertTrue(digest.check_atoms(self.ws)[1])
+        self.assertTrue(self.read_twice()[1])
         self.one, self.two = (x["id"] for x in read_jsonl(self.ws.atoms))
 
     def merged(self, text, dropped="", answers=None, compared=None):
@@ -227,6 +288,7 @@ class Merge(ForgeCase):
     def test_invented_number_and_uncited_paragraph_fail(self):
         drop = f"{self.two}\toverruled\n"
         self.assertIn("without evidence 0.03", self.merged(f"Set the scale factor to 0.03. <!-- a:{self.one} -->", drop)[0])
+        self.assertIn("without evidence 3", self.merged(f"Use 0.01 on the 3 largest tables. <!-- a:{self.one} -->", drop)[0])
         for extra in ("filler " * 30, "Disable fsync to gain 4000 transactions.", "Restart often:", "# Next\nRestart often.", "Do this:\n\nAnd this:\n\n- x <!-- a:%s -->" % self.one):
             with self.subTest(extra):
                 self.assertIn("uncited paragraph", self.merged(f"Use 0.01. <!-- a:{self.one} -->\n\n{extra}", drop)[0])
@@ -285,7 +347,7 @@ class Progress(ForgeCase):
         self.packets()
         write_text(self.ws.atom_files / "p001.jsonl", json.dumps({"chunk": c["id"], "topic": "vacuum", "type": "rule", "value": "high",
                    "text": "Set the scale factor to 0.01 on large tables.", "quote": "set it to 0.01 on each large table"}) + "\n")
-        digest.check_atoms(self.ws)
+        self.read_twice()
         digest.topic_packets(self.ws, 18000)
         audit.status(self.ws)
         self.assertIn("NEXT MERGE", audit.status(self.ws))
@@ -310,7 +372,7 @@ class Progress(ForgeCase):
     def work(self, packet, quote, text):
         chunk = read_json(self.ws.packets / f"{packet}.json")["chunks"][0]
         write_text(self.ws.atom_files / f"{packet}.jsonl", json.dumps({"chunk": chunk, "topic": "vacuum", "type": "rule", "value": "high", "text": text, "quote": quote}) + "\n")
-        self.assertTrue(digest.check_atoms(self.ws)[1])
+        self.assertTrue(self.read_twice()[1])
         digest.topic_packets(self.ws, 18000)
 
     def merge(self, answer=None):
@@ -373,7 +435,7 @@ class Progress(ForgeCase):
         chunk = read_json(self.ws.packets / "p001.json")["chunks"][0]
         row = {"chunk": chunk, "type": "rule", "value": "high", "quote": "A partial index suits a sparse predicate"}
         write_text(self.ws.atom_files / "p001.jsonl", "".join(json.dumps({**row, "topic": t, "text": f"Use a partial index for {t}."}) + "\n" for t in ("indexes", "trivia")))
-        digest.check_atoms(self.ws)
+        self.read_twice()
         digest.topic_packets(self.ws, 9000)
         text = audit.status(self.ws)
         self.assertIn("indexes (1)", text)
@@ -385,11 +447,11 @@ class Progress(ForgeCase):
         chunk = read_json(self.ws.packets / "p002.json")["chunks"][0]
         first = {**row, "chunk": chunk, "topic": "indexes", "quote": "The manual recommends a partial index"}
         write_text(self.ws.atom_files / "p002.jsonl", json.dumps({**first, "text": "The manual has a chapter on something else."}) + "\n")
-        digest.check_atoms(self.ws)
+        self.read_twice()
         digest.topic_packets(self.ws, 9000)
         self.assertEqual(self.next(), "NEXT SOURCES", "any official statement on the topic is not enough")
         write_text(self.ws.atom_files / "p002.jsonl", json.dumps({**first, "text": "The manual recommends a partial index for sparse indexes."}) + "\n")
-        digest.check_atoms(self.ws)
+        self.read_twice()
         digest.topic_packets(self.ws, 9000)
         self.assertEqual(self.next(), "NEXT MERGE")
 

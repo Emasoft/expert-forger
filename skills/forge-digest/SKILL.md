@@ -29,15 +29,17 @@ Start one `forge-digester` per packet: read `<ws>/packets/p001.md`, write `<ws>/
 ```bash
 expert-forge check-atoms
 ```
-The check ties each statement to its source: exact quote, numbers present, every chunk answered.
+The check asks for an exact quote, for numbers and units that stand in the chunk, and for an answer to every chunk. It cannot judge meaning: it only marks signs that a statement differs from its source, and names the packets whose high-value or doubtful statements nobody has read a second time. When nothing else is left, go on with step 3.
 - Rejected lines are in `atoms/p001.rejects.jsonl`. Send the packet, the output file and the rejects file to a new digester. A few rejects of low value need no retry: the next check passes if every chunk has a result.
 - Proposed topics, one decision each: add the topic to `map.tsv` and `expert-forge alias new:x x`; or file it under a known one, `alias new:x vacuum`; or `alias new:x -` when it is outside the field (the audit lists it).
 
 ## 3. Verify
 ```bash
-expert-forge audit-list --share 0.3
+expert-forge audit-list
 ```
-Start one `forge-verifier` per listed packet: read `<ws>/packets/p001.md` and `<ws>/kept/p001.jsonl`, write `<ws>/atoms/p001.verify.jsonl`. Run `check-atoms` again. If verifiers add more than about 15% to their packets, the first reading was thin: run them on all packets (`--share 1`).
+It lists every packet with a high-value or doubtful statement, so nearly all of them. Start one `forge-verifier` per listed packet: read `<ws>/packets/p001.md` and `<ws>/kept/p001.jsonl`, write `<ws>/atoms/p001.verify.jsonl`. Run `check-atoms` again.
+
+What the second readers added, or left undecided, then waits in `<ws>/second-reading/`. Start one `forge-verifier` per sheet with the words "statement review": read `s….md`, write `s….jsonl` beside it. Run `check-atoms` until it passes. A statement called wrong becomes a rejected line; have it corrected like any other.
 
 ## 4. Topics
 ```bash

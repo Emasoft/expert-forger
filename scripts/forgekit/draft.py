@@ -3,7 +3,7 @@ import re
 import time
 from collections import defaultdict
 
-from .core import (NAME, ForgeError, frontmatter, norm, numbers, read_json, read_jsonl, read_map, short_hash, write_json, write_text)
+from .core import (NAME, ForgeError, frontmatter, norm, read_json, read_jsonl, read_map, short_hash, unproven, write_json, write_text)
 from .digest import CITE, IDENTIFIER, firm_ids, open_questions, paragraphs, unconfirmed
 
 TODO = "TODO-FORGE"
@@ -274,9 +274,9 @@ def evidence_problem(section, body, atoms, own, version):
     if unknown:
         return f"unknown statements {' '.join(sorted(unknown))}"
     proof = " ".join(f"{atoms[i]['text']} {atoms[i]['quote']}" for i in ids)
-    extra = numbers(re.sub(r"(?m)^\s*\d+[.)]\s", "", text)) - numbers(proof) - numbers(version)
+    extra = unproven(text, f"{proof}\n{version}", counts=bool(ids))  # how many options to offer is a choice, not a fact
     if extra:
-        return f"numbers without evidence: {', '.join(sorted(extra))}"
+        return f"numbers without evidence: {', '.join(extra)}"
     known = set(norm(proof).split())
     bare = [w for w in IDENTIFIER.findall(re.sub(r"`[^`\n]+`", "", text)) if "_" in w]  # setting names written without backticks
     for span in [*re.findall(r"`([^`\n]+)`", text), *bare]:

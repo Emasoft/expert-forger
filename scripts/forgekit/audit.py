@@ -129,7 +129,7 @@ def stages(ws):
         ("SOURCES", sourced, "add sources (skill forge-source)"),
         ("INGEST", ws.chunks.exists() and newest(ws.chunks) >= newest(ws.sources_db), "expert-forge ingest"),
         ("PACKETS", packs and check(lambda w: ("", not any(unpacked(w)))), "expert-forge packets (skill forge-digest)"),
-        ("DIGEST", packs and not pending(ws) and check(lambda w: check_atoms(w, save=False)), "digest packets, then expert-forge check-atoms"),
+        ("DIGEST", packs and not pending(ws) and check(lambda w: check_atoms(w, save=False)), "digest packets, then expert-forge check-atoms, which names what is left (skill forge-digest)"),
         ("TOPICS", any(ws.topics.glob("*.md")) and newest(ws.topics) >= max([newest(p) for p in ws.atom_files.glob("*.jsonl")] or [0]), "expert-forge topics"),
         ("MERGE", check(check_merge), "merge topics, then expert-forge check-merge"),
     ]

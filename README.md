@@ -18,7 +18,7 @@ Other commands: `/expert-forger:forge-status`, `/expert-forger:forge-audit [plug
 
 1. **Map.** What the expert must know, as topics with the questions a senior would ask.
 2. **Collect.** Local skills and agents, GitHub, books, official docs. Each source keeps its date, version and licence.
-3. **Digest.** Workers turn the text into single statements, each with an exact quote. A script rejects any statement whose quote or numbers are not in the source.
+3. **Digest.** Workers turn the text into single statements, each with an exact quote. A script rejects a statement if its quote is not in the source, or if a number or its unit is not in the same section. It cannot judge meaning: a second worker reads each packet that holds a high-value statement, and decides on every statement that a script finds doubtful, for example because only one side says "not".
 4. **Merge.** All statements on a topic, from all sources, become one reference. Conflicts are decided by rank and version. A script proves that each statement is used or dropped with a reason, and that each paragraph cites statements. Values and rules that only community sources give are checked against official pages where these exist, and marked *(unconfirmed)* where not. Questions of the map without an answer send the run back for sources, or are named in the expert and the audit.
 5. **Draft.** An agent with a way of working, skills per task, references for the facts. Each block names the statements it rests on; a script checks numbers and names, a second reader the meaning.
 6. **Verify.** Validator, licence check, security scan, then an exam against the same model without the plugin. One part tests what the expert makes of its corpus; the other asks what the field demands, with answers from official pages the expert was not built from.
@@ -42,11 +42,12 @@ epub, docx, pptx, html, notebooks, subtitles and source code need nothing. Prote
 
 ## Cost
 
-Digestion reads the corpus once with a small model, plus a second reading of about a third of it. Merging and the exam use a mid-size model. The forger states the token count before it starts. As a rough guide, a 500-page book is about 250,000 tokens.
+Digestion reads the corpus twice with a small model, except for sections without anything important. Merging and the exam use a mid-size model. The forger states the token count before it starts. As a rough guide, a 500-page book is about 250,000 tokens.
 
 ## Limits
 
 - Statements are checked against their source, not against the truth: a wrong book gives a wrong statement.
+- The script compares numbers with the section, not with the sentence, and it reads English signs of a changed meaning only. The rest depends on the second reader, a small model that can overlook an error.
 - The guard hook stops the forger from running corpus files by mistake. It is not a sandbox.
 - The forger needs a machine with Python and a shell: Claude Code, not the web chat.
 

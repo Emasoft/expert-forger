@@ -133,13 +133,52 @@ def tokens(text):
 
 
 def numbers(text):
-    """Numbers that carry facts. Small bare integers are list positions and counts in prose, so they are ignored."""
+    """Numbers above ten, wherever they stand. `measures` also reads small ones and units."""
     out = set()
     for n in NUMBER.findall(text):
         if n.isdigit() and int(n) <= 10:
             continue
         out.add(n.replace(",", ""))
     return out
+
+
+UNITS = {word: unit for unit, words in {
+    "KB": "kb kib kilobyte kilobytes", "MB": "mb mib megabyte megabytes", "GB": "gb gib gigabyte gigabytes", "TB": "tb tib terabyte terabytes",
+    "bytes": "byte bytes", "ms": "ms msec millisecond milliseconds", "us": "us µs μs microsecond microseconds", "s": "s sec secs second seconds",
+    "min": "min mins minute minutes", "h": "h hr hrs hour hours", "days": "day days", "weeks": "week weeks", "months": "month months",
+    "years": "year years", "%": "% percent"}.items() for word in words.split()}
+COUNTS = {word: str(n) for n, word in enumerate("zero one two three four five six seven eight nine ten".split())}
+UNIT = "|".join(sorted(map(re.escape, UNITS), key=len, reverse=True))
+MEASURE = re.compile(rf"(?<![\w.])(?:(\d+(?:[.,:]\d+)*)(?:[ \u00a0-]?({UNIT})(?!\w))?|({'|'.join(COUNTS)})\b(?:[ -]({UNIT})(?!\w))?)", re.I)
+# A digit that names a place in the text, not a quantity: "2. ", "(2)", "2nd", "step 2".
+PLACE = re.compile(rf"(?m)^\s*\d+[.)]\s|\(\d\)|\b\d(?:st|nd|rd|th)\b|\b(?:step|phase|option|case|part|section|chapter|figure) \d(?![\w.]|[ -]?(?:{UNIT})(?!\w))", re.I)
+
+
+def measures(text):
+    """Yield (number, unit or None, whether it was written as a word)."""
+    for digits, unit, word, after in MEASURE.findall(text):
+        yield digits.replace(",", "") or COUNTS[word.lower()], UNITS.get((unit or after).lower()), bool(word)
+
+
+def unproven(text, proof, counts=True):
+    """Numbers of `text` that `proof` does not hold, or holds only with other units.
+
+    A number that stands without a unit somewhere in `proof` passes with any unit: a table names the unit in its head.
+    `counts=False` lets small numbers without a unit pass, for text that says how to work ("offer 3 options").
+    """
+    known = {}
+    for n, unit, _ in measures(re.sub(rf"(?i)\ban? (?=(?:{UNIT})\b)", "1 ", proof)):
+        known.setdefault(n, set()).add(unit)
+    for n in numbers(proof):  # also those inside a name, such as sha256
+        known.setdefault(n, {None})
+    text = PLACE.sub(" ", text)
+    lost = {n: n for n in numbers(text) if n not in known}
+    for n, unit, word in measures(text):
+        if unit is None and (word or not counts and n.isdigit() and int(n) <= 10):
+            continue
+        if n not in known or unit and not known[n] & {unit, None}:
+            lost[n] = f"{n} {unit}" if unit else n
+    return sorted(lost.values())
 
 
 STOP = set("the a an of to in is are be and or for on with by it as at from that this these those can may must should "

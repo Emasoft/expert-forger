@@ -31,7 +31,7 @@ class Built(ForgeCase):
         write_text(self.ws.atom_files / "p001.jsonl", json.dumps(
             {"chunk": c["id"], "topic": "vacuum", "type": "rule", "value": "high", "quote": "the scale factor of 0.01 matters",
              "text": "On busy tables use a scale factor of 0.01."}))
-        self.assertTrue(digest.check_atoms(self.ws)[1])
+        self.assertTrue(self.read_twice()[1])
         self.atom = read_jsonl(self.ws.atoms)[0]["id"]
         write_text(self.ws.merged / "vacuum.md", f"# Vacuum tuning\n\nOn busy tables use a scale factor of 0.01. <!-- a:{self.atom} -->\n")
         write_text(self.ws.merged / "vacuum.questions.tsv", f"1\tanswered\t{self.atom}\n")
@@ -186,13 +186,14 @@ class DraftEvidence(Built):
     def test_unsupported_text_fails(self):
         a = f"<!-- a:{self.atom} -->"
         for line, why in (("`work_mem` applies per connection.", "no mark"), ("Wait 45 minutes. <!-- method -->", "numbers without evidence: 45"),
-                          (f"Wait 45 minutes. {a}", "numbers without evidence: 45"), (f"Set `work_mem` for busy tables. {a}", "`work_mem` is not in the cited"),
+                          (f"Wait 45 minutes. {a}", "numbers without evidence: 45"), (f"Keep 3 of them. {a}", "numbers without evidence: 3"), (f"Set `work_mem` for busy tables. {a}", "`work_mem` is not in the cited"),
                           ("Tune it. <!-- a:a00000000 -->", "unknown statements a00000000"), (f"- Use 0.01. {a}\n- Restart often.", "no mark")):
             with self.subTest(line):
                 text, ok = self.write(line)
                 self.assertFalse(ok)
                 self.assertIn(why, text)
         self.assertIn("needs statements", self.write("Ask first. <!-- method -->", "- Never restart. <!-- method -->")[0])
+        self.assertNotIn("numbers", self.write("Offer at most 3 options. <!-- method -->")[0], "how many to offer is a choice, not a fact")
 
     def test_the_second_reader_decides_and_changed_text_is_read_again(self):
         self.write("Ask which tables bloat. <!-- method -->")
@@ -361,7 +362,9 @@ class Exam(Built):
 
     def test_a_number_without_evidence_cannot_be_demanded(self):
         self.put([{**self.qs[0], "must": ["wait 45 minutes"]}, self.qs[1]])
-        self.assertIn("45, which no cited statement contains", exam.check(self.ws)[0])
+        self.assertIn("45 min, which no cited statement contains", exam.check(self.ws)[0])
+        self.put([{**self.qs[0], "must": ["keep 3 of them"]}, self.qs[1]])
+        self.assertIn("demands 3, which no cited statement contains", exam.check(self.ws)[0])
 
     def test_the_second_reader_can_refuse_a_key(self):
         self.keys("wrong")
@@ -430,7 +433,7 @@ class Exam(Built):
         write_text(self.ws.chunks, self.ws.chunks.read_text() + json.dumps({"id": "cqa", "sid": "sqa", "text": "Vacuum every 45 minutes."}) + "\n")
         write_text(self.ws.atoms, self.ws.atoms.read_text() + json.dumps({"id": "aqa", "chunk": "cqa", "topic": "vacuum", "text": "Vacuum every 45 minutes."}) + "\n")
         self.put([{**self.qs[0], "must": ["wait 45 minutes"], "evidence": [self.atom, "aqa"]}, self.qs[1]])
-        self.assertIn("demands 45, which only community sources give", exam.check(self.ws)[0])
+        self.assertIn("demands 45 min, which only community sources give", exam.check(self.ws)[0])
     def test_official_result_file(self):
         self.keys()
         exam.sheet(self.ws)
@@ -579,7 +582,7 @@ class FieldExam(Built):
         self.page()
         chunk = read_jsonl(exam.key_space(self.ws).chunks)[0]["id"]
         for change, why in (({"key": []}, "needs exact quotes"), ({"key": [{"chunk": chunk, "quote": "vacuum every night at three"}]}, "not found"),
-                            ({"key": [{"chunk": "c0", "quote": "dead rows grow faster than the workers"}]}, "not found"), ({"must": ["after 45 minutes"]}, "demands 45, which its key pages do not contain"),
+                            ({"key": [{"chunk": "c0", "quote": "dead rows grow faster than the workers"}]}, "not found"), ({"must": ["after 45 minutes"]}, "demands 45 min, which its key pages do not contain"),
                             ({"map": 2}, "must name a question of the map"), ({"topic": "x"}, "must name a question of the map"), ({"id": "q1"}, "repeated")):
             with self.subTest(why):
                 text, ok = self.field(change)

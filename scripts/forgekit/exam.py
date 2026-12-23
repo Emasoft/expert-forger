@@ -7,7 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from . import digest, ingest, sources
-from .core import (NAME, ForgeError, Workspace, norm, numbers, read_json, read_jsonl, read_map, short_hash, write_json, write_text)
+from .core import (NAME, ForgeError, Workspace, norm, read_json, read_jsonl, read_map, short_hash, unproven, write_json, write_text)
 from .sources import RANK
 
 PASS_ALL = 0.85   # share of questions the expert must pass
@@ -58,13 +58,13 @@ def check(ws, reason=None):
         if not firm & set(cited) and not out_of_field(q):
             problems.append(f"{name}: only community sources support this key; drop it, the field exam covers the topic")
             continue
-        soft = numbers(" ".join(q.get("must", []))) & set().union(*(numbers(atoms[e]["text"]) for e in cited))
-        sure = set().union(*(numbers(atoms[e]["text"]) for e in cited if e in firm), set())
-        bare = numbers(" ".join(q.get("must", []))) - soft - numbers(q.get("question", ""))
+        must, said = "\n".join(q["must"]), "\n".join(atoms[e]["text"] for e in cited)
+        bare = unproven(must, f"{said}\n{q['question']}")
         if bare:
-            problems.append(f"{name}: the key demands {', '.join(sorted(bare))}, which no cited statement contains; cite one or drop the number")
-        if soft - sure:
-            problems.append(f"{name}: the key demands {', '.join(sorted(soft - sure))}, which only community sources give; ask for the principle")
+            problems.append(f"{name}: the key demands {', '.join(bare)}, which no cited statement contains; cite one or drop the number")
+        soft = [n for n in unproven(must, "\n".join(atoms[e]["text"] for e in cited if e in firm)) if n not in unproven(must, said)]
+        if soft:
+            problems.append(f"{name}: the key demands {', '.join(soft)}, which only community sources give; ask for the principle")
     fielded = {q.get("topic") for q in load(ws) if q["set"] == "field"}
     for t, p in topics.items():
         need = 2 if p == "core" else 1 if p == "common" and t not in fielded else 0
@@ -170,9 +170,9 @@ def check_field(ws, weak):
         lost = [k for k in keys if len(norm(str(k.get("quote", "")))) < 10 or f" {norm(str(k.get('quote', '')))} " not in f" {norm(chunks.get(k.get('chunk'), ''))} "]
         if lost or not keys:
             problems.append(f"{name}: the key needs exact quotes from key pages" + (f"; not found: '{str(lost[0].get('quote'))[:60]}' in {lost[0].get('chunk')}" if lost else ""))
-        bare = numbers(" ".join(r.get("must", []))) - numbers(" ".join(chunks.get(k.get("chunk"), "") for k in keys)) - numbers(r.get("question", ""))
+        bare = unproven("\n".join(r.get("must", [])), "\n".join([*(chunks.get(k.get("chunk"), "") for k in keys), r.get("question", "")]))
         if bare:
-            problems.append(f"{name}: the key demands {', '.join(sorted(bare))}, which its key pages do not contain")
+            problems.append(f"{name}: the key demands {', '.join(bare)}, which its key pages do not contain")
     for t in read_map(ws):
         if (t["priority"] == "core" or t["topic"] in weak) and t["topic"] not in seen and not (excused and any(r.get("topic") == t["topic"] for r in rows)):
             problems.append(f"topic {t['topic']} has no field question: add an official page that is not in the corpus with expert-forge exam-source, start the field exam, or give a reason with exam-check --no-field")

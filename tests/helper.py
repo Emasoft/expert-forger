@@ -1,4 +1,6 @@
 """Shared fixtures: a temporary workspace and small documents built in memory."""
+import json
+import re
 import sys
 import tempfile
 import unittest
@@ -39,6 +41,18 @@ class ForgeCase(unittest.TestCase):
     def packets(self, size=10000):
         digest.packets(self.ws, size)
         return sorted(self.ws.packets.glob("p*.json"))
+
+    def read_twice(self, verdict="ok"):
+        """Stand in for the second reader: read each packet that waits, settle each doubt, and check again."""
+        digest.check_atoms(self.ws)
+        for f in (self.ws.root / "kept").glob("*.jsonl"):
+            out = self.ws.atom_files / f"{f.stem}.verify.jsonl"
+            if not out.exists() and (self.ws.atom_files / f.name).exists():
+                write_text(out, "".join(json.dumps({"atom": a["id"], "verdict": "ok"}) + "\n" for a in read_jsonl(f) if a.get("doubt")))
+        digest.check_atoms(self.ws)
+        for f in (self.ws.root / "second-reading").glob("*.md"):
+            write_text(f.with_suffix(".jsonl"), "".join(json.dumps({"block": b, "verdict": verdict, "reason": "says more"}) + "\n" for b in re.findall(r"(?m)^=== (a\w+)", f.read_text())))
+        return digest.check_atoms(self.ws)
 
 
 def make_zip(path, files):

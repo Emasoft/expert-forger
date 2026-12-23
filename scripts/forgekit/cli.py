@@ -40,7 +40,7 @@ def build():
     cmd("scope", "exclude headings or files that match", ("pattern", {}), ("reason", {}), ("--source", {}))
     cmd("packets", "write packets for the digest workers", ("--size", {"type": int, "default": 10000}))
     cmd("check-atoms", "verify what the digest workers wrote")
-    cmd("audit-list", "packets a verifier should read", ("--share", {"type": float, "default": 0.3}))
+    cmd("audit-list", "packets to read a second time", ("--share", {"type": float, "default": 0.3, "help": "share of the packets without a high-value or doubtful statement, thinnest first"}))
     cmd("alias", "map a proposed topic to a known one", ("new", {}), ("topic", {}))
     cmd("topics", "write one packet per topic", ("--size", {"type": int, "default": 18000}))
     cmd("check-merge", "verify that no knowledge was lost or invented")
