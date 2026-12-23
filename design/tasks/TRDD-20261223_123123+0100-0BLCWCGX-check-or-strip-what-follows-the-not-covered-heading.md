@@ -1,10 +1,10 @@
 ---
 trdd-id: 0BLCWCGX
 title: Check or strip what follows the Not covered heading
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T12:31:23+0100
-updated: 2026-12-23T12:31:23+0100
+updated: 2026-12-23T13:41:05+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:31:23+0100
 priority: 0
+implementation-commits: [7738366]
 ---
 
 # Check or strip what follows the Not covered heading
@@ -32,9 +33,9 @@ The main agent repeated the reproduction on 2026-12-23 with the same result.
 allow only list items ending `?` (or matching map questions) under that heading, check numbers there, require it to be the last section; or strip it in assemble.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
