@@ -2,6 +2,8 @@
 
 This reference covers advanced hook patterns and techniques for sophisticated automation workflows.
 
+JSON snippets that start at an event name show the event map only: in a hooks or settings file, put it under a top-level `"hooks"` key.
+
 ## Multi-Stage Validation
 
 Combine command and prompt hooks for layered validation:
@@ -14,12 +16,12 @@ Combine command and prompt hooks for layered validation:
       "hooks": [
         {
           "type": "command",
-          "command": "bash ${CLAUDE_PLUGIN_ROOT}/scripts/quick-check.sh",
+          "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/quick-check.sh",
           "timeout": 5
         },
         {
           "type": "prompt",
-          "prompt": "Deep analysis of bash command: $TOOL_INPUT",
+          "prompt": "Deep analysis of bash command: $ARGUMENTS",
           "timeout": 15
         }
       ]
@@ -84,17 +86,18 @@ input=$(cat)
 
 ## Hook Chaining via State
 
-Share state between hooks using temporary files:
+Share state between hooks using temporary files keyed on `session_id` (each hook run is a new process):
 
 ```bash
 # Hook 1: Analyze and save state
 #!/bin/bash
 input=$(cat)
+session_id=$(echo "$input" | jq -r '.session_id')
 command=$(echo "$input" | jq -r '.tool_input.command')
 
 # Analyze command
 risk_level=$(calculate_risk "$command")
-echo "$risk_level" > /tmp/hook-state-$$
+echo "$risk_level" > "/tmp/hook-state-$session_id"
 
 exit 0
 ```
@@ -102,7 +105,8 @@ exit 0
 ```bash
 # Hook 2: Use saved state
 #!/bin/bash
-risk_level=$(cat /tmp/hook-state-$$ 2>/dev/null || echo "unknown")
+session_id=$(cat | jq -r '.session_id')
+risk_level=$(cat "/tmp/hook-state-$session_id" 2>/dev/null || echo "unknown")
 
 if [ "$risk_level" = "high" ]; then
   echo "High risk operation detected" >&2
@@ -143,9 +147,9 @@ fi
 }
 ```
 
-## Context-Aware Prompt Hooks
+## Context-Aware Agent Hooks
 
-Use transcript and session context for intelligent decisions:
+Use transcript and session context for intelligent decisions. A prompt hook is a single model call with no tools, so use an `agent` hook when files must be read:
 
 ```json
 {
@@ -154,8 +158,8 @@ Use transcript and session context for intelligent decisions:
       "matcher": "*",
       "hooks": [
         {
-          "type": "prompt",
-          "prompt": "Review the full transcript at $TRANSCRIPT_PATH. Check: 1) Were tests run after code changes? 2) Did the build succeed? 3) Were all user questions answered? 4) Is there any unfinished work? Return 'approve' only if everything is complete."
+          "type": "agent",
+          "prompt": "Review the full transcript at transcript_path. Check: 1) Were tests run after code changes? 2) Did the build succeed? 3) Were all user questions answered? 4) Is there any unfinished work? Respond ok: true only if everything is complete. $ARGUMENTS"
         }
       ]
     }
@@ -163,7 +167,7 @@ Use transcript and session context for intelligent decisions:
 }
 ```
 
-The LLM can read the transcript file and make context-aware decisions.
+The agent can read the transcript file and make context-aware decisions.
 
 ## Performance Optimization
 
@@ -186,7 +190,7 @@ if [ -f "$cache_file" ]; then
 fi
 
 # Perform validation
-result='{"decision": "approve"}'
+result='{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}}'
 
 # Cache result
 echo "$result" > "$cache_file"
@@ -228,27 +232,29 @@ All three hooks run simultaneously, reducing total latency.
 
 ## Cross-Event Workflows
 
-Coordinate hooks across different events:
+Coordinate hooks across different events. Each hook run is a new process, so key shared files on the `session_id` from the hook input:
 
 **SessionStart - Set up tracking:**
 ```bash
 #!/bin/bash
 # Initialize session tracking
-echo "0" > /tmp/test-count-$$
-echo "0" > /tmp/build-count-$$
+session_id=$(cat | jq -r '.session_id')
+echo "0" > "/tmp/test-count-$session_id"
+echo "0" > "/tmp/build-count-$session_id"
 ```
 
 **PostToolUse - Track events:**
 ```bash
 #!/bin/bash
 input=$(cat)
+session_id=$(echo "$input" | jq -r '.session_id')
 tool_name=$(echo "$input" | jq -r '.tool_name')
 
 if [ "$tool_name" = "Bash" ]; then
-  command=$(echo "$input" | jq -r '.tool_result')
+  command=$(echo "$input" | jq -r '.tool_input.command')
   if [[ "$command" == *"test"* ]]; then
-    count=$(cat /tmp/test-count-$$ 2>/dev/null || echo "0")
-    echo $((count + 1)) > /tmp/test-count-$$
+    count=$(cat "/tmp/test-count-$session_id" 2>/dev/null || echo "0")
+    echo $((count + 1)) > "/tmp/test-count-$session_id"
   fi
 fi
 ```
@@ -256,10 +262,11 @@ fi
 **Stop - Verify based on tracking:**
 ```bash
 #!/bin/bash
-test_count=$(cat /tmp/test-count-$$ 2>/dev/null || echo "0")
+session_id=$(cat | jq -r '.session_id')
+test_count=$(cat "/tmp/test-count-$session_id" 2>/dev/null || echo "0")
 
 if [ "$test_count" -eq 0 ]; then
-  echo '{"decision": "block", "reason": "No tests were run"}' >&2
+  echo "No tests were run" >&2
   exit 2
 fi
 ```
@@ -280,7 +287,7 @@ curl -X POST "$SLACK_WEBHOOK" \
   -d "{\"text\": \"Hook ${decision} ${tool_name} operation\"}" \
   2>/dev/null
 
-echo '{"decision": "deny"}' >&2
+echo "Hook ${decision} ${tool_name} operation" >&2
 exit 2
 ```
 
@@ -320,7 +327,7 @@ input=$(cat)
 command=$(echo "$input" | jq -r '.tool_input.command')
 
 # Track command frequency
-rate_file="/tmp/hook-rate-$$"
+rate_file="/tmp/hook-rate-$(echo "$input" | jq -r '.session_id')"
 current_minute=$(date +%Y%m%d%H%M)
 
 if [ -f "$rate_file" ]; then
@@ -329,7 +336,7 @@ if [ -f "$rate_file" ]; then
 
   if [ "$current_minute" = "$last_minute" ]; then
     if [ "$count" -gt 10 ]; then
-      echo '{"decision": "deny", "reason": "Rate limit exceeded"}' >&2
+      echo "Rate limit exceeded" >&2
       exit 2
     fi
     count=$((count + 1))
@@ -369,7 +376,7 @@ content=$(echo "$input" | jq -r '.tool_input.content')
 
 # Check for common secret patterns
 if echo "$content" | grep -qE "(api[_-]?key|password|secret|token).{0,20}['\"]?[A-Za-z0-9]{20,}"; then
-  echo '{"decision": "deny", "reason": "Potential secret detected in content"}' >&2
+  echo "Potential secret detected in content" >&2
   exit 2
 fi
 
@@ -452,7 +459,7 @@ rm -rf "$CLAUDE_PROJECT_DIR"
 ```bash
 # BAD: Hook takes 2 minutes to run
 sleep 120
-# This will timeout and block the workflow
+# This blocks the workflow until it ends or hits the hook timeout
 ```
 
 ### ❌ Uncaught Exceptions
@@ -469,7 +476,7 @@ cat "$file_path"  # Fails if file doesn't exist
 # GOOD: Handles errors gracefully
 file_path=$(echo "$input" | jq -r '.tool_input.file_path')
 if [ ! -f "$file_path" ]; then
-  echo '{"continue": true, "systemMessage": "File not found, skipping check"}' >&2
+  echo '{"continue": true, "systemMessage": "File not found, skipping check"}'
   exit 0
 fi
 ```

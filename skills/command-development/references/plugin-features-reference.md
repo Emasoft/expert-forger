@@ -5,7 +5,7 @@ This reference covers features and patterns specific to commands bundled in Clau
 ## Table of Contents
 
 - [Plugin Command Discovery](#plugin-command-discovery)
-- [CLAUDE_PLUGIN_ROOT Environment Variable](#claude_plugin_root-environment-variable)
+- [CLAUDE_PLUGIN_ROOT Variable](#claude_plugin_root-variable)
 - [Plugin Command Patterns](#plugin-command-patterns)
 - [Integration with Plugin Components](#integration-with-plugin-components)
 - [Validation Patterns](#validation-patterns)
@@ -19,15 +19,16 @@ Claude Code automatically discovers commands in plugins using the following loca
 ```
 plugin-name/
 ├── commands/              # Auto-discovered commands
-│   ├── foo.md            # /foo (plugin:plugin-name)
-│   └── bar.md            # /bar (plugin:plugin-name)
-└── plugin.json           # Plugin manifest
+│   ├── foo.md            # /plugin-name:foo
+│   └── bar.md            # /plugin-name:bar
+└── .claude-plugin/
+    └── plugin.json       # Plugin manifest
 ```
 
 **Key points:**
 - Commands are discovered at plugin load time
 - No manual registration required
-- Commands appear in `/help` with "(plugin:plugin-name)" label
+- Commands are invoked as `/plugin-name:command`
 - Subdirectories create namespaces
 
 ### Namespaced Plugin Commands
@@ -38,16 +39,16 @@ Organize commands in subdirectories for logical grouping:
 plugin-name/
 └── commands/
     ├── review/
-    │   ├── security.md    # /security (plugin:plugin-name:review)
-    │   └── style.md       # /style (plugin:plugin-name:review)
+    │   ├── security.md    # /plugin-name:review:security
+    │   └── style.md       # /plugin-name:review:style
     └── deploy/
-        ├── staging.md     # /staging (plugin:plugin-name:deploy)
-        └── prod.md        # /prod (plugin:plugin-name:deploy)
+        ├── staging.md     # /plugin-name:deploy:staging
+        └── prod.md        # /plugin-name:deploy:prod
 ```
 
 **Namespace behavior:**
 - Subdirectory name becomes namespace
-- Shown as "(plugin:plugin-name:namespace)" in `/help`
+- The command runs as `/plugin-name:namespace:command`
 - Helps organize related commands
 - Use when plugin has 5+ commands
 
@@ -55,9 +56,9 @@ plugin-name/
 
 **Plugin command names should:**
 1. Be descriptive and action-oriented
-2. Avoid conflicts with common command names
+2. Be specific rather than generic
 3. Use hyphens for multi-word names
-4. Consider prefixing with plugin name for uniqueness
+4. No plugin-name prefix needed: commands are already namespaced as `/plugin-name:command`
 
 **Examples:**
 ```
@@ -67,16 +68,16 @@ Good:
 - /docker-compose-up   (clear purpose)
 
 Avoid:
-- /test               (conflicts with common name)
+- /test               (too generic)
 - /run                (too generic)
 - /do-stuff           (not descriptive)
 ```
 
-## CLAUDE_PLUGIN_ROOT Environment Variable
+## CLAUDE_PLUGIN_ROOT Variable
 
 ### Purpose
 
-`${CLAUDE_PLUGIN_ROOT}` is a special environment variable available in plugin commands that resolves to the absolute path of the plugin directory.
+`${CLAUDE_PLUGIN_ROOT}` is a variable that Claude Code replaces in plugin command content with the absolute path of the plugin directory. It is not set in the environment of commands Claude runs with the Bash tool.
 
 **Why it matters:**
 - Enables portable paths within plugin
@@ -116,7 +117,7 @@ description: Run custom linter from plugin
 allowed-tools: Bash(node:*)
 ---
 
-Lint results: !`node ${CLAUDE_PLUGIN_ROOT}/bin/lint.js $1`
+Lint results: !`node ${CLAUDE_PLUGIN_ROOT}/bin/lint.js $0 || true`
 
 Review the linting output and suggest fixes.
 ```
@@ -131,7 +132,7 @@ allowed-tools: Read, Bash(*)
 
 Configuration: @${CLAUDE_PLUGIN_ROOT}/config/deploy-config.json
 
-Deploy application using the configuration above for $1 environment.
+Deploy application using the configuration above for $0 environment.
 ```
 
 #### 3. Accessing Plugin Resources
@@ -143,7 +144,7 @@ description: Generate report from template
 
 Use this template: @${CLAUDE_PLUGIN_ROOT}/templates/api-report.md
 
-Generate a report for @$1 following the template format.
+Generate a report for @$0 following the template format.
 ```
 
 #### 4. Multi-Step Plugin Workflows
@@ -154,9 +155,9 @@ description: Complete plugin workflow
 allowed-tools: Bash(*), Read
 ---
 
-Step 1 - Prepare: !`bash ${CLAUDE_PLUGIN_ROOT}/scripts/prepare.sh $1`
-Step 2 - Config: @${CLAUDE_PLUGIN_ROOT}/config/$1.json
-Step 3 - Execute: !`${CLAUDE_PLUGIN_ROOT}/bin/execute $1`
+Step 1 - Prepare: !`bash ${CLAUDE_PLUGIN_ROOT}/scripts/prepare.sh $0`
+Step 2 - Config: @${CLAUDE_PLUGIN_ROOT}/config/$0.json
+Step 3 - Execute: !`${CLAUDE_PLUGIN_ROOT}/bin/execute $0`
 
 Review results and report status.
 ```
@@ -198,7 +199,7 @@ Review results and report status.
 
 4. **Combine with arguments:**
    ```markdown
-   Run: !`${CLAUDE_PLUGIN_ROOT}/bin/process.sh $1 $2`
+   Run: !`${CLAUDE_PLUGIN_ROOT}/bin/process.sh $0 $1`
    ```
 
 ### Troubleshooting
@@ -214,9 +215,7 @@ Review results and report status.
 - Ensure file permissions allow reading/execution
 
 **Path with spaces:**
-- Bash commands automatically handle spaces
-- File references work with spaces in paths
-- No special quoting needed
+- Wrap `${CLAUDE_PLUGIN_ROOT}` in double quotes in shell commands so a path with spaces stays one argument
 
 ## Plugin Command Patterns
 
@@ -232,7 +231,7 @@ allowed-tools: Read, Bash(*)
 
 Load configuration: @${CLAUDE_PLUGIN_ROOT}/deploy-config.json
 
-Deploy to $1 environment using:
+Deploy to $0 environment using:
 1. Configuration settings above
 2. Current git branch: !`git branch --show-current`
 3. Application version: !`cat package.json | grep version`
@@ -254,7 +253,7 @@ argument-hint: [component-name]
 
 Template: @${CLAUDE_PLUGIN_ROOT}/templates/component-docs.md
 
-Generate documentation for $1 component following the template structure.
+Generate documentation for $0 component following the template structure.
 Include:
 - Component purpose and usage
 - API reference
@@ -276,7 +275,7 @@ allowed-tools: Bash(*)
 
 Build: !`bash ${CLAUDE_PLUGIN_ROOT}/scripts/build.sh`
 Validate: !`bash ${CLAUDE_PLUGIN_ROOT}/scripts/validate.sh`
-Test: !`bash ${CLAUDE_PLUGIN_ROOT}/scripts/test.sh`
+Test: !`bash ${CLAUDE_PLUGIN_ROOT}/scripts/test.sh || true`
 
 Review all outputs and report:
 1. Build status
@@ -297,11 +296,11 @@ description: Deploy based on environment
 argument-hint: [dev|staging|prod]
 ---
 
-Environment config: @${CLAUDE_PLUGIN_ROOT}/config/$1.json
+Environment config: @${CLAUDE_PLUGIN_ROOT}/config/$0.json
 
-Environment check: !`echo "Deploying to: $1"`
+Environment check: !`echo 'Deploying to: $0'`
 
-Deploy application using $1 environment configuration.
+Deploy application using $0 environment configuration.
 Verify deployment and run smoke tests.
 ```
 
@@ -313,14 +312,14 @@ Commands that manage plugin-specific data:
 
 ```markdown
 ---
-description: Save analysis results to plugin cache
+description: Save analysis results to the plugin data directory
 allowed-tools: Bash(*), Read, Write
 ---
 
-Cache directory: ${CLAUDE_PLUGIN_ROOT}/cache/
+Cache directory: ${CLAUDE_PLUGIN_DATA}/cache/
 
-Analyze @$1 and save results to cache:
-!`mkdir -p ${CLAUDE_PLUGIN_ROOT}/cache && date > ${CLAUDE_PLUGIN_ROOT}/cache/last-run.txt`
+Analyze @$0 and save results to cache:
+!`mkdir -p "${CLAUDE_PLUGIN_DATA}/cache" && date > "${CLAUDE_PLUGIN_DATA}/cache/last-run.txt"`
 
 Store analysis for future reference and comparison.
 ```
@@ -331,7 +330,7 @@ Store analysis for future reference and comparison.
 
 ### Invoking Plugin Agents
 
-Commands can trigger plugin agents using the Task tool:
+Commands can trigger plugin agents using the Agent tool:
 
 ```markdown
 ---
@@ -339,7 +338,7 @@ description: Deep analysis using plugin agent
 argument-hint: [file-path]
 ---
 
-Initiate deep code analysis of @$1 using the code-analyzer agent.
+Initiate deep code analysis of @$0 using the code-analyzer agent.
 
 The agent will:
 1. Analyze code structure
@@ -347,12 +346,12 @@ The agent will:
 3. Suggest improvements
 4. Generate detailed report
 
-Note: This uses the Task tool to launch the plugin's code-analyzer agent.
+Note: This uses the Agent tool to launch the plugin's code-analyzer agent.
 ```
 
 **Key points:**
 - Agent must be defined in plugin's `agents/` directory
-- Claude will automatically use Task tool to launch agent
+- Claude will automatically use the Agent tool to launch the agent
 - Agent has access to same plugin resources
 
 ### Invoking Plugin Skills
@@ -365,7 +364,7 @@ description: API documentation with best practices
 argument-hint: [api-file]
 ---
 
-Document the API in @$1 following our API documentation standards.
+Document the API in @$0 following our API documentation standards.
 
 Use the api-docs-standards skill to ensure documentation includes:
 - Endpoint descriptions
@@ -392,9 +391,9 @@ description: Commit with pre-commit validation
 allowed-tools: Bash(git:*)
 ---
 
-Stage changes: !\`git add $1\`
+Stage changes: !`git add '$0'`
 
-Commit changes: !\`git commit -m "$2"\`
+Commit changes: !`git commit -m '$1'`
 
 Note: This commit will trigger the plugin's pre-commit hook for validation.
 Review hook output for any issues.
@@ -415,12 +414,12 @@ description: Comprehensive code review workflow
 argument-hint: [file-path]
 ---
 
-File to review: @$1
+File to review: @$0
 
 Execute comprehensive review:
 
 1. **Static Analysis** (via plugin scripts)
-   !`node ${CLAUDE_PLUGIN_ROOT}/scripts/lint.js $1`
+   !`node ${CLAUDE_PLUGIN_ROOT}/scripts/lint.js $0 || true`
 
 2. **Deep Review** (via plugin agent)
    Launch the code-reviewer agent for detailed analysis.
@@ -440,7 +439,7 @@ Generate final report combining all outputs.
 
 ### Input Validation
 
-Commands should validate inputs before processing:
+Commands should validate inputs before processing. A non-zero exit from an inline command aborts the whole invocation (end it with `|| true` or `|| echo ...`), inline commands never prompt for permission (pre-approve them in `allowed-tools`), and a positional argument that was not passed stays as literal text, so single-quote it in shell commands. There is no `${1:-default}` syntax:
 
 ```markdown
 ---
@@ -448,11 +447,11 @@ description: Deploy to environment with validation
 argument-hint: [environment]
 ---
 
-Validate environment: !`echo "$1" | grep -E "^(dev|staging|prod)$" || echo "INVALID"`
+Validate environment: !`echo '$0' | grep -E "^(dev|staging|prod)$" || echo "INVALID"`
 
-$IF($1 in [dev, staging, prod],
-  Deploy to $1 environment using validated configuration,
-  ERROR: Invalid environment '$1'. Must be one of: dev, staging, prod
+$IF($0 in [dev, staging, prod],
+  Deploy to $0 environment using validated configuration,
+  ERROR: Invalid environment '$0'. Must be one of: dev, staging, prod
 )
 ```
 
@@ -471,9 +470,9 @@ description: Process configuration file
 argument-hint: [config-file]
 ---
 
-Check file: !`test -f $1 && echo "EXISTS" || echo "MISSING"`
+Check file: !`test -f '$0' && echo "EXISTS" || echo "MISSING"`
 
-Process configuration if file exists: @$1
+Process configuration if file exists: @$0
 
 If file doesn't exist, explain:
 - Expected location
@@ -491,10 +490,10 @@ description: Create deployment with version
 argument-hint: [environment] [version]
 ---
 
-Validate inputs: !`test -n "$1" -a -n "$2" && echo "OK" || echo "MISSING"`
+Validate inputs: !`echo '$1' | grep -q '^[$]' && echo "MISSING" || echo "OK"`
 
-$IF($1 AND $2,
-  Deploy version $2 to $1 environment,
+$IF($0 AND $1,
+  Deploy version $1 to $0 environment,
   ERROR: Both environment and version required. Usage: /deploy [env] [version]
 )
 ```
@@ -528,10 +527,9 @@ description: Build and validate output
 allowed-tools: Bash(*)
 ---
 
-Build: !`bash ${CLAUDE_PLUGIN_ROOT}/scripts/build.sh`
+Build: !`bash ${CLAUDE_PLUGIN_ROOT}/scripts/build.sh 2>&1 || echo "BUILD_FAILED"`
 
 Validate output:
-- Exit code: !`echo $?`
 - Output exists: !`test -d dist && echo "✓" || echo "✗"`
 - File count: !`find dist -type f | wc -l`
 
@@ -548,7 +546,7 @@ description: Process file with error handling
 argument-hint: [file-path]
 ---
 
-Try processing: !`node ${CLAUDE_PLUGIN_ROOT}/scripts/process.js $1 2>&1 || echo "ERROR: $?"`
+Try processing: !`node ${CLAUDE_PLUGIN_ROOT}/scripts/process.js $0 2>&1 || echo "ERROR: $?"`
 
 If processing succeeded:
 - Report results
