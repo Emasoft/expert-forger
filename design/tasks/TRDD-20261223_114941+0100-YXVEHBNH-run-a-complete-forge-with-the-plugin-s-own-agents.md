@@ -4,7 +4,7 @@ title: Run a complete forge with the plugin's own agents
 column: dev
 status: tasked
 created: 2026-12-23T11:49:41+0100
-updated: 2026-12-23T23:04:24+0100
+updated: 2026-12-23T23:30:29+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: spike
@@ -46,3 +46,6 @@ How the limit is counted: new input + output + a tenth of the cache re-reads, at
 - Defects of the run: XR85XWEQ, GYIGEP8Y, OSH1W8VI, 5AGDIK39, TVABJAEA, and a note on SXB62QZI. Not a defect of the plugin: mergers said they cannot run check-merge, but their instructions do not ask for it. Interventions by hand by the forger: page sections cut and added as files, one lost statement restored, one merged passage edited. The copy of the run is in scripts_dev/trial-sqlite/.
 - Decided by the user on 2026-12-23 after the first run, by choosing from offered answers: 'Fix first, then 3M more' (fix the two serious defects and cut the forger's own cost, then continue the run from its saved state with up to 3 million more weighted tokens), and limits count 'Weighted' tokens (new input + output + a tenth of cache re-reads) from now on. These replace the earlier plain limit.
 - 2026-12-23, checked on a copy of the run: the fix of XR85XWEQ reopens DIGEST with six refused high-value statements (p001 three, p002 two, p003 one). Each needs a correction or a give-up; topics that receive a new statement are merged again.
+- Second run, started 2026-12-23 about 23:24 as background session e8711102 on the same workspace (/tmp/ef-sqlite), after 3,771,432 weighted tokens. A guard (/tmp/ef-num/guard3.py) stops it 3,000,000 weighted tokens later. The start prompt says that the run is resumed; the other conditions are the same.
+- Limits of the measurement: MAP to DRAFT ran on the plugin before f4769db, the rest runs on 96b4a58 or later. So the figures of both sessions are kept apart in the report and the README, and no figure is given as the cost of one uninterrupted run. The computer was overloaded (load average 174 to 191 on 14 cores), which can cause retries.
+- Correction: the six refused statements are unsettled under the new check, not all lost. The first forger noted that it put one back by hand and that others cover the four claims called wrong by the second reader. What was really lost is counted when the run has settled them.

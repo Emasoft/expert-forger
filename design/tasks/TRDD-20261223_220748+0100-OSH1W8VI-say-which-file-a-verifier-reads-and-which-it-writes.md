@@ -4,7 +4,7 @@ title: Say which file a verifier reads and which it writes
 column: dev
 status: tasked
 created: 2026-12-23T22:07:48+0100
-updated: 2026-12-23T23:23:53+0100
+updated: 2026-12-23T23:30:33+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -39,3 +39,7 @@ Label the two paths in the text of the skill and in the agent file (read this, w
 
 - 2026-12-23T22:07:48+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-23T23:15:34+0100 — column → dev by main-agent@expert-forger.
+
+## Notes
+
+- Still to do after the trial run: label the files in the key review message (exam.py) and in the text of forge-digest and forge-verify. Until then the first criterion is open.
