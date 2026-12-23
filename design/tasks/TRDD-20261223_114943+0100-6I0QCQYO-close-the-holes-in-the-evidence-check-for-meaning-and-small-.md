@@ -4,7 +4,7 @@ title: Close the holes in the evidence check for meaning and small numbers
 column: todo
 status: tasked
 created: 2026-12-23T11:49:43+0100
-updated: 2026-12-23T11:49:43+0100
+updated: 2026-12-23T12:37:09+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -21,6 +21,7 @@ approval-datetime: 2026-12-23T11:49:43+0100
 
 ## Problem
 `numbers()` ignores integers up to 10, so "keep 3 replicas" passes for a source that says 5. Quote and numbers can both be right while the statement reverses the source. Only verifiers look at meaning, on about a third of the packets. The README claims more than the script does: "rejects any statement whose quote or numbers are not in the source".
+Second audit, finding F04: a statement whose text has nothing to do with its quote is accepted (text 'Always disable autovacuum on production', quote 'A partial index suits a sparse predicate', check-atoms exit 0). Finding F05: units are not compared either, so 8GB passes for a source that says 2GB, and small numbers are ignored in statements, merged text and exam keys.
 
 ## Design
 Check small integers when they stand next to a unit or an identifier. Flag statements whose polarity or strength differs from the quote (not, never, only, always, must, can) for the verifier instead of rejecting them. Let verifiers read every high-value statement, not only sampled packets. Correct the README sentence.
