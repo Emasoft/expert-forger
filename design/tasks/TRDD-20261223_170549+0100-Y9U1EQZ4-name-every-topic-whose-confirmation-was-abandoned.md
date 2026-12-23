@@ -1,0 +1,36 @@
+---
+trdd-id: Y9U1EQZ4
+title: Name every topic whose confirmation was abandoned
+column: todo
+status: tasked
+created: 2026-12-23T17:05:49+0100
+updated: 2026-12-23T17:05:49+0100
+current-owner: main-agent@expert-forger
+created-by: main-agent@expert-forger
+task-type: bugfix
+min-approval-requirement: none
+assignee: main-agent@expert-forger
+mandate: true
+mandated-by: user
+approved: true
+approval-judge: main-agent@expert-forger
+approval-datetime: 2026-12-23T17:05:49+0100
+priority: 1
+---
+
+# Name every topic whose confirmation was abandoned
+
+## Problem
+Found in review of fb07aad. After three `bump CONFIRM` the request for official pages stops, although nothing shows that anyone searched, and AUDIT.md gives a reason only for topics accepted by hand. The rule that a verdict may name any firm statement of the topic has no test.
+
+## Design
+When the rounds are spent, `status` asks for `accept TOPIC 0 REASON` for each topic that is left. AUDIT.md lists every topic left unconfirmed.
+
+## Acceptance
+- [ ] Three bare bumps do not reach MERGE without a reason per topic
+- [ ] AUDIT.md names each topic with its reason
+- [ ] Tests for a verdict outside the listed eight and for one from another topic
+
+## Approval log
+
+- 2026-12-23T17:05:49+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
