@@ -50,6 +50,8 @@ expert-forge check-merge
 ```
 Send the complaints of a failed topic back to a merger with the same paths. High-value statements dropped for a reason other than duplication deserve your look: grep their ids in `atoms.jsonl`.
 
+The mergers see one topic each, so contradictions between topics are yours to find: the same command, lock, limit or default described differently in two files. Fix the lower-ranked passage, or drop its id with `overruled by <id>`.
+
 Read the merged files yourself: they are the first text of the run meant for you, and you need them to draft. If one reads like a list of notes instead of guidance someone can act on, send it back with that remark.
 
 Next: skill `forge-draft`.

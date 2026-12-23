@@ -219,7 +219,9 @@ def check_atoms(ws):
                 kept[aid] = {"id": aid, "chunk": cid, "topic": alias.get(a["topic"], a["topic"]), "type": a["type"], "value": a["value"],
                              "text": a["text"].strip(), "quote": a["quote"].strip(), "version": str(a.get("version") or "")}
             # Rejected lines leave the worker's file, so the next check judges only new work.
-            write_text(path, "".join(g + "\n" for g in good))
+            text = "".join(g + "\n" for g in good)
+            if text != path.read_text(encoding="utf-8"):  # an unchanged file keeps its age, or topics would look stale
+                write_text(path, text)
         missing = [c for c in packet["chunks"] if c not in covered]
         reject_file = ws.atom_files / f"{packet['id']}.rejects.jsonl"
         if rejects:
@@ -288,7 +290,7 @@ def conflicts(atoms):
     for i, (a, wa, na, xa) in enumerate(data):
         for b, wb, nb, xb in data[i + 1:]:
             both = len(wa & wb)
-            if both >= 3 and both / min(len(wa), len(wb)) >= 0.6 and ((na and nb and na != nb) or xa != xb):
+            if both >= 3 and both / max(len(wa), len(wb)) >= 0.6 and ((na and nb and na != nb) or xa != xb):
                 out.append((a["id"], b["id"]))
     return out
 
@@ -349,7 +351,9 @@ def paragraphs(text):
         if m and (not fence or line.strip().startswith(fence)):
             fence = None if fence else m.group(1)
         if not line.strip() and not fence:
-            if buf:
+            if buf and out and not CITE.sub("", "\n".join(buf)).strip():
+                out[-1] += "\n" + "\n".join(buf)  # a mark on its own line belongs to the table or code above it
+            elif buf:
                 out.append("\n".join(buf))
             buf = []
         else:
@@ -372,7 +376,7 @@ def check_merge(ws):
             continue
         text, problems, cited = path.read_text(encoding="utf-8"), [], set()
         carried = []
-        for para in paragraphs(text):
+        for para in paragraphs(re.split(r"(?m)^## Not covered\s*$", text)[0]):  # a list of gaps has nothing to cite
             ids = {i.strip() for m in CITE.findall(para) for i in m.split(",") if i.strip()}
             body = CITE.sub("", para).strip()
             if not ids:

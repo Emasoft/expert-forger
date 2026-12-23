@@ -129,6 +129,11 @@ class Merge(ForgeCase):
         self.assertIn("without evidence 0.03", self.merged(f"Set the scale factor to 0.03. <!-- a:{self.one} -->", drop)[0])
         self.assertIn("uncited paragraph", self.merged(f"Use 0.01. <!-- a:{self.one} -->\n\n" + "filler " * 30, drop)[0])
 
+    def test_mark_below_a_table_covers_the_table(self):
+        table = "| Setting | Value | Reason |\n|---|---|---|\n| scale factor | 0.01 | " + "word " * 25 + "|"
+        self.assertTrue(self.merged(f"{table}\n\n<!-- a:{self.one} -->\n\nEnd.", f"{self.two}\toverruled\n")[1])
+        self.assertIn("without evidence 0.07", self.merged(f"{table.replace('0.01', '0.07')}\n\n<!-- a:{self.one} -->\n\nEnd.", f"{self.two}\toverruled\n")[0])
+
     def test_duplicate_must_point_at_a_cited_atom(self):
         self.assertIn("which is not cited", self.merged(f"Use 0.01. <!-- a:{self.one} -->", f"{self.two}\tduplicate of a0000000\n")[0])
 
@@ -142,6 +147,17 @@ class Progress(ForgeCase):
         self.packets()
         write_text(self.ws.atom_files / "p001.jsonl", "")
         self.assertIn("NEXT DIGEST", audit.status(self.ws))
+
+    def test_checking_does_not_make_topics_stale(self):
+        self.add("pg.md", TEXT)
+        c = self.ingest()[1][0]
+        self.packets()
+        write_text(self.ws.atom_files / "p001.jsonl", json.dumps({"chunk": c["id"], "topic": "vacuum", "type": "rule", "value": "high",
+                   "text": "Set the scale factor to 0.01 on large tables.", "quote": "set it to 0.01 on each large table"}) + "\n")
+        digest.check_atoms(self.ws)
+        digest.topic_packets(self.ws, 18000)
+        audit.status(self.ws)
+        self.assertIn("NEXT MERGE", audit.status(self.ws))
 
     def test_loop_limit(self):
         self.assertEqual([audit.bump(self.ws, "MERGE")[1] for _ in range(4)], [True, True, True, False])
