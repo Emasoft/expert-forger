@@ -15,6 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T11:49:47+0100
+priority: 2
 ---
 
 # Make forge-audit work for a plugin that was not forged here

@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:31:27+0100
 priority: 0
+npt: []
 ---
 
 # Never report COMPLETE while a source is not digested

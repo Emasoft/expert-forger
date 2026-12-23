@@ -15,6 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T11:49:36+0100
+priority: 1
 ---
 
 # State the exam conditions and all topic results in AUDIT.md

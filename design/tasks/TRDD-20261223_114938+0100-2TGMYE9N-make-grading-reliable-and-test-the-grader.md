@@ -15,6 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T11:49:38+0100
+priority: 1
 ---
 
 # Make grading reliable and test the grader

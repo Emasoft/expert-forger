@@ -15,6 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T11:49:43+0100
+priority: 0
 ---
 
 # Close the holes in the evidence check for meaning and small numbers

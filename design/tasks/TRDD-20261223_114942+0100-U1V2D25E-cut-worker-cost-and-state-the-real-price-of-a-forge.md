@@ -15,6 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T11:49:42+0100
+priority: 0
 ---
 
 # Cut worker cost and state the real price of a forge

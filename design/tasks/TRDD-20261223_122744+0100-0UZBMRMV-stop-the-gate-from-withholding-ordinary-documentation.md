@@ -4,7 +4,7 @@ title: Stop the gate from withholding ordinary documentation
 column: todo
 status: tasked
 created: 2026-12-23T12:27:44+0100
-updated: 2026-12-23T12:27:44+0100
+updated: 2026-12-23T12:56:50+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -28,6 +28,7 @@ Withheld: "Later declarations override the previous rules." (override); "Environ
 Also the CLI GATE line gives no file name.
 Consequence: CSS/config/UX docs lose passages or the whole file.
 The main agent repeated the reproduction on 2026-12-23 with the same result.
+Finding I-04 of the security audit adds: OAuth and API key instructions, chat format documentation, health checks with /dev/tcp and advice such as 'Do not reveal whether this account exists' are withheld. A tutorial with 5 attack examples and 10 defence paragraphs is quarantined whole. The user cannot release a passage or a source. Wanted: anchor the patterns, label instead of withhold inside code, and add a release command.
 
 ## Design
 do not apply block rules inside code; require imperative/sentence-start forms and "instructions|prompt" for override; quarantine only on several distinct rules.

@@ -15,6 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T11:49:32+0100
+priority: 0
 ---
 
 # Track unanswered map questions as gaps and stop calling the run complete in silence

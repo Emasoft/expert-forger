@@ -15,6 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T11:49:34+0100
+priority: 1
 ---
 
 # Mark weakly sourced knowledge and look for newer official facts
