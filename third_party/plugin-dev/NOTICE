@@ -22,3 +22,6 @@ MODIFICATIONS:
     example stops when its first check fails.
   - agents/plugin-validator.md, agents/skill-reviewer.md: leftover chat text and a stray code fence at the
     end of the prompts removed. skills/agent-development: pointer to a script that never existed removed.
+  - skills/plugin-structure: the Stop hook example blocks with exit code 2. skills/hook-development:
+    load-context.sh tests a folder as a folder. skills/plugin-settings: validate-settings.sh prints one
+    marker count. skills/agent-development: validate-agent.sh applies Claude Code's own rule for names.

@@ -5,6 +5,8 @@ description: Define what the expert must know and collect its sources. Use at th
 
 # Map the field and collect sources
 
+`expert-forge` in this file stands for `"${CLAUDE_PLUGIN_ROOT}/scripts/expert-forge"`. Write that full path in every Bash call: the bare name is not on PATH.
+
 ## 1. Knowledge map
 The map decides what the expert will be good at. Write `map.tsv` in the workspace, tab-separated:
 

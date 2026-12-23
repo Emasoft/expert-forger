@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A Claude Code plugin that forges other plugins: expert agents built from a digested corpus. Markdown (agents, skills, commands) plus one Python command, `bin/expert-forge`, that uses only the standard library (3.9+).
+A Claude Code plugin that forges other plugins: expert agents built from a digested corpus. Markdown (agents, skills, commands) plus one Python command, `scripts/expert-forge`, that uses only the standard library (3.9+).
 
 ## Commands
 
 ```bash
 claude --plugin-dir .                                     # load the plugin
-bin/expert-forge validate . --strict                      # main check; includes `claude plugin validate`
+scripts/expert-forge validate . --strict                  # main check; includes `claude plugin validate`
 cd tests && python3 -B -m unittest -q                     # all tests, a few seconds
 cd tests && python3 -B -m unittest -q test_digest.Merge   # one class
 ```

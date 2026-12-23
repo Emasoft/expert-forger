@@ -103,8 +103,7 @@ else
 
   # Check for example blocks
   if ! echo "$DESCRIPTION" | grep -q '<example>'; then
-    echo "⚠️  description should include <example> blocks for triggering"
-    warning_count=$((warning_count+1))
+    echo "💡 no <example> block: prose that names the situations works as well"
   fi
 
   # Check for "Use this agent when" pattern

@@ -48,7 +48,7 @@ Digestion reads the corpus once with a small model, plus a second reading of abo
 
 - Statements are checked against their source, not against the truth: a wrong book gives a wrong statement.
 - The guard hook stops the forger from running corpus files by mistake. It is not a sandbox.
-- claude.ai and Cowork do not install plugins that have a `bin/` folder. This plugin is for Claude Code.
+- The forger needs a machine with Python and a shell: Claude Code, not the web chat.
 
 ## Licence
 

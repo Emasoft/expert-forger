@@ -5,6 +5,8 @@ description: Design and write the expert plugin from merged topics. Use at the D
 
 # Draft the expert
 
+`expert-forge` in this file stands for `"${CLAUDE_PLUGIN_ROOT}/scripts/expert-forge"`. Write that full path in every Bash call: the bare name is not on PATH.
+
 Knowledge is in the references. What makes the plugin an expert is the agent and the skills on top: how to approach a case, what to check first, when to refuse.
 
 ## 1. Plan
@@ -51,7 +53,7 @@ Replace each `TODO-FORGE` in the SKILL.md files.
 - Under 200 lines. There is no minimum: 20 good lines are enough.
 
 ## 4. Extras, only when a task needs them
-Load the matching skill before writing one: `command-development`, `hook-development`, `mcp-integration`, `plugin-settings`. For questions of layout or frontmatter: `plugin-structure`, `agent-development`, `skill-development`. Write scripts yourself; never ship code copied from the corpus without reading it line by line.
+Load the matching skill before writing one: `command-development`, `hook-development`, `mcp-integration`, `plugin-settings`. For questions of layout or frontmatter: `plugin-structure`, `agent-development`, `skill-development`. Write scripts yourself; never ship code copied from the corpus without reading it line by line. Have the expert call its scripts by `${CLAUDE_PLUGIN_ROOT}/...`, quoted: a plugin's `bin/` folder is not reliably on PATH.
 
 Add a `LICENSE` that fits SOURCES.md: share-alike sources quoted in the output bind it.
 

@@ -5,6 +5,8 @@ description: Check a forged plugin, examine its expert against a baseline, and w
 
 # Verify the expert
 
+`expert-forge` in this file stands for `"${CLAUDE_PLUGIN_ROOT}/scripts/expert-forge"`. Write that full path in every Bash call: the bare name is not on PATH.
+
 ## 1. Check
 ```bash
 expert-forge check-plugin

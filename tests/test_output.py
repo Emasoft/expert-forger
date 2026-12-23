@@ -137,6 +137,25 @@ class Exam(Built):
             self.assertEqual(cli.main(run), 2)
         self.assertEqual(audit.last(self.ws, "exam-score")["exit"], 2)
 
+    def test_an_exam_does_not_cover_later_edits(self):
+        draft.assemble(self.ws, False)
+        self.grade([True, True], [True, False])
+        run = ["-w", str(self.ws.root), "exam-score"]
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(run), 0)
+        self.assertTrue(audit.examined(self.ws, self.out))
+        audit.audit(self.ws, self.out)
+        self.assertTrue(audit.examined(self.ws, self.out), "writing the audit is not an edit of the expert")
+        later = (self.ws.exam / "locked.json").stat().st_mtime + 5
+        os.utime(self.out / "agents/pg-expert.md", (later, later))
+        self.assertFalse(audit.examined(self.ws, self.out))
+        audit.audit(self.ws, self.out)
+        self.assertIn("changed after its exam", (self.out / "AUDIT.md").read_text())
+
+    def test_a_number_without_evidence_cannot_be_demanded(self):
+        self.put([{**self.qs[0], "must": ["wait 45 minutes"]}, self.qs[1]])
+        self.assertIn("45, which no cited statement contains", exam.check(self.ws)[0])
+
     def test_community_numbers_cannot_be_demanded(self):
         self.assertTrue(exam.check(self.ws)[1])
         self.kind("skill")
@@ -159,7 +178,7 @@ class Exam(Built):
         draft.assemble(self.ws, False)
         audit.audit(self.ws, self.out)
         text = (self.out / "AUDIT.md").read_text()
-        self.assertIn("was not examined", text)
+        self.assertIn("no valid passed exam", text)
         self.assertIn("Topic without knowledge: Index choice", text)
         self.assertNotIn(str(self.tmp), text)
 
@@ -182,7 +201,9 @@ class Platform(ForgeCase):
             self.assertTrue(ok, extra + text)
 
     def test_silent_defects_fail(self):
+        helper = {"agents/b.md": "---\nname: b\ndescription: Use for b.\n---\n" + "You are b. " * 20}
         for files, why in ((self.agent("color: magenta\n"), "magenta"), (self.agent("tools: Read, Grep\n"), "no Skill"),
+                           ({**self.agent("tools: Read, Skill\n", "Start the agent `b` for the rest."), **helper}, "no Agent tool"),
                            ({"commands/c.md": "---\ndescription: x\n---\nScan $1 now"}, "0-based"),
                            ({"commands/c.md": "---\ndescription: x\n---\nState: !`git status`"}, "runs a shell command"),
                            ({"hooks/hooks.json": '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"python3 ${CLAUDE_PLUGIN_ROOT}/x.py"}]}]}}'}, "quote"),

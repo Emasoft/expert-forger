@@ -5,9 +5,9 @@ description: Run or resume an expert forge. Use when the user wants to "forge an
 
 # Forge router
 
-`expert-forge` is on PATH while this plugin is enabled. Exit 0: passed. 1: a check failed, read its output. 2: the step could not run. `expert-forge <command> --help` shows the options.
+`expert-forge` in this file stands for `"${CLAUDE_PLUGIN_ROOT}/scripts/expert-forge"`. Write that full path in every Bash call: the bare name is not on PATH.
 
-If the command is not found, use `python3 "${CLAUDE_PLUGIN_ROOT}/bin/expert-forge"`.
+Exit 0: passed. 1: a check failed, read its output. 2: the step could not run. `expert-forge <command> --help` shows the options.
 
 ## Loop
 1. `expert-forge status` prints the finished stages and `NEXT`. With no workspace, start with `expert-forge init <subject>-expert --subject "..." --audience "..." --task "..."`.

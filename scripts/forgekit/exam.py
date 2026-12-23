@@ -44,6 +44,9 @@ def check(ws):
             problems.append(f"{name}: evidence {'unknown: ' + ' '.join(lost) if lost else 'missing'}")
         soft = numbers(" ".join(q.get("must", []))) & set().union(*(numbers(atoms[e]["text"]) for e in q.get("evidence", []) if e in atoms), set())
         firm = set().union(*(numbers(atoms[e]["text"]) for e in q.get("evidence", []) if e in atoms and rank(atoms[e]) >= RANK["book"]), set())
+        bare = numbers(" ".join(q.get("must", []))) - soft - numbers(q.get("question", ""))
+        if bare:
+            problems.append(f"{name}: the key demands {', '.join(sorted(bare))}, which no cited statement contains; cite one or drop the number")
         if soft - firm:
             problems.append(f"{name}: the key demands {', '.join(sorted(soft - firm))}, which only community sources give; ask for the principle")
         for m in q.get("must", []):

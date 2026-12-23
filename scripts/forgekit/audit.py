@@ -81,6 +81,17 @@ def newest(path):
     return path.stat().st_mtime if path.exists() else 0
 
 
+def edited(plugin):
+    """Last change to what the expert is made of. The audit and the exam cases are results, not parts of it."""
+    return max((p.stat().st_mtime for p in plugin.rglob("*") if p.is_file() and p.name != "AUDIT.md" and "evals" not in p.relative_to(plugin).parts), default=0)
+
+
+def examined(ws, plugin):
+    """A passed exam counts only for the plugin as it was when the exam was handed out."""
+    path = ws.exam / "locked.json"
+    return (last(ws, "exam-score") or {}).get("exit") == 0 and path.exists() and path.stat().st_mtime >= edited(plugin)
+
+
 def last(ws, name):
     return next((c for c in reversed(read_jsonl(ws.checks)) if c["check"].startswith(name)), None)
 
@@ -99,9 +110,9 @@ def stages(ws):
         mapped = False
     outs = sorted(ws.out.glob("*/.claude-plugin/plugin.json"))
     packs = any(ws.packets.glob("p*.json"))
-    good = {n: (last(ws, n) or {}).get("exit") == 0 for n in ("validate", "check-overlap", "exam-score")}
+    good = {n: (last(ws, n) or {}).get("exit") == 0 for n in ("validate", "check-overlap")}
     checked = max([time.mktime(time.strptime(c["at"][:19], "%Y-%m-%dT%H:%M:%S")) for c in read_jsonl(ws.checks) if c["check"].startswith("validate")] or [0])
-    drafted = newest(outs[0].parent.parent) if outs else 0
+    drafted = edited(outs[0].parent.parent) if outs else 0
     return [
         ("MAP", mapped, "write map.tsv (skill forge-source)"),
         ("SOURCES", any(not r.get("skip") for r in read_jsonl(ws.sources_db)), "add sources (skill forge-source)"),
@@ -112,7 +123,7 @@ def stages(ws):
         ("MERGE", check(check_merge), "merge topics, then expert-forge check-merge"),
         ("DRAFT", bool(outs) and drafted >= newest(ws.merged), "plan.json, expert-forge assemble (skill forge-draft)"),
         ("CHECK", good["validate"] and good["check-overlap"] and checked + 1 >= drafted, "expert-forge check-plugin (skill forge-verify)"),
-        ("EXAM", good["exam-score"], "examine the expert (skill forge-verify)"),
+        ("EXAM", bool(outs) and examined(ws, outs[0].parent.parent), "examine the expert (skill forge-verify)"),
         ("AUDIT", bool(outs) and (outs[0].parent.parent / "AUDIT.md").exists(), "expert-forge audit"),
     ]
 
@@ -165,8 +176,10 @@ def audit(ws, plugin):
     gaps += [f"- Check did not run: {k}: {c['detail']}" for k, c in results.items() if c["exit"] in ("UNAVAILABLE", "TIMEOUT", "SKIPPED")]
     aliases = read_json(ws.aliases) if ws.aliases.exists() else {}
     gaps += [f"- Proposed topic left out as outside the field: {k.removeprefix('new:')}" for k, v in aliases.items() if v == OUT]
-    if "exam-score" not in results:
-        gaps.append("- The expert was not examined: its competence is unproven.")
+    if results.get("exam-score", {}).get("exit") != 0:
+        gaps.append("- The expert has no valid passed exam: its competence is unproven.")
+    elif not examined(ws, plugin):
+        gaps.append("- The plugin was changed after its exam: the score describes an earlier state.")
     refused = Counter(r["why"].split(":")[0] for r in read_jsonl(ws.root / "rejected.jsonl"))
     if refused:
         gaps.append(f"- Statements refused by the evidence check: {sum(refused.values())} ({'; '.join(f'{k} x{n}' for k, n in refused.most_common(4))}). "
