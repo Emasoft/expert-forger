@@ -251,7 +251,7 @@ class Collecting(ForgeCase):
                    "text": "Vacuum removes dead rows.", "quote": "Vacuum removes dead rows"}))
         digest.check_atoms(self.ws)
         text, _ = digest.topic_packets(self.ws, 9000)
-        self.assertIn("vacuum\tcore\t1\t1\tbook", text)
+        self.assertIn("vacuum\tcore\t1\t1\t1\tbook", text)
         self.assertIn("GAPS (no knowledge found, add sources or change the map): indexes (common)", text)
 
     def test_licence_decides_reuse(self):

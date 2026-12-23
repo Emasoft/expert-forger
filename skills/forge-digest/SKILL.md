@@ -43,7 +43,11 @@ Start one `forge-verifier` per listed packet: read `<ws>/packets/p001.md` and `<
 ```bash
 expert-forge topics
 ```
-Read the table. A core topic without knowledge stops the run: find a source (skill `forge-source`), or change the map with the user. A core topic fed by one source or by qa only is weak; say so or find another. Split a topic with more than 3 packets in the map.
+Read the table; `firm` counts statements from official, standard, changelog, book or paper sources. A core topic without knowledge stops the run: find a source (skill `forge-source`), or change the map with the user. Split a topic with more than 3 packets in the map.
+
+`UNCONFIRMED` lines name topics whose high-value values and rules only community sources give. Skills and tutorials copy each other's mistakes and keep old workarounds, so confirm before you merge: read `<ws>/unconfirmed.md`, search one official page per topic that settles its statements, `add` it with `--kind official`, then `ingest`, `packets`, digest and `topics` again. One round is enough; for a core topic without any firm source `status` asks again. If none exists: `expert-forge accept vacuum 0 "no official text on this"`. What stays unconfirmed is marked in the references and listed in the audit.
+
+`NO CHANGELOG`: add the release notes of the newest version, or old advice stays in force.
 
 ## 5. Merge
 Start one `forge-merger` per topic: read `<ws>/topics/vacuum.md` (all parts), write `<ws>/merged/vacuum.md`, `<ws>/merged/vacuum.dropped.tsv` and `<ws>/merged/vacuum.questions.tsv`. Then:

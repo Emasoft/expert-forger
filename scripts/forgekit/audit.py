@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from .core import ForgeError, log_check, read_json, read_jsonl, read_map, write_json, write_text
-from .digest import OUT, check_atoms, check_merge, open_questions, pending, unpacked
+from .digest import OUT, check_atoms, check_merge, firm_ids, no_news, open_questions, pending, unconfirmed, unfounded, unpacked
 from .draft import check_draft, check_overlap
 from .exam import field_gaps, field_rows, no_field
 from .validate import validate
@@ -146,10 +146,11 @@ def stages(ws):
 
 
 def wanted(ws):
-    """What the forger should look for once more: core questions without an answer, until three rounds are spent."""
+    """What the forger should look for once more, until three rounds are spent: a firm source on each core topic, answers to its questions."""
     if (read_json(ws.loops) if ws.loops.exists() else {}).get("SOURCES", 0) >= MAX_LOOPS:
         return []
-    return [f"{q['topic']} {q['n']}: {q['question']}" for q in open_questions(ws) if q["priority"] == "core" and not q["accepted"]]
+    return ([f"{t['topic']} 0: no official, standard, changelog, book or paper source" for t in unfounded(ws) if t["priority"] == "core" and not t["accepted"]]
+            + [f"{q['topic']} {q['n']}: {q['question']}" for q in open_questions(ws) if q["priority"] == "core" and not q["accepted"]])
 
 
 def status(ws):
@@ -191,13 +192,18 @@ def audit(ws, plugin):
             f"- Sources used {sum(not r.get('skip') for r in src)}, skipped {sum(bool(r.get('skip')) for r in src)}.",
             f"- Files read {sum(r['status'] == 'read' for r in report)} of {len(report)}; chunks {len(chunks)}; tokens {sum(c['tokens'] for c in chunks)}.",
             f"- Statements kept {len(atoms)}, each tied to a verbatim quote; dropped at merge with a reason {dropped}.", "",
-            "| Topic | Priority | Statements |", "|---|---|---|"]
-    out += [f"| {t['title']} | {t['priority']} | {count[t['topic']] or 'NONE'} |" for t in topics]
+            "| Topic | Priority | Statements | From official, standard, changelog, book or paper sources |", "|---|---|---|---|"]
+    firm, sure = firm_ids(ws), Counter()
+    sure.update(a["topic"] for a in atoms if a["id"] in firm)
+    out += [f"| {t['title']} | {t['priority']} | {count[t['topic']] or 'NONE'} | {sure[t['topic']]} |" for t in topics]
     gaps = [f"- Topic without knowledge: {t['title']} ({t['priority']})" for t in topics if not count[t["topic"]]]
     left = unpacked(ws)[0] if ws.chunks.exists() else ()
     if left:
         files = sorted({f"{c['sid']}/{c['file']}" for c in chunks if c["id"] in left})
         gaps.append(f"- Never digested: {len(left)} of {len(chunks)} chunks, from {', '.join(files)}")
+    gaps += [f"- Topic without a firm source, community knowledge only: {t['title']} ({t['priority']})" + (f" Accepted: {t['accepted']}" if t["accepted"] else "") for t in unfounded(ws)]
+    if no_news(ws):
+        gaps.append("- No changelog or release notes among the sources: what changed after their versions is unknown.")
     gaps += [f"- Question without an answer ({q['priority']}): {q['question']} Missing: {q['missing']}" + (f" Accepted: {q['accepted']}" if q["accepted"] else "") for q in open_questions(ws)]
     gaps += [f"- File not used ({r['status']}): {r['file']}: {'; '.join(r['notes'])}" for r in report if r["status"] != "read"]
     gaps += [f"- How a file was read: {r['file']}: {'; '.join(r['notes'])}" for r in report if r["status"] == "read" and r["notes"]]
@@ -221,5 +227,9 @@ def audit(ws, plugin):
     loops = read_json(ws.loops) if ws.loops.exists() else {}
     gaps += [f"- {k} needed {n} fix loops" + (" and did not pass" if n > MAX_LOOPS else "") for k, n in loops.items()]
     out += ["", "## Gaps", "", *(gaps or ["- None recorded."]), ""]
+    weak = unconfirmed(ws)
+    rows = [f"- {t['title']}: {' '.join(a['text'].split())}" for t in topics for a in atoms if a["topic"] == t["topic"] and a["id"] in weak and a["value"] == "high"]
+    if rows:
+        out += ["## Not confirmed", "", "High-value statements that only community sources make. The references mark them.", "", *rows, ""]
     write_text(plugin / "AUDIT.md", "\n".join(out))
     return f"{plugin / 'AUDIT.md'}: {len(results)} checks, {len(gaps)} gaps"

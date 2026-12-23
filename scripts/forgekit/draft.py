@@ -4,13 +4,16 @@ import time
 from collections import defaultdict
 
 from .core import (NAME, ForgeError, frontmatter, norm, numbers, read_json, read_jsonl, read_map, short_hash, write_json, write_text)
-from .digest import CITE, IDENTIFIER, open_questions, paragraphs
+from .digest import CITE, IDENTIFIER, firm_ids, open_questions, paragraphs, unconfirmed
 
 TODO = "TODO-FORGE"
 MIN_COPY = 20  # words in a row that count as copying from a summarize-only source
 METHOD = re.compile(r"<!--\s*method\s*-->")  # marks a block that says how to work and states no fact of the field
 KNOWLEDGE = "<!-- knowledge -->"  # stands in the draft of a small expert for its merged topics, so that they stay current
 OPEN = "<!-- open questions -->"  # replaced by the map questions that no source answers
+UNCONFIRMED = "*(unconfirmed)*"
+ALL_UNCONFIRMED = "**Unconfirmed as a whole:** only community sources (skills, agents, tutorials, forums) say what follows. Check the official documentation before you rely on a value or a rule."
+UNCONFIRMED_LIMIT = "- Passages marked *(unconfirmed)*, and files called unconfirmed as a whole, rest on community sources only. Tell the user so, and check the official documentation before a change that is hard to undo."
 RULES = "Rules that always hold"
 
 AGENT = """---
@@ -148,19 +151,24 @@ def skeletons(ws, plan, topics):
 
 def rendered(ws, plan):
     """The knowledge files as they must ship: references from `merged/`, agent and skills from `draft/`, without marks."""
-    lacking = open_questions(ws)
+    lacking, weak, firm = open_questions(ws), unconfirmed(ws), firm_ids(ws)
+    drafts = {rel: (ws.root / "draft" / rel).read_text(encoding="utf-8")
+              for rel in [f"agents/{plan['name']}.md", *(f"skills/{s['name']}/SKILL.md" for s in plan.get("skills", []))]}
 
     def merged(topic):
         gaps = [q["question"] for q in lacking if q["topic"] == topic]
-        return strip_marks((ws.merged / f"{topic}.md").read_text(encoding="utf-8")) + ("\n## Not covered\nThe sources do not answer:\n" + "".join(f"- {q}\n" for q in gaps) if gaps else "")
+        text = with_standing((ws.merged / f"{topic}.md").read_text(encoding="utf-8"), weak, firm)
+        return text + ("\n## Not covered\nThe sources do not answer:\n" + "".join(f"- {q}\n" for q in gaps) if gaps else "")
 
     out = {f"skills/{s['name']}/references/{t}.md": merged(t) for s in plan.get("skills", []) for t in s["topics"]}
     inline = "\n".join(merged(t) for t in plan.get("agent_topics", []))
-    limits = "- Its sources do not answer these questions. Say so instead of guessing: " + " ".join(q["question"] for q in lacking) if lacking else ""
-    for rel in [f"agents/{plan['name']}.md", *(f"skills/{s['name']}/SKILL.md" for s in plan.get("skills", []))]:
-        text = (ws.root / "draft" / rel).read_text(encoding="utf-8")
-        out[rel] = strip_marks(text.replace(KNOWLEDGE, inline).replace(OPEN, limits))
-    return out
+    limits = ["- Its sources do not answer these questions. Say so instead of guessing: " + " ".join(q["question"] for q in lacking)] if lacking else []
+    texts = {rel: strip_marks(text, weak) for rel, text in drafts.items()}
+    if any(UNCONFIRMED in t or ALL_UNCONFIRMED in t for t in [*out.values(), inline, *texts.values()]):
+        limits.append(UNCONFIRMED_LIMIT)
+    # The placeholders are filled last: what they bring is finished text and must not be searched for marks again.
+    out.update({rel: text.replace(KNOWLEDGE, inline).replace(OPEN, "\n".join(limits)).strip() + "\n" for rel, text in texts.items()})
+    return {rel: re.sub(r"\n{3,}", "\n\n", text) for rel, text in out.items()}
 
 
 def corpus_date(ws):
@@ -345,8 +353,27 @@ def json_text(value):
     return json.dumps(value, indent=2, ensure_ascii=False) + "\n"
 
 
-def strip_marks(text):
-    return re.sub(r"\n{3,}", "\n\n", re.sub(rf"[ \t]*(?:{CITE.pattern}|{METHOD.pattern})", "", text)).strip() + "\n"
+def strip_marks(text, weak=frozenset()):
+    """Remove the evidence marks. A mark that rests only on `weak` statements becomes a visible one for the reader."""
+    def shown(m):
+        ids = {i.strip() for i in (m.group("ids") or "").split(",") if i.strip()}
+        if not ids or not ids <= weak:
+            return ""
+        # On its own line it stands below a table or code block and must not become a part of it.
+        return f"\n{UNCONFIRMED}" if m.start() == 0 or text[m.start() - 1] == "\n" else f" {UNCONFIRMED}"
+
+    marks = rf"[ \t]*(?:<!--\s*a:(?P<ids>[\w,\s]+?)\s*-->|{METHOD.pattern})"
+    return re.sub(r"\n{3,}", "\n\n", re.sub(marks, shown, text)).strip() + "\n"
+
+
+def with_standing(text, weak, firm):
+    """A merged topic as readers get it: each unconfirmed passage is marked, or the whole topic once if nothing in it is firm."""
+    ids = cited(text)
+    if not ids or ids & firm or not ids & weak:
+        return strip_marks(text, weak)
+    lines = strip_marks(text).split("\n")
+    at = 1 if lines[0].startswith("# ") else 0
+    return re.sub(r"\n{3,}", "\n\n", "\n".join([*lines[:at], "", ALL_UNCONFIRMED, "", *lines[at:]])).strip() + "\n"
 
 
 def sources_table(ws):

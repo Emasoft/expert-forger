@@ -119,6 +119,50 @@ class Assembly(Built):
         self.assertFalse(draft.check_overlap(self.ws, self.out)[1])
 
 
+class Standing(Built):
+    """The reader sees what nobody official confirms (TRDD-30C3C8LA)."""
+
+    REF = "skills/tune-vacuum/references/vacuum.md"
+
+    def setUp(self):
+        super().setUp()
+        self.second("official")
+
+    def second(self, kind):
+        """A second statement from a source of this kind, beside the community one of the fixture."""
+        write_text(self.ws.sources_db, self.ws.sources_db.read_text().split("\n")[0] + "\n" + json.dumps({**read_jsonl(self.ws.sources_db)[0], "sid": "s2", "kind": kind}) + "\n")
+        write_text(self.ws.chunks, self.ws.chunks.read_text().split("\n")[0] + "\n" + json.dumps({"id": "c2", "sid": "s2", "reuse": "verbatim", "text": "x"}) + "\n")
+        write_text(self.ws.atoms, self.ws.atoms.read_text().split("\n")[0] + "\n" + json.dumps({"id": "a2", "chunk": "c2", "topic": "vacuum", "type": "fact", "value": "high", "text": "Vacuum frees rows.", "quote": "x", "version": ""}) + "\n")
+
+    def merged(self, text):
+        write_text(self.ws.merged / "vacuum.md", text)
+        draft.assemble(self.ws, False)
+        return (self.out / self.REF).read_text()
+
+    def test_only_passages_without_firm_support_are_marked(self):
+        a = self.atom
+        text = self.merged(f"# V\n\nVacuum frees rows. <!-- a:a2 -->\n\n- Use 0.01. <!-- a:{a} -->\n- Both say it. <!-- a:{a},a2 -->\n\n| Set | To |\n|---|---|\n| factor | 0.01 |\n<!-- a:{a} -->\n\nEnd. <!-- a:a2 -->\n")
+        self.assertEqual(text, "# V\n\nVacuum frees rows.\n\n- Use 0.01. *(unconfirmed)*\n- Both say it.\n\n| Set | To |\n|---|---|\n| factor | 0.01 |\n\n*(unconfirmed)*\n\nEnd.\n")
+        self.assertIn("rest on community sources only", (self.out / "agents/pg-expert.md").read_text())
+
+    def test_a_topic_without_any_firm_support_is_marked_once(self):
+        text = self.merged(f"# V\n\nUse 0.01. <!-- a:{self.atom} -->\n\nAgain 0.01. <!-- a:{self.atom} -->\n")
+        self.assertEqual(text, f"# V\n\n{draft.ALL_UNCONFIRMED}\n\nUse 0.01.\n\nAgain 0.01.\n")
+
+    def test_firm_and_harmless_knowledge_is_not_marked(self):
+        self.assertNotIn("nconfirmed", self.merged("# V\n\nVacuum frees rows. <!-- a:a2 -->\n"))
+        self.assertNotIn("community sources only", (self.out / "agents/pg-expert.md").read_text())
+        self.second("skill")
+        self.assertNotIn("nconfirmed", self.merged("# V\n\nVacuum frees rows. <!-- a:a2 -->\n"), "a plain fact without a value asks for no action")
+
+    def test_drafted_rules_carry_the_mark(self):
+        self.merged(f"# V\n\nUse 0.01. <!-- a:{self.atom} -->\n\nVacuum frees rows. <!-- a:a2 -->\n")
+        self.write("Ask first. <!-- method -->")
+        agent = (self.out / "agents/pg-expert.md").read_text()
+        self.assertIn("- On busy tables use a scale factor of 0.01. *(unconfirmed)*", agent)
+        self.assertNotIn("<!--", agent)
+
+
 class DraftEvidence(Built):
     """What the forging model writes itself must rest on statements too (TRDD-T2WHA1LA)."""
 

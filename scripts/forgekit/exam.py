@@ -29,10 +29,8 @@ def check(ws, reason=None):
         write_text(ws.exam / "no-field.txt", reason + "\n")
     atoms = {a["id"]: a for a in read_jsonl(ws.atoms)}
     topics = {t["topic"]: t["priority"] for t in read_map(ws)}
-    kinds = {r["sid"]: RANK.get(r.get("kind"), 0) for r in read_jsonl(ws.sources_db)}
-    chunks = {c["id"]: c["sid"] for c in read_jsonl(ws.chunks)}
     # A statement that only a skill, a tutorial or a forum makes can be wrong, and a wrong statement must not grade anybody.
-    firm = {i for i, a in atoms.items() if kinds.get(chunks.get(a["chunk"]), 0) >= RANK["book"]}
+    firm = digest.firm_ids(ws)
     solid = {atoms[i]["topic"] for i in firm}
     problems, seen, count = [], set(), defaultdict(int)
     for q in load(ws):

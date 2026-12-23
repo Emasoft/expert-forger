@@ -20,7 +20,11 @@ Conflicts, starting with the pairs the packet lists:
 - Rank: official and standard, then changelog, book and paper, guide, skill and agent, repo, tutorial, qa. Within a rank the newer date or version wins.
 - Different versions are not a conflict: say which version each value belongs to.
 - State the winner. Mention the losing value only if readers will meet it: "Older guides give 0.05; the official value is 0.01."
-- A version-specific claim found only in skills, agents, repos, tutorials or qa: add "(community source, not confirmed officially)".
+- The packet ends with a list "Community statement: firm statements on the same setting or function". Firm means official, standard, changelog, book or paper. Decide each line:
+  - the firm statement says the same: one passage, cite both;
+  - it contradicts the community statement, or shows that it holds only in part (another unit, scope or condition): the firm one stands, drop the other with `overruled by <id>`;
+  - it speaks of something else: keep the community statement as its own passage or list item with its own mark.
+- Never put a claim that only the community statement makes under a mark that also cites a firm one: a script labels what is unconfirmed by its mark. Do not write such labels yourself.
 
 ## How to write
 - Order: what decides the matter and why, then how to choose, how to do it, what goes wrong, and reference tables last.

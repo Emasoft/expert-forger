@@ -129,6 +129,37 @@ class Merge(ForgeCase):
         self.assertLess(text.index(self.one), text.index(self.two))
         self.assertIn(f"{self.one} vs {self.two}", text)
 
+    def test_community_knowledge_is_listed_for_confirmation(self):
+        digest.topic_packets(self.ws, 18000)
+        packet = (self.ws.topics / "vacuum.md").read_text()
+        self.assertIn("## Community statement: firm statements on the same setting or function\nnone found", packet)
+        rows = read_jsonl(self.ws.atoms)
+        for r, text in zip(rows, ("work_mem holds for each sort or hash.", "Keep work_mem times max_connections under 25% of RAM.")):
+            r.update(text=text, value="high")
+        write_text(self.ws.atoms, "".join(json.dumps(r) + "\n" for r in rows))
+        text = digest.topic_packets(self.ws, 18000)[0]
+        self.assertIn(f"same setting or function\n- {self.two}: {self.one}", (self.ws.topics / "vacuum.md").read_text())
+        self.assertIn("vacuum\tcore\t2\t1\t2\t", text)
+        self.assertIn("UNCONFIRMED vacuum (core): 1 high-value statements\n", text)
+        listed = (self.ws.root / "unconfirmed.md").read_text()
+        self.assertIn(f"- [{self.two}] Keep work_mem times", listed)
+        self.assertNotIn(self.one, listed)
+
+    def test_the_same_words_in_an_official_source_confirm(self):
+        self.assertEqual(digest.firm_ids(self.ws), {self.one})
+        official = read_jsonl(self.ws.sources_db)[0]["sid"]
+        rows = read_jsonl(self.ws.chunks)
+        rows[1]["also"] = [f"{official}/a.md"]
+        write_text(self.ws.chunks, "".join(json.dumps(r) + "\n" for r in rows))
+        self.assertEqual(digest.firm_ids(self.ws), {self.one, self.two})
+
+    def test_versions_without_a_changelog_are_reported(self):
+        self.assertNotIn("NO CHANGELOG", digest.topic_packets(self.ws, 9000)[0])
+        self.add("c.md", "# C\n\nVersion bound text about vacuum settings.", version="17")
+        self.assertIn("NO CHANGELOG", digest.topic_packets(self.ws, 9000)[0])
+        self.add("d.md", "# D\n\nWhat changed in the newest version.", kind="changelog")
+        self.assertNotIn("NO CHANGELOG", digest.topic_packets(self.ws, 9000)[0])
+
     def test_conflict_marks(self):
         def pair(a, b):
             return bool(digest.conflicts([{"id": "a1", "text": a}, {"id": "a2", "text": b}]))
@@ -220,7 +251,7 @@ class Progress(ForgeCase):
 
     def digested(self):
         """A run whose digest is finished and whose core question is open."""
-        self.add("pg.md", TEXT)
+        self.add("pg.md", TEXT, kind="official")
         self.ingest()
         self.packets()
         self.work("p001", "set it to 0.01 on each large table", "Set the scale factor to 0.01 on large tables.")
@@ -256,6 +287,25 @@ class Progress(ForgeCase):
         self.assertEqual(self.next(), "NEXT SOURCES")
         self.merge()
         self.assertEqual(self.next(), "NEXT DRAFT")
+
+    def test_a_core_topic_of_community_knowledge_asks_for_a_firm_source(self):
+        self.digested()
+        self.merge()
+        self.assertEqual(self.next(), "NEXT DRAFT")
+        row = read_jsonl(self.ws.sources_db)[0]
+        write_text(self.ws.sources_db, json.dumps({**row, "kind": "skill"}) + "\n")
+        self.ingest()
+        self.assertIn("vacuum 0: no official, standard, changelog, book or paper source", audit.status(self.ws))
+        with self.assertRaisesRegex(ForgeError, "has firm sources, or no knowledge"):
+            digest.accept(self.ws, "indexes", 0, "x")
+        digest.accept(self.ws, "vacuum", 0, "nobody documents it")
+        self.assertEqual(self.next(), "NEXT DRAFT")
+        write_text(self.ws.out / "x/.claude-plugin/plugin.json", "{}")
+        audit.audit(self.ws, self.ws.out / "x")
+        text = (self.ws.out / "x/AUDIT.md").read_text()
+        self.assertIn("community knowledge only: Vacuum tuning (core) Accepted: nobody documents it", text)
+        self.assertIn("## Not confirmed", text)
+        self.assertIn("- Vacuum tuning: Set the scale factor to 0.01 on large tables.", text)
 
     def test_a_late_source_is_never_reported_as_used(self):
         self.digested()
