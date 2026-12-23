@@ -4,7 +4,7 @@ title: Refuse an empty merge and undocumented drop reasons
 column: todo
 status: tasked
 created: 2026-12-23T12:31:39+0100
-updated: 2026-12-23T12:31:39+0100
+updated: 2026-12-23T22:08:01+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -38,3 +38,7 @@ accept only the documented reason grammar (forge-merger.md), case-insensitive; a
 ## Approval log
 
 - 2026-12-23T12:31:39+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+- 2026-12-23, trial forge of TRDD-YXVEHBNH: the documented reasons have none for a community claim that is false while no firm statement says so. The merger wrote "overruled by" with an id that does not contradict the claim (CREATE INDEX with an INCLUDE clause). Add a reason for this case, or require that the named statement concerns the same matter.

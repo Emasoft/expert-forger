@@ -4,7 +4,7 @@ title: Run a complete forge with the plugin's own agents
 column: dev
 status: tasked
 created: 2026-12-23T11:49:41+0100
-updated: 2026-12-23T21:06:31+0100
+updated: 2026-12-23T22:14:06+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: spike
@@ -38,3 +38,9 @@ How the limit is counted: new input + output + a tenth of the cache re-reads, at
 
 - 2026-12-23T11:49:41+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-23T20:52:39+0100 — column → dev by main-agent@expert-forger.
+
+## Notes
+
+- 2026-12-23 22:09, first run stopped by the guard at the plain limit: 20.17 million plain, 3.74 million weighted (new input + output + a tenth of cache re-reads). Stages MAP to MERGE passed their checks; DRAFT has 2 of 56 blocks to repair; CHECK, EXAM and AUDIT not reached, so this is not a complete run.
+- Weighted tokens of that run: forger 1.48 million in 69 requests (its context grew from 78,000 to 280,000), 17 workers 1.09 million (3 digesters 0.37, 3 verifiers 0.30, 5 mergers 0.24, 2 draft reviewers 0.09, 4 statement reviewers 0.09), calls of the user's review mod 1.21 million (79 calls). The mod also reviewed the workers, which then read and wrote again, so the worker figures contain work that it caused.
+- Defects of the run: XR85XWEQ, GYIGEP8Y, OSH1W8VI, 5AGDIK39, TVABJAEA, and a note on SXB62QZI. Not a defect of the plugin: mergers said they cannot run check-merge, but their instructions do not ask for it. Interventions by hand by the forger: page sections cut and added as files, one lost statement restored, one merged passage edited. The copy of the run is in scripts_dev/trial-sqlite/.
