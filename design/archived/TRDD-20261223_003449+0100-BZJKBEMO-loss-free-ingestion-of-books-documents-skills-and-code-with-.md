@@ -1,10 +1,10 @@
 ---
 trdd-id: BZJKBEMO
 title: Loss-free ingestion of books, documents, skills and code with stable provenance
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T00:34:49+0100
-updated: 2026-12-23T01:36:50+0100
+updated: 2026-12-23T02:55:26+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -15,6 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T00:34:49+0100
+implementation-commits: [2638cec, 0cd6f49]
 ---
 
 # Loss-free ingestion of books, documents, skills and code with stable provenance
@@ -32,11 +33,16 @@ approval-datetime: 2026-12-23T00:34:49+0100
 One `ingest` step: read-only converters (standard library first; pdftotext, tesseract and pandoc when present), page markers, running header removal, fence-aware chunking that packs small sections together, content-hash ids, exact duplicates merged with provenance, near duplicates flagged. Symlinks and VCS folders are refused. Unreadable files are listed as gaps, never ignored.
 
 ## Acceptance
-- [ ] Tests cover every defect above
-- [ ] Ids survive adding and removing sources
-- [ ] Every chunk resolves to source, location and licence
+- [x] Tests cover every defect above
+- [x] Ids survive adding and removing sources
+- [x] Every chunk resolves to source, location and licence
 
 ## Approval log
 
 - 2026-12-23T00:34:49+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-23T01:36:50+0100 — column → dev by user.
+- 2026-12-23T02:55:26+0100 — COMPLETE by main-agent@expert-forger. all acceptance criteria met and checked on real books.
+
+## Verification
+
+2026-12-23: an epub (66k tokens) and the PostgreSQL 17 manual (3,120 pages, 1.8M tokens) ingest in 21 CPU seconds. All 2,958 PDF chunks have a heading path from the bookmarks and page numbers. 26 ingestion tests pass.
