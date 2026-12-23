@@ -1,10 +1,10 @@
 ---
 trdd-id: 6I0QCQYO
 title: Close the holes in the evidence check for meaning and small numbers
-column: todo
+column: testing
 status: tasked
 created: 2026-12-23T11:49:43+0100
-updated: 2026-12-23T12:37:09+0100
+updated: 2026-12-23T18:17:33+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T11:49:43+0100
 priority: 0
+implementation-commits: [edfc47e]
 ---
 
 # Close the holes in the evidence check for meaning and small numbers
@@ -36,3 +37,5 @@ Check small integers when they stand next to a unit or an identifier. Flag state
 ## Approval log
 
 - 2026-12-23T11:49:43+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T17:38:46+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-23T18:17:33+0100 — column → testing by main-agent@expert-forger.
