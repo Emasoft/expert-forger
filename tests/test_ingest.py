@@ -1,11 +1,12 @@
 """Ingestion keeps knowledge whole and refuses what must not enter (TRDD-BZJKBEMO, TRDD-TB8DC69N, TRDD-DEYY0CXF)."""
 import os
 import shutil
+import subprocess
 import unittest
 
 from helper import ForgeCase, make_pdf, make_zip
 
-from forgekit import convert, gate, sources
+from forgekit import convert, gate, ingest, sources
 from forgekit.core import ForgeError, read_jsonl, write_text
 
 GUIDE = """# Setup
@@ -46,6 +47,31 @@ class Chunking(ForgeCase):
         before = {c["id"] for c in self.ingest()[1]}
         self.add("a.md", "# First\n\nA source that sorts before the other one and must not shift its ids.")
         self.assertLessEqual(before, {c["id"] for c in self.ingest()[1]})
+
+    def test_removing_a_source_keeps_the_other_ids(self):
+        self.add("m.md", GUIDE)
+        keep = {c["id"] for c in self.ingest()[1]}
+        self.add("a.md", "# First\n\nA source that will be removed again after it was read once.")
+        sid = next(r["sid"] for r in read_jsonl(self.ws.sources_db) if r["title"] == "a.md")
+        self.ingest()
+        sources.remove(self.ws, sid)
+        self.assertEqual({c["id"] for c in self.ingest()[1]}, keep)
+
+    def test_near_duplicates_are_marked_and_kept(self):
+        text = "Autovacuum removes dead rows in the background and keeps planner statistics current for every table that changes often in production."
+        self.add("a.md", "# T\n\n" + text)
+        self.add("b.md", "# T\n\n" + text + " Since version 13 it also reacts to inserts.")
+        _, chunks = self.ingest()
+        self.assertEqual(len(chunks), 2)
+        self.assertEqual([c.get("near") for c in chunks if "near" in c], [next(c["id"] for c in chunks if "near" not in c)])
+
+    def test_every_chunk_leads_back_to_its_source(self):
+        self.add("m.md", GUIDE, version="17", date="2026-01-02")
+        _, chunks = self.ingest()
+        known = {r["sid"]: r for r in read_jsonl(self.ws.sources_db)}
+        for c in chunks:
+            self.assertTrue((self.ws.sources / c["sid"] / c["file"]).is_file())
+            self.assertEqual((known[c["sid"]]["license"], known[c["sid"]]["version"], c["reuse"]), ("MIT", "17", "verbatim"))
 
     def test_long_text_is_split_between_words_and_nothing_is_lost(self):
         words = [f"word{i}" for i in range(3000)]
@@ -101,6 +127,42 @@ class Formats(ForgeCase):
         hit = next(c for c in chunks if "444" in c["text"])
         self.assertIn("Chapter 3 Vacuum", hit["heading"])
         self.assertEqual(hit["pages"][0], 4)
+
+    def test_slides_notebooks_scripts_and_subtitles_are_read(self):
+        a = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+        make_zip(self.tmp / "s.pptx", {f"ppt/slides/slide{n}.xml": f"<p {a}><a:p><a:r><a:t>Slide text {n}</a:t></a:r></a:p></p>" for n in (10, 2)})
+        text = convert.convert(self.tmp / "s.pptx")[0]
+        self.assertLess(text.index("Slide text 2"), text.index("Slide text 10"))
+        for name, body, want in (("n.ipynb", '{"cells":[{"cell_type":"markdown","source":["# Title"]},{"cell_type":"code","source":["x = 1"]}]}', "```python\nx = 1\n```"),
+                                 ("t.py", "def f():\n    return 1\n", "```python\ndef f():\n    return 1\n```"),
+                                 ("v.srt", "1\n00:00:01,000 --> 00:00:02,000\nHello there\n\n2\n00:00:02,000 --> 00:00:03,000\nfriend\n", "Hello there friend")):
+            write_text(self.tmp / name, body)
+            self.assertIn(want, convert.convert(self.tmp / name)[0])
+
+    @unittest.skipUnless(all(map(shutil.which, ("pdftotext", "pdftoppm", "tesseract"))), "needs poppler and tesseract")
+    def test_only_the_scanned_page_of_a_mixed_pdf_goes_through_ocr(self):
+        make_pdf(self.tmp / "text.pdf", ["This page has real text that needs no optical recognition at all."])
+        make_pdf(self.tmp / "print.pdf", ["Vacuum prevents wraparound of transaction ids"])
+        subprocess.run(["pdftoppm", "-r", "150", "-jpeg", "-singlefile", str(self.tmp / "print.pdf"), str(self.tmp / "scan")], check=True, timeout=60)
+        make_pdf(self.tmp / "mixed.pdf", ["This page has real text that needs no optical recognition at all.", (self.tmp / "scan.jpg").read_bytes()])
+        text, flags = convert.convert(self.tmp / "mixed.pdf")
+        first, second = text.split("\f")
+        self.assertIn("needs no optical recognition", first)
+        self.assertIn("wraparound", second)
+        self.assertEqual(flags, ["ocr:1 pages"])
+        self.assertIn("empty:1 of 2 pages", convert.convert(self.tmp / "mixed.pdf", ocr=False)[1])
+
+    def test_pdf_text_is_never_read_as_markdown(self):
+        page = convert.mark_headings(convert.plain("# listen on all addresses\nport = 5432\n name\n------\n\n5. UPDATE accounts SET balance\n\n3.2 Real Section\n\ntext"))
+        self.assertEqual([b[2] for b in ingest.blocks(page) if b[0] == "heading"], ["3.2 Real Section"])
+
+    def test_outline_titles_become_headings_even_when_wrapped(self):
+        page = convert.place_bookmarks("intro\n24.1. Routine\nVacuuming\nbody\nmore", [(2, "24.1. Routine Vacuuming"), (3, "Only in the outline")])
+        self.assertEqual(page, "intro\n## 24.1. Routine Vacuuming\n### Only in the outline\nbody\nmore")
+
+    def test_header_of_a_chapter_is_removed(self):
+        pages = [f"{'Routine Database' if n > 20 else 'Installation'}\nMaintenance {n}\nUnique sentence number {'abcdefghij'[n % 10] * 5}{'klmnopqrst'[n // 10] * 5}.\nend {n}" for n in range(1, 41)]
+        self.assertNotIn("Routine Database", "\n".join(convert.drop_running_lines(pages)))
 
     def test_unreadable_files_are_gaps(self):
         (self.tmp / "in").mkdir()

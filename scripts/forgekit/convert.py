@@ -223,10 +223,12 @@ def ocr_page(path, page, lang):
 
 
 def drop_running_lines(pages):
-    """Remove headers and footers: short lines that repeat at the edge of many pages once digits are ignored."""
+    """Remove headers and footers: short lines that repeat at the edge of nearby pages once digits are ignored.
+
+    Nearby, because the header of a book changes with the chapter.
+    """
     if len(pages) < 6:
         return pages
-    counts = {}
     split = [p.split("\n") for p in pages]
 
     def edges(lines):
@@ -236,16 +238,64 @@ def drop_running_lines(pages):
     def key(line):
         return re.sub(r"\d+|\b[ivxlc]+\b", "#", line.strip().lower())
 
-    for lines in split:
-        for k in {key(lines[i]) for i in edges(lines)}:
-            counts[k] = counts.get(k, 0) + 1
-    # Left and right pages carry different headers, so a third of the pages is enough.
-    running = {k for k, n in counts.items() if n >= max(4, len(pages) * 0.3) and len(k) < 90}
-    # Book chapters change the header text: a line that is only a page number is dropped anywhere at the edge.
-    return ["\n".join(l for i, l in enumerate(lines) if not (i in edges(lines) and (key(l) in running or key(l) == "#"))) for lines in split]
+    keys = [{i: key(lines[i]) for i in edges(lines)} for lines in split]
+    out = []
+    for n, lines in enumerate(split):
+        near = [set(k.values()) for k in keys[max(0, n - 6):n + 7]]
+
+        def running(k):
+            # Left and right pages carry different headers, so three pages in thirteen are enough.
+            return k == "#" or (4 <= sum(c.isalpha() for c in k) and len(k) < 90 and sum(k in s for s in near) >= 3)
+
+        out.append("\n".join(l for i, l in enumerate(lines) if not (i in keys[n] and running(keys[n][i]))))
+    return out
 
 
-NUMBERED = re.compile(r"^(\d{1,2}(?:\.\d{1,2}){0,3})\.?\s+([A-Z][^.!?]{2,75})$")
+def bookmarks(path):
+    """The outline stored in the PDF: exact titles, levels and pages. Empty when there is none."""
+    if not shutil.which("pdftohtml"):
+        return []
+    r = run(["pdftohtml", "-xml", "-i", "-q", "-stdout", str(path)], 600)
+    start = r.stdout.find("<outline>")
+    found, level = [], 0
+    for m in re.finditer(r'<outline>|</outline>|<item page="(\d+)">(.*?)</item>', r.stdout[start:] if start >= 0 else "", re.S):
+        if m.group(1):
+            found.append((int(m.group(1)), min(level, 6), " ".join(html.unescape(re.sub(r"<[^>]+>", "", m.group(2))).split())))
+        else:
+            level += 1 if m.group(0) == "<outline>" else -1
+    return found if len(found) >= 3 else []
+
+
+def plain(page):
+    """In PDF text a leading # is a comment in some example and a row of dashes is a table, never Markdown."""
+    return re.sub(r"(?m)^(?=#{1,6}\s|=+\s*$|-{3,}\s*$|`{3}|~{3})", " ", page)
+
+
+def place_bookmarks(page, titles):
+    """Turn the lines that carry each title into a heading. A title may be wrapped over up to three lines."""
+    lines, at = page.split("\n"), 0
+    for level, title in titles:
+        want, hit = re.sub(r"\W+", "", title.lower()), None
+        for i in range(at, len(lines)):
+            joined = ""
+            for j in range(i, min(i + 3, len(lines))):
+                joined += re.sub(r"\W+", "", lines[j].lower())
+                if joined == want:
+                    hit = (i, j)
+                    break
+                if not want.startswith(joined) or not joined:
+                    break
+            if hit:
+                break
+        i, j = hit or (at, at - 1)  # a title that is only in the outline goes before the text of its page
+        lines[i:j + 1] = [f"{'#' * level} {title}"]
+        at = i + 1
+    return "\n".join(lines)
+
+
+# Without an outline: a dotted number (3.2 Title) or a chapter word, alone on its line. A single number is
+# usually a step in a list, so it does not count.
+NUMBERED = re.compile(r"^(\d{1,2}(?:\.\d{1,2}){1,3})\.?\s+([A-Z][^.!?;=]{2,75})$")
 CHAPTER = re.compile(r"^(?:chapter|part|appendix|section|capitolo|parte|appendice|kapitel|chapitre)\s+[\dIVXLCA-Z]+\b.{0,75}$", re.I)
 
 
@@ -260,11 +310,10 @@ def mark_headings(page):
         if alone and not contents and CHAPTER.match(s) and len(s.split()) < 14:
             out.append(f"# {s}")
         elif alone and not contents and m and len(s.split()) < 12:
-            out.append("#" * min(6, 2 + m.group(1).count(".")) + f" {s}")
+            out.append("#" * min(6, 1 + m.group(1).count(".")) + f" {s}")
         else:
             out.append(line)
     return "\n".join(out)
-
 
 def from_pdf(path, lang="eng", ocr=True):
     flags = []
@@ -295,7 +344,14 @@ def from_pdf(path, lang="eng", ocr=True):
     if pages and len(empty) == len(pages):
         raise Unreadable("no text on any page; scanned PDF that needs tesseract and pdftoppm")
     pages = drop_running_lines(pages)
-    pages = [mark_headings(re.sub(r"(\w)[-\u00ad]\n(?=[a-z])", r"\1", p)) for p in pages]
+    pages = [plain(re.sub(r"(\w)[-\u00ad]\n(?=[a-z])", r"\1", p)) for p in pages]
+    titles = {}
+    for page, level, title in bookmarks(path):
+        titles.setdefault(page, []).append((level, title))
+    if titles:
+        pages = [place_bookmarks(p, titles.get(n, [])) for n, p in enumerate(pages, 1)]
+    else:
+        pages = [mark_headings(p) for p in pages]
     return "\f".join(pages), flags
 
 

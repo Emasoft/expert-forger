@@ -48,19 +48,31 @@ def make_zip(path, files):
 
 
 def make_pdf(path, pages):
-    """A minimal text PDF: one string per line, one content stream per page."""
+    """A minimal PDF: text pages with one string per line, or a JPEG as a full page."""
     objs = ["<< /Type /Catalog /Pages 2 0 R >>",
             f"<< /Type /Pages /Kids [{' '.join(f'{4 + 2 * i} 0 R' for i in range(len(pages)))}] /Count {len(pages)} >>",
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
-    for i, text in enumerate(pages):
-        rows = "".join(f"({line.replace('(', '').replace(')', '')}) Tj 0 -16 Td\n" for line in text.split("\n"))
-        stream = f"BT /F1 11 Tf 50 780 Td\n{rows}ET"
-        objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents {5 + 2 * i} 0 R /Resources << /Font << /F1 3 0 R >> >> >>")
+    images = []
+    for i, page in enumerate(pages):
+        font = "/Font << /F1 3 0 R >>"
+        if isinstance(page, bytes):  # a JPEG fills the page, as in a scan
+            images.append(page)
+            font, stream = f"/XObject << /Im {3 + 2 * len(pages) + len(images)} 0 R >>", "q 595 0 0 842 0 0 cm /Im Do Q"
+        else:
+            rows = "".join(f"({line.replace('(', '').replace(')', '')}) Tj 0 -16 Td\n" for line in page.split("\n"))
+            stream = f"BT /F1 11 Tf 50 780 Td\n{rows}ET"
+        objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents {5 + 2 * i} 0 R /Resources << {font} >> >>")
         objs.append(f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream")
+    for jpeg in images:
+        at = next(k for k in range(2, len(jpeg)) if jpeg[k] == 0xFF and jpeg[k + 1] in (0xC0, 0xC2))
+        high, wide = int.from_bytes(jpeg[at + 5:at + 7], "big"), int.from_bytes(jpeg[at + 7:at + 9], "big")
+        head = (f"<< /Type /XObject /Subtype /Image /Width {wide} /Height {high} /ColorSpace /DeviceRGB /BitsPerComponent 8 "
+                f"/Filter /DCTDecode /Length {len(jpeg)} >>\nstream\n")
+        objs.append(head.encode() + jpeg + b"\nendstream")
     data, marks = b"%PDF-1.4\n", []
     for n, body in enumerate(objs, 1):
         marks.append(len(data))
-        data += f"{n} 0 obj\n{body}\nendobj\n".encode()
+        data += b"%d 0 obj\n" % n + (body if isinstance(body, bytes) else body.encode()) + b"\nendobj\n"
     at = len(data)
     data += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode() + b"".join(b"%010d 00000 n \n" % m for m in marks)
     path.write_bytes(data + f"trailer << /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{at}\n%%EOF\n".encode())
