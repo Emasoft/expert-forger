@@ -26,12 +26,14 @@ Use LLM-driven decision making for context-aware validation:
 ```json
 {
   "type": "prompt",
-  "prompt": "Evaluate if this tool use is appropriate: $TOOL_INPUT",
+  "prompt": "Evaluate if this tool use is appropriate: $ARGUMENTS",
   "timeout": 30
 }
 ```
 
-**Supported events:** Stop, SubagentStop, UserPromptSubmit, PreToolUse
+**Supported events:** PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, PermissionRequest, PermissionDenied, UserPromptSubmit, UserPromptExpansion, Stop, SubagentStop, TaskCreated, TaskCompleted, TeammateIdle (on PermissionDenied the output is discarded)
+
+The model answers `{"ok": true}` or `{"ok": false, "reason": "..."}`; `$ARGUMENTS` is replaced by the hook input JSON. On PreToolUse and PostToolUse, `ok: false` ends the turn unless the hook sets `continueOnBlock: true`.
 
 **Benefits:**
 - Context-aware decisions based on natural language reasoning
@@ -46,7 +48,7 @@ Execute bash commands for deterministic checks:
 ```json
 {
   "type": "command",
-  "command": "bash ${CLAUDE_PLUGIN_ROOT}/scripts/validate.sh",
+  "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/validate.sh",
   "timeout": 60
 }
 ```
@@ -56,6 +58,14 @@ Execute bash commands for deterministic checks:
 - File system operations
 - External tool integrations
 - Performance-critical checks
+
+### Other Hook Types
+
+- `http`: POST the event JSON to a `url`
+- `mcp_tool`: call a `tool` on a configured MCP `server`
+- `agent`: a subagent with tools (Read, Grep, Glob) verifies the `prompt` before deciding (experimental)
+
+Command hooks also accept `async: true` (run in the background, cannot block) and, with `http` hooks, `onFailure: "block"`. Tool events accept `if` (one permission rule, such as `"Bash(git *)"`).
 
 ## Hook Configuration Formats
 
@@ -90,7 +100,7 @@ Execute bash commands for deterministic checks:
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/validate.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/validate.sh"
           }
         ]
       }
@@ -99,24 +109,25 @@ Execute bash commands for deterministic checks:
 }
 ```
 
-### Settings Format (Direct)
+### Settings Format
 
-**For user settings** in `.claude/settings.json`, use direct format:
+**For user settings** (user, project or local settings file), put the events under the `hooks` key:
 
 ```json
 {
-  "PreToolUse": [...],
-  "Stop": [...],
-  "SessionStart": [...]
+  "hooks": {
+    "PreToolUse": [...],
+    "Stop": [...],
+    "SessionStart": [...]
+  }
 }
 ```
 
 **Key points:**
-- No wrapper - events directly at top level
-- No description field
+- The `hooks` key is required, next to your other settings
 - This is the **settings format**
 
-**Important:** The examples below show the hook event structure that goes inside either format. For plugin hooks.json, wrap these in `{"hooks": {...}}`.
+**Important:** The examples below show the event map that goes under the `hooks` key. In plugin hooks files and in settings files alike, wrap them in `{"hooks": {...}}`.
 
 ## Hook Events
 
@@ -133,7 +144,7 @@ Execute before any tool runs. Use to approve, deny, or modify tool calls.
       "hooks": [
         {
           "type": "prompt",
-          "prompt": "Validate file write safety. Check: system paths, credentials, path traversal, sensitive content. Return 'approve' or 'deny'."
+          "prompt": "Validate file write safety. Check: system paths, credentials, path traversal, sensitive content. Respond {\"ok\": true} to allow, or {\"ok\": false, \"reason\": \"...\"} to deny. $ARGUMENTS"
         }
       ]
     }
@@ -141,14 +152,15 @@ Execute before any tool runs. Use to approve, deny, or modify tool calls.
 }
 ```
 
-**Output for PreToolUse:**
+**Output for PreToolUse (command hooks):**
 ```json
 {
   "hookSpecificOutput": {
-    "permissionDecision": "allow|deny|ask",
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "allow|deny|ask|defer",
+    "permissionDecisionReason": "Why",
     "updatedInput": {"field": "modified_value"}
-  },
-  "systemMessage": "Explanation for Claude"
+  }
 }
 ```
 
@@ -165,7 +177,8 @@ Execute after tool completes. Use to react to results, provide feedback, or log.
       "hooks": [
         {
           "type": "prompt",
-          "prompt": "Analyze edit result for potential issues: syntax errors, security vulnerabilities, breaking changes. Provide feedback."
+          "prompt": "Check this edit result for syntax errors, security vulnerabilities, or breaking changes. $ARGUMENTS",
+          "continueOnBlock": true
         }
       ]
     }
@@ -174,9 +187,9 @@ Execute after tool completes. Use to react to results, provide feedback, or log.
 ```
 
 **Output behavior:**
-- Exit 0: stdout shown in transcript
-- Exit 2: stderr fed back to Claude
-- systemMessage included in context
+- Exit 0: plain stdout goes to the debug log
+- Exit 2: stderr fed back to Claude (the tool already ran)
+- `hookSpecificOutput.additionalContext` is added to Claude's context; `systemMessage` is shown to the user
 
 ### Stop
 
@@ -191,7 +204,7 @@ Execute when main agent considers stopping. Use to validate completeness.
       "hooks": [
         {
           "type": "prompt",
-          "prompt": "Verify task completion: tests run, build succeeded, questions answered. Return 'approve' to stop or 'block' with reason to continue."
+          "prompt": "Verify task completion: tests run, build succeeded, questions answered. Respond {\"ok\": true} to allow the stop, or {\"ok\": false, \"reason\": \"...\"} to continue. $ARGUMENTS"
         }
       ]
     }
@@ -199,12 +212,12 @@ Execute when main agent considers stopping. Use to validate completeness.
 }
 ```
 
-**Decision output:**
+**Decision output (command hooks; omit `decision` to allow the stop):**
 ```json
 {
-  "decision": "approve|block",
-  "reason": "Explanation",
-  "systemMessage": "Additional context"
+  "decision": "block",
+  "reason": "Required when blocking: why Claude should continue",
+  "systemMessage": "Warning shown to the user"
 }
 ```
 
@@ -227,7 +240,7 @@ Execute when user submits a prompt. Use to add context, validate, or block promp
       "hooks": [
         {
           "type": "prompt",
-          "prompt": "Check if prompt requires security guidance. If discussing auth, permissions, or API security, return relevant warnings."
+          "prompt": "Block the prompt if it asks to bypass authentication, permissions, or API security. Otherwise allow it. $ARGUMENTS"
         }
       ]
     }
@@ -237,7 +250,7 @@ Execute when user submits a prompt. Use to add context, validate, or block promp
 
 ### SessionStart
 
-Execute when Claude Code session begins. Use to load context and set environment.
+Execute when a Claude Code session begins or resumes. Use to load context and set environment. Only `command` and `mcp_tool` hooks are supported; matcher values are `startup`, `resume`, `clear`, `compact` and `fork`.
 
 **Example:**
 ```json
@@ -248,7 +261,7 @@ Execute when Claude Code session begins. Use to load context and set environment
       "hooks": [
         {
           "type": "command",
-          "command": "bash ${CLAUDE_PLUGIN_ROOT}/scripts/load-context.sh"
+          "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/load-context.sh"
         }
       ]
     }
@@ -269,7 +282,7 @@ Execute when session ends. Use for cleanup, logging, and state preservation.
 
 ### PreCompact
 
-Execute before context compaction. Use to add critical information to preserve.
+Execute before context compaction. Use to react to it or block it. To re-add context after compaction, use a SessionStart hook with matcher `compact`.
 
 ### Notification
 
@@ -283,19 +296,19 @@ Execute when Claude sends notifications. Use to react to user notifications.
 {
   "continue": true,
   "suppressOutput": false,
-  "systemMessage": "Message for Claude"
+  "systemMessage": "Warning shown to the user"
 }
 ```
 
 - `continue`: If false, halt processing (default true)
-- `suppressOutput`: Hide output from transcript (default false)
-- `systemMessage`: Message shown to Claude
+- `suppressOutput`: Accepted but has no effect
+- `systemMessage`: Warning message shown to the user (to give Claude context, use `hookSpecificOutput.additionalContext`)
 
 ### Exit Codes
 
-- `0` - Success (stdout shown in transcript)
-- `2` - Blocking error (stderr fed back to Claude)
-- Other - Non-blocking error
+- `0` - Success. A JSON object on stdout is applied; plain stdout goes to the debug log, except on UserPromptSubmit, UserPromptExpansion, SessionStart and PostModelSwitch, where it is added to Claude's context
+- `2` - Blocking error on events that can block (the stderr text is the reason)
+- Other - Non-blocking error, the action goes ahead
 
 ## Hook Input Format
 
@@ -306,18 +319,19 @@ All hooks receive JSON via stdin with common fields:
   "session_id": "abc123",
   "transcript_path": "/path/to/transcript.txt",
   "cwd": "/current/working/dir",
-  "permission_mode": "ask|allow",
+  "permission_mode": "default",
   "hook_event_name": "PreToolUse"
 }
 ```
 
 **Event-specific fields:**
 
-- **PreToolUse/PostToolUse:** `tool_name`, `tool_input`, `tool_result`
-- **UserPromptSubmit:** `user_prompt`
-- **Stop/SubagentStop:** `reason`
+- **PreToolUse:** `tool_name`, `tool_input`, `tool_use_id`
+- **PostToolUse:** `tool_name`, `tool_input`, `tool_response`, `tool_use_id`
+- **UserPromptSubmit:** `prompt`
+- **Stop/SubagentStop:** `stop_hook_active`, `last_assistant_message`
 
-Access fields in prompts using `$TOOL_INPUT`, `$TOOL_RESULT`, `$USER_PROMPT`, etc.
+Prompt and agent hooks receive this JSON through the `$ARGUMENTS` placeholder.
 
 ## Environment Variables
 
@@ -325,15 +339,16 @@ Available in all command hooks:
 
 - `$CLAUDE_PROJECT_DIR` - Project root path
 - `$CLAUDE_PLUGIN_ROOT` - Plugin directory (use for portable paths)
-- `$CLAUDE_ENV_FILE` - SessionStart only: persist env vars here
-- `$CLAUDE_CODE_REMOTE` - Set if running in remote context
+- `$CLAUDE_PLUGIN_DATA` - Plugin data directory that survives plugin updates
+- `$CLAUDE_ENV_FILE` - SessionStart, Setup, CwdChanged and FileChanged only: persist env vars here
+- `$CLAUDE_CODE_REMOTE` - `"true"` in remote web environments
 
 **Always use ${CLAUDE_PLUGIN_ROOT} in hook commands for portability:**
 
 ```json
 {
   "type": "command",
-  "command": "bash ${CLAUDE_PLUGIN_ROOT}/scripts/validate.sh"
+  "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/validate.sh"
 }
 ```
 
@@ -343,40 +358,42 @@ In plugins, define hooks in `hooks/hooks.json`:
 
 ```json
 {
-  "PreToolUse": [
-    {
-      "matcher": "Write|Edit",
-      "hooks": [
-        {
-          "type": "prompt",
-          "prompt": "Validate file write safety"
-        }
-      ]
-    }
-  ],
-  "Stop": [
-    {
-      "matcher": "*",
-      "hooks": [
-        {
-          "type": "prompt",
-          "prompt": "Verify task completion"
-        }
-      ]
-    }
-  ],
-  "SessionStart": [
-    {
-      "matcher": "*",
-      "hooks": [
-        {
-          "type": "command",
-          "command": "bash ${CLAUDE_PLUGIN_ROOT}/scripts/load-context.sh",
-          "timeout": 10
-        }
-      ]
-    }
-  ]
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "prompt",
+            "prompt": "Validate file write safety. $ARGUMENTS"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "prompt",
+            "prompt": "Verify task completion. $ARGUMENTS"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/load-context.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
 }
 ```
 
@@ -406,7 +423,7 @@ Plugin hooks merge with user's hooks and run in parallel.
 "matcher": "mcp__.*__delete.*"  // All MCP delete tools
 ```
 
-**Note:** Matchers are case-sensitive.
+**Note:** Matchers are case-sensitive. A matcher with only letters, digits, `_`, `-`, spaces, `,` and `|` is an exact name or list of names; any other character makes it an unanchored JavaScript regex. Some events (Stop, UserPromptSubmit and others) have no matcher support and ignore it.
 
 ### Common Patterns
 
@@ -438,8 +455,8 @@ input=$(cat)
 tool_name=$(echo "$input" | jq -r '.tool_name')
 
 # Validate tool name format
-if [[ ! "$tool_name" =~ ^[a-zA-Z0-9_]+$ ]]; then
-  echo '{"decision": "deny", "reason": "Invalid tool name"}' >&2
+if [[ ! "$tool_name" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+  echo "Invalid tool name" >&2
   exit 2
 fi
 ```
@@ -453,13 +470,13 @@ file_path=$(echo "$input" | jq -r '.tool_input.file_path')
 
 # Deny path traversal
 if [[ "$file_path" == *".."* ]]; then
-  echo '{"decision": "deny", "reason": "Path traversal detected"}' >&2
+  echo "Path traversal detected" >&2
   exit 2
 fi
 
 # Deny sensitive files
 if [[ "$file_path" == *".env"* ]]; then
-  echo '{"decision": "deny", "reason": "Sensitive file"}' >&2
+  echo "Sensitive file" >&2
   exit 2
 fi
 ```
@@ -488,7 +505,7 @@ cd $CLAUDE_PROJECT_DIR
 }
 ```
 
-**Defaults:** Command hooks (60s), Prompt hooks (30s)
+**Defaults:** `command`, `http` and `mcp_tool` hooks (600s; 30s on UserPromptSubmit, PreModelSwitch and PostModelSwitch; 10s on MessageDisplay), `prompt` hooks (30s), `agent` hooks (60s). SessionEnd hooks share a 1.5s budget.
 
 ## Performance Considerations
 
@@ -571,28 +588,21 @@ input=$(cat)
 
 ## Hook Lifecycle and Limitations
 
-### Hooks Load at Session Start
+### When Hook Changes Take Effect
 
-**Important:** Hooks are loaded when Claude Code session starts. Changes to hook configuration require restarting Claude Code.
-
-**Cannot hot-swap hooks:**
-- Editing `hooks/hooks.json` won't affect current session
-- Adding new hook scripts won't be recognized
-- Changing hook commands/prompts won't update
-- Must restart Claude Code: exit and run `claude` again
+**Important:** Edits to hooks in settings files are normally picked up automatically by the file watcher. Plugin hook changes need `/reload-plugins` or a new session.
 
 **To test hook changes:**
 1. Edit hook configuration or scripts
-2. Exit Claude Code session
-3. Restart: `claude` or `cc`
-4. New hook configuration loads
-5. Test hooks with `claude --debug`
+2. For plugin hooks, run `/reload-plugins`
+3. Check the loaded hooks with `/hooks`
+4. Test hooks with `claude --debug`
 
 ### Hook Validation at Startup
 
 Hooks are validated when Claude Code starts:
 - Invalid JSON in hooks.json causes loading failure
-- Missing scripts cause warnings
+- A missing script is a non-blocking hook error when the hook fires
 - Syntax errors reported in debug mode
 
 Use `/hooks` command to review loaded hooks in current session.
@@ -605,7 +615,7 @@ Use `/hooks` command to review loaded hooks in current session.
 claude --debug
 ```
 
-Look for hook registration, execution logs, input/output JSON, and timing information.
+Look for hook registration, execution logs, input/output JSON, and timing information. The log is written to `~/.claude/debug/<session-id>.txt`, not printed to the terminal.
 
 ### Test Hook Scripts
 
@@ -613,7 +623,7 @@ Test command hooks directly:
 
 ```bash
 echo '{"tool_name": "Write", "tool_input": {"file_path": "/test"}}' | \
-  bash ${CLAUDE_PLUGIN_ROOT}/scripts/validate.sh
+  bash "${CLAUDE_PLUGIN_ROOT}"/scripts/validate.sh
 
 echo "Exit code: $?"
 ```
@@ -642,6 +652,8 @@ echo "$output" | jq .
 | SessionEnd | Session ends | Cleanup, logging |
 | PreCompact | Before compact | Preserve context |
 | Notification | User notified | Logging, reactions |
+
+Other events: Setup, UserPromptExpansion, PermissionRequest, PermissionDenied, PostToolUseFailure, PostToolBatch, MessageDisplay, SubagentStart, TaskCreated, TaskCompleted, StopFailure, TeammateIdle, InstructionsLoaded, ConfigChange, CwdChanged, DirectoryAdded, FileChanged, WorktreeCreate, WorktreeRemove, PostCompact, PreModelSwitch, PostModelSwitch, Elicitation, ElicitationResult.
 
 ### Best Practices
 
@@ -690,7 +702,7 @@ Development tools in `scripts/`:
 
 ### External Resources
 
-- **Official Docs**: https://docs.claude.com/en/docs/claude-code/hooks
+- **Official Docs**: https://code.claude.com/docs/en/hooks
 - **Examples**: See security-guidance plugin in marketplace
 - **Testing**: Use `claude --debug` for detailed logs
 - **Validation**: Use `jq` to validate hook JSON output

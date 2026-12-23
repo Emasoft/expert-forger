@@ -15,10 +15,10 @@ Validates `hooks.json` configuration files for correct structure and common issu
 - Valid JSON syntax
 - Required fields present
 - Valid hook event names
-- Proper hook types (command/prompt)
+- Proper hook types (command/http/mcp_tool/prompt/agent) and the events that accept them
 - Timeout values in valid ranges
 - Hardcoded path detection
-- Prompt hook event compatibility
+- Plugin `{"hooks": {...}}` wrapper
 
 **Example:**
 ```bash

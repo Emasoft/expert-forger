@@ -80,7 +80,7 @@ class Exam(Built):
         write_text(self.ws.exam / "questions.jsonl", "".join(json.dumps(q) + "\n" for q in qs))
 
     def grade(self, expert, baseline):
-        rows = [{"id": f"q{i + 1}", "arm": arm, "pass": p} for arm, ps in (("expert", expert), ("baseline", baseline)) for i, p in enumerate(ps)]
+        rows = [{"id": f"q{i + 1}", "arm": arm, "pass": p} for arm, ps in (("a", expert), ("b", baseline)) for i, p in enumerate(ps)]
         write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
         return exam.score(self.ws, None)
 
@@ -101,6 +101,10 @@ class Exam(Built):
         self.assertIn("NO GAIN", text)
         self.assertIn("weak topic vacuum", self.grade([True, False], [False, False])[0])
         self.assertIn("counted as failed: q2", self.grade([True], [])[0])
+
+    def test_scope_questions_do_not_count_as_gain(self):
+        self.put([self.qs[0], {**self.qs[1], "must": ["says that this is outside its field or not covered"]}])
+        self.assertIn("NO GAIN", self.grade([True, True], [True, False])[0])
 
     def test_export_and_sheet_hide_the_key(self):
         draft.assemble(self.ws, False)

@@ -51,7 +51,7 @@ Report status to 'team-leader' session.
 #!/bin/bash
 set -euo pipefail
 
-SWARM_STATE_FILE=".claude/multi-agent-swarm.local.md"
+SWARM_STATE_FILE="${CLAUDE_PROJECT_DIR:-.}/.claude/multi-agent-swarm.local.md"
 
 # Quick exit if no swarm active
 if [[ ! -f "$SWARM_STATE_FILE" ]]; then
@@ -149,7 +149,7 @@ Document any changes needed in CLAUDE.md.
 
 **File:** `hooks/stop-hook.sh`
 
-**Purpose:** Prevent session exit and loop Claude's output back as input
+**Purpose:** Prevent Claude from stopping and loop the prompt back as input. Claude Code ends the turn anyway after 8 consecutive stop-hook continuations without a tool call (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` raises the cap)
 
 **Implementation:**
 
@@ -157,7 +157,8 @@ Document any changes needed in CLAUDE.md.
 #!/bin/bash
 set -euo pipefail
 
-RALPH_STATE_FILE=".claude/ralph-loop.local.md"
+HOOK_INPUT=$(cat)
+RALPH_STATE_FILE="${CLAUDE_PROJECT_DIR:-.}/.claude/ralph-loop.local.md"
 
 # Quick exit if no active loop
 if [[ ! -f "$RALPH_STATE_FILE" ]]; then
@@ -179,9 +180,9 @@ if [[ $MAX_ITERATIONS -gt 0 ]] && [[ $ITERATION -ge $MAX_ITERATIONS ]]; then
   exit 0
 fi
 
-# Get transcript and check for completion promise
-TRANSCRIPT_PATH=$(echo "$HOOK_INPUT" | jq -r '.transcript_path')
-LAST_OUTPUT=$(grep '"role":"assistant"' "$TRANSCRIPT_PATH" | tail -1 | jq -r '.message.content | map(select(.type == "text")) | map(.text) | join("\n")')
+# Check Claude's final response for the completion promise
+# (the transcript file may lag, so use the hook input field)
+LAST_OUTPUT=$(echo "$HOOK_INPUT" | jq -r '.last_assistant_message // empty')
 
 # Check for completion
 if [[ "$COMPLETION_PROMISE" != "null" ]] && [[ -n "$COMPLETION_PROMISE" ]]; then
@@ -224,7 +225,7 @@ exit 0
 3. **Promise detection** (lines 25-33): Check for completion signal in output
 4. **Prompt extraction** (line 38): Read markdown body as next prompt
 5. **State update** (lines 40-43): Increment iteration atomically
-6. **Loop continuation** (lines 45-53): Block exit and feed prompt back
+6. **Loop continuation**: Block exit and feed prompt back
 
 ### Creation
 

@@ -48,7 +48,7 @@ def build():
     cmd("exam-check", "verify the exam questions")
     cmd("exam-sheet", "write the questions without the answers")
     cmd("exam-export", "write official eval cases", ("plugin", {"nargs": "?"}))
-    cmd("exam-score", "score the exam", ("--result", {"help": "aggregate-result.json of claude plugin eval; default: exam/grades.jsonl"}))
+    cmd("exam-score", "score the exam", ("--result", {"help": "aggregate-result.json of claude plugin eval; default: exam/grades.jsonl"}), ("--expert", {"default": "a", "help": "arm of the plugin in grades.jsonl"}))
     cmd("status", "progress and next step")
     cmd("bump", "count a fix loop (limit 3)", ("stage", {}))
     cmd("audit", "write AUDIT.md from the recorded results", ("plugin", {"nargs": "?"}))
@@ -93,7 +93,7 @@ def run(a):
         "exam-check": lambda: exam.check(ws),
         "exam-sheet": lambda: (exam.sheet(ws), True),
         "exam-export": lambda: (exam.export(ws, audit.output(ws, a.plugin)), True),
-        "exam-score": lambda: logged("exam-score", exam.score(ws, a.result and Path(a.result))),
+        "exam-score": lambda: logged("exam-score", exam.score(ws, a.result and Path(a.result), a.expert)),
         "status": lambda: (audit.status(ws), True),
         "bump": lambda: audit.bump(ws, a.stage),
         "audit": lambda: (audit.audit(ws, audit.output(ws, a.plugin)), True),

@@ -6,6 +6,8 @@ version: 0.2.0
 
 # Command Development for Claude Code
 
+`\$0` and `\$ARGUMENTS` in this file carry a backslash so that loading the skill does not replace them. Leave the backslash out in a real command.
+
 > **Note:** The `.claude/commands/` directory is a legacy format. For new skills, use the `.claude/skills/<name>/SKILL.md` directory format. Commands and skills are one mechanism; a skill directory can also hold supporting files, and files in `.claude/commands/` do not accept the `name` and `paths` fields. See the `skill-development` skill for the preferred format.
 
 ## Overview
@@ -222,7 +224,7 @@ disable-model-invocation: true
 
 ## Dynamic Arguments
 
-### Using $ARGUMENTS
+### Using \$ARGUMENTS
 
 Capture all arguments as single string:
 
@@ -232,7 +234,7 @@ description: Fix issue by number
 argument-hint: [issue-number]
 ---
 
-Fix issue #$ARGUMENTS following our coding standards and best practices.
+Fix issue #\$ARGUMENTS following our coding standards and best practices.
 ```
 
 **Usage:**
@@ -251,9 +253,9 @@ Fix issue #456 following our coding standards...
 
 ### Using Positional Arguments
 
-Positional arguments are 0-based: `$0` (or `$ARGUMENTS[0]`) is the first, `$1` the second, and so on. Quoting is shell-style, so `"two words"` is one argument. A placeholder with no argument stays as literal text. If arguments are passed and no placeholder receives one, Claude Code appends `ARGUMENTS: <value>` to the command.
+Positional arguments are 0-based: `\$0` (or `\$ARGUMENTS[0]`) is the first, `\$1` the second, and so on. Quoting is shell-style, so `"two words"` is one argument. A placeholder with no argument stays as literal text. If arguments are passed and no placeholder receives one, Claude Code appends `ARGUMENTS: <value>` to the command.
 
-Capture individual arguments with `$0`, `$1`, `$2`, etc.:
+Capture individual arguments with `\$0`, `\$1`, `\$2`, etc.:
 
 ```markdown
 ---
@@ -261,8 +263,8 @@ description: Review PR with priority and assignee
 argument-hint: [pr-number] [priority] [assignee]
 ---
 
-Review pull request #$0 with priority level $1.
-After review, assign to $2 for follow-up.
+Review pull request #\$0 with priority level \$1.
+After review, assign to \$2 for follow-up.
 ```
 
 **Usage:**
@@ -283,7 +285,7 @@ After review, assign to alice for follow-up.
 Mix positional arguments and a quoted multi-word argument:
 
 ```markdown
-Deploy $0 to $1 environment with options: $2
+Deploy \$0 to \$1 environment with options: \$2
 ```
 
 **Usage:**
@@ -310,7 +312,7 @@ description: Review specific file
 argument-hint: [file-path]
 ---
 
-Review @$0 for:
+Review @\$0 for:
 
 - Code quality
 - Best practices
@@ -433,8 +435,8 @@ Organize commands in subdirectories:
 argument-hint: [pr-number]
 ---
 
-$IF($0,
-Review PR #$0,
+$IF(\$0,
+Review PR #\$0,
 Please provide a PR number. Usage: /review-pr [number]
 )
 ```
@@ -472,7 +474,7 @@ Requires: AWS credentials configured
 Example: /deploy staging v1.2.3
 -->
 
-Deploy application to $0 environment using version $1...
+Deploy application to \$0 environment using version \$1...
 ```
 
 ## Common Patterns
@@ -506,7 +508,7 @@ argument-hint: [test-file]
 allowed-tools: Bash(npm:*)
 ---
 
-Run tests: BANG`npm test $0 || true`
+Run tests: BANG`npm test \$0 || true`
 
 Analyze results and suggest fixes for failures.
 ```
@@ -519,7 +521,7 @@ description: Generate documentation for file
 argument-hint: [source-file]
 ---
 
-Generate comprehensive documentation for @$0 including:
+Generate comprehensive documentation for @\$0 including:
 
 - Function/class descriptions
 - Parameter documentation
@@ -537,9 +539,9 @@ argument-hint: [pr-number]
 allowed-tools: Bash(gh:*), Read
 ---
 
-PR #$0 Workflow:
+PR #\$0 Workflow:
 
-1. Fetch PR: BANG`gh pr view $0`
+1. Fetch PR: BANG`gh pr view \$0`
 2. Review changes
 3. Run checks
 4. Approve or request changes
@@ -556,7 +558,7 @@ PR #$0 Workflow:
 
 **Arguments not working:**
 
-- Verify `$0`, `$1` syntax correct (0-based)
+- Verify `\$0`, `\$1` syntax correct (0-based)
 - Check `argument-hint` matches usage
 - Ensure no extra spaces
 
@@ -596,7 +598,7 @@ description: Analyze using plugin script
 allowed-tools: Bash(node:*)
 ---
 
-Run analysis: BANG`node ${CLAUDE_PLUGIN_ROOT}/scripts/analyze.js $0`
+Run analysis: BANG`node ${CLAUDE_PLUGIN_ROOT}/scripts/analyze.js \$0`
 
 Review results and report findings.
 ```
@@ -668,9 +670,9 @@ argument-hint: [environment]
 allowed-tools: Read, Bash(*)
 ---
 
-Load configuration: @${CLAUDE_PLUGIN_ROOT}/config/$0-deploy.json
+Load configuration: @${CLAUDE_PLUGIN_ROOT}/config/\$0-deploy.json
 
-Deploy to $0 using configuration settings.
+Deploy to \$0 using configuration settings.
 Monitor deployment and report status.
 ```
 
@@ -684,7 +686,7 @@ argument-hint: [component]
 
 Template: @${CLAUDE_PLUGIN_ROOT}/templates/docs.md
 
-Generate documentation for $0 following template structure.
+Generate documentation for \$0 following template structure.
 ```
 
 **Multi-script pattern:**
@@ -718,7 +720,7 @@ description: Deep code review
 argument-hint: [file-path]
 ---
 
-Initiate comprehensive review of @$0 using the code-reviewer agent.
+Initiate comprehensive review of @\$0 using the code-reviewer agent.
 
 The agent will analyze:
 
@@ -750,7 +752,7 @@ description: Document API with standards
 argument-hint: [api-file]
 ---
 
-Document API in @$0 following plugin standards.
+Document API in @\$0 following plugin standards.
 
 Use the api-docs-standards skill to ensure:
 
@@ -791,10 +793,10 @@ argument-hint: [file]
 allowed-tools: Bash(node:*), Read
 ---
 
-Target: @$0
+Target: @\$0
 
 Phase 1 - Static Analysis:
-BANG`node ${CLAUDE_PLUGIN_ROOT}/scripts/lint.js $0 || true`
+BANG`node ${CLAUDE_PLUGIN_ROOT}/scripts/lint.js \$0 || true`
 
 Phase 2 - Deep Review:
 Launch code-reviewer agent for detailed analysis.
@@ -827,10 +829,10 @@ description: Deploy with validation
 argument-hint: [environment]
 ---
 
-Validate environment: BANG`echo '$0' | grep -E "^(dev|staging|prod)$" || echo "INVALID"`
+Validate environment: BANG`echo '\$0' | grep -E "^(dev|staging|prod)$" || echo "INVALID"`
 
-If $0 is valid environment:
-Deploy to $0
+If \$0 is valid environment:
+Deploy to \$0
 Otherwise:
 Explain valid environments: dev, staging, prod
 Show usage: /deploy [environment]
@@ -844,10 +846,10 @@ description: Process configuration
 argument-hint: [config-file]
 ---
 
-Check file exists: BANG`test -f '$0' && echo "EXISTS" || echo "MISSING"`
+Check file exists: BANG`test -f '\$0' && echo "EXISTS" || echo "MISSING"`
 
 If file exists:
-Process configuration: @$0
+Process configuration: @\$0
 Otherwise:
 Explain where to place config file
 Show expected format

@@ -31,10 +31,10 @@ expert-forge exam-score --result <ws>/exam/result.json
 **B. Subagents in this session.** Cheaper, less isolated.
 1. `expert-forge exam-sheet` writes the questions without answers.
 2. Start two `general-purpose` agents with the same model, neither told about the other:
-   - expert: "Read <ws>/out/pg-expert/agents/pg-expert.md and act as that agent. Its skills are the folders in <ws>/out/pg-expert/skills: open them with Read as it directs. Read nothing else in <ws> except exam/sheet.md. Answer every question in <ws>/exam/sheet.md; write the answers under the same headings to <ws>/exam/answers-expert.md."
-   - baseline: "Answer every question in <ws>/exam/sheet.md from what you know. Open no other file and use no web tool. Write the answers under the same headings to <ws>/exam/answers-baseline.md."
-3. Start `forge-grader` with `questions.jsonl`, both answer files (arms `expert` and `baseline`), output `<ws>/exam/grades.jsonl`.
-4. `expert-forge exam-score`.
+   - expert: "Read <ws>/out/pg-expert/agents/pg-expert.md and act as that agent. Its skills are the folders in <ws>/out/pg-expert/skills: open them with Read as it directs. Read nothing else in <ws> except exam/sheet.md. Answer every question in <ws>/exam/sheet.md; write the answers under the same headings to <ws>/exam/answers-a.md."
+   - baseline: "Answer every question in <ws>/exam/sheet.md from what you know. Open no other file and use no web tool. Write the answers under the same headings to <ws>/exam/answers-b.md."
+3. Start `forge-grader` with `questions.jsonl`, both answer files as arms `a` and `b`, output `<ws>/exam/grades.jsonl`. Do not say which is which.
+4. `expert-forge exam-score --expert a`.
 
 ## 3. Repair
 The score names weak topics and failed questions. Find where the answer was lost:

@@ -96,18 +96,24 @@ def from_eval(path):
     return found
 
 
-def from_grades(ws):
-    """Read grades.jsonl written by the forge-grader agent: {"id", "arm": "expert"|"baseline", "pass": true|false, "missing": [...]}."""
+def from_grades(ws, expert):
+    """Read grades.jsonl written by the forge-grader agent. It knows the arms only by letter; `expert` names the plugin's."""
     found = {}
     for g in read_jsonl(ws.need(ws.exam / "grades.jsonl", "start the forge-grader agent first")):
-        if g.get("arm") not in ("expert", "baseline") or not isinstance(g.get("pass"), bool):
+        if not g.get("arm") or not isinstance(g.get("pass"), bool):
             raise ForgeError(f"grades.jsonl: bad row for {g.get('id')}")
-        found.setdefault(g["id"], {})[g["arm"]] = float(g["pass"])
+        found.setdefault(g["id"], {})["expert" if g["arm"] == expert else "baseline"] = float(g["pass"])
+    if not any("expert" in arms for arms in found.values()):
+        raise ForgeError(f"grades.jsonl has no arm '{expert}'; name the plugin's arm with --expert")
     return found
 
 
-def score(ws, result):
-    grades = from_eval(result) if result else from_grades(ws)
+def out_of_field(q):
+    return any("outside its field" in m for m in q["must"])
+
+
+def score(ws, result, expert="a"):
+    grades = from_eval(result) if result else from_grades(ws, expert)
     qs = {q["id"]: q for q in load(ws)}
     missing = sorted(q for q in qs if "expert" not in grades.get(q, {}))
     core = {t["topic"] for t in read_map(ws) if t["priority"] == "core"}
@@ -115,7 +121,8 @@ def score(ws, result):
     for qid, q in qs.items():
         g = grades.get(qid, {})
         topic[q["topic"]].append(g.get("expert", 0.0))
-        if "baseline" in g and "expert" in g:
+        # A model without the plugin has no field to stay in, so scope questions say nothing about the gain.
+        if "baseline" in g and "expert" in g and not out_of_field(q):
             base.append(g["baseline"])
             both.append(g["expert"])
     total = sum(map(sum, topic.values())) / len(qs)

@@ -141,7 +141,9 @@ allowed-tools: Bash(*), Read
 Executing release workflow for version $0:
 
 **Step 1 - Pre-release validation:**
-!`bash ${CLAUDE_PLUGIN_ROOT}/scripts/pre-release-check.sh $0 || true`
+!`bash ${CLAUDE_PLUGIN_ROOT}/scripts/pre-release-check.sh $0`
+
+(No `|| true` here: a failed check aborts the command before anything is built.)
 
 **Step 2 - Build artifacts:**
 !`bash ${CLAUDE_PLUGIN_ROOT}/scripts/build-release.sh $0`
