@@ -26,7 +26,6 @@ hello-world/
 
 ```markdown
 ---
-name: hello
 description: Prints a friendly greeting message
 ---
 
@@ -51,7 +50,7 @@ After installing the plugin:
 
 ```
 $ claude
-> /hello
+> /hello-world:hello
 Hello! This is a simple command from the hello-world plugin.
 
 Use this as a starting point for building more complex plugins.

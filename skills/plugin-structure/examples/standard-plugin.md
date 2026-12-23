@@ -58,7 +58,6 @@ code-quality/
 
 ```markdown
 ---
-name: lint
 description: Run linting checks on the codebase
 ---
 
@@ -78,7 +77,7 @@ Run comprehensive linting checks on the project codebase.
 Execute the linting script:
 
 \`\`\`bash
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/run-linter.sh
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/run-linter.sh"
 \`\`\`
 
 Parse the output and present issues organized by:
@@ -96,7 +95,6 @@ For each issue, show:
 
 ```markdown
 ---
-name: test
 description: Run test suite with coverage reporting
 ---
 
@@ -131,13 +129,9 @@ After test completion, offer to:
 
 ```markdown
 ---
+name: code-reviewer
 description: Expert code reviewer specializing in identifying bugs, security issues, and improvement opportunities
-capabilities:
-  - Analyze code for potential bugs and logic errors
-  - Identify security vulnerabilities
-  - Suggest performance improvements
-  - Ensure code follows project standards
-  - Review test coverage adequacy
+skills: code-standards
 ---
 
 # Code Reviewer Agent
@@ -162,7 +156,7 @@ Specialized agent for comprehensive code review.
 
 ## Integration with Skills
 
-Automatically loads `code-standards` skill for project-specific guidelines.
+Loads the `code-standards` skill at startup (the `skills` field) for project-specific guidelines.
 
 ## Output Format
 
@@ -178,13 +172,9 @@ For each file reviewed:
 
 ```markdown
 ---
+name: test-generator
 description: Generates comprehensive test suites from code analysis
-capabilities:
-  - Analyze code structure and logic flow
-  - Generate unit tests for functions and methods
-  - Create integration tests for modules
-  - Design edge case and error condition tests
-  - Suggest test fixtures and mocks
+skills: testing-patterns
 ---
 
 # Test Generator Agent
@@ -209,7 +199,7 @@ Specialized agent for generating comprehensive test suites.
 
 ## Integration with Skills
 
-Automatically loads `testing-patterns` skill for project-specific test conventions.
+Loads the `testing-patterns` skill at startup (the `skills` field) for project-specific test conventions.
 
 ## Test Quality
 
@@ -225,9 +215,8 @@ Generated tests include:
 
 ```markdown
 ---
-name: Code Standards
+name: code-standards
 description: This skill should be used when reviewing code, enforcing style guidelines, checking naming conventions, or ensuring code quality standards. Provides project-specific coding standards and best practices.
-version: 1.0.0
 ---
 
 # Code Standards
@@ -427,30 +416,32 @@ See language-specific guides for:
 
 ```json
 {
-  "PreToolUse": [
-    {
-      "matcher": "Write|Edit",
-      "hooks": [
-        {
-          "type": "prompt",
-          "prompt": "Before modifying code, verify it meets our coding standards from the code-standards skill. Check formatting, naming conventions, and documentation. If standards aren't met, suggest improvements.",
-          "timeout": 30
-        }
-      ]
-    }
-  ],
-  "Stop": [
-    {
-      "matcher": ".*",
-      "hooks": [
-        {
-          "type": "command",
-          "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/validate-commit.sh",
-          "timeout": 45
-        }
-      ]
-    }
-  ]
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "prompt",
+            "prompt": "Before modifying code, verify it meets our coding standards from the code-standards skill. Check formatting, naming conventions, and documentation. If standards aren't met, suggest improvements.",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/validate-commit.sh\"",
+            "timeout": 45
+          }
+        ]
+      }
+    ]
+  }
 }
 ```
 
@@ -509,7 +500,7 @@ exit 0
 
 ```
 $ claude
-> /lint
+> /code-quality:lint
 Running linter checks...
 
 Critical Issues (2):
@@ -524,7 +515,7 @@ Style Suggestions (8):
   src/index.js:1 - Use const instead of let
   ...
 
-> /test
+> /code-quality:test
 Running test suite...
 
 Test Results:

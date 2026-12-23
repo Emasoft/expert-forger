@@ -8,20 +8,20 @@ Advanced patterns for organizing plugin components effectively.
 
 When Claude Code starts:
 
-1. **Scan enabled plugins**: Read `.claude-plugin/plugin.json` for each
+1. **Scan enabled plugins**: Read `.claude-plugin/plugin.json` when present (the manifest is optional)
 2. **Discover components**: Look in default and custom paths
 3. **Parse definitions**: Read YAML frontmatter and configurations
 4. **Register components**: Make available to Claude Code
 5. **Initialize**: Start MCP servers, register hooks
 
-**Timing**: Component registration happens during Claude Code initialization, not continuously.
+**Timing**: Components register when a session loads the plugin; `/reload-plugins` applies changes in a running session.
 
 ### Activation Phase
 
 When components are used:
 
 **Commands**: User types slash command → Claude Code looks up → Executes
-**Agents**: Task arrives → Claude Code evaluates capabilities → Selects agent
+**Agents**: Task arrives → Claude Code evaluates descriptions → Selects agent
 **Skills**: Task context matches description → Claude Code loads skill
 **Hooks**: Event occurs → Claude Code calls matching hooks
 **MCP Servers**: Tool call matches server capability → Forwards to server
@@ -83,12 +83,12 @@ workflow-commands/     # Workflow automation
 **When to use**:
 - 15+ commands
 - Clear functional categories
-- Different permission levels
+- Related commands developed together
 
 **Advantages**:
 - Organized by purpose
 - Easier to maintain
-- Can restrict access by directory
+- Each directory can be maintained separately
 
 ### Hierarchical Structure
 
@@ -108,17 +108,7 @@ commands/
     └── status.md
 ```
 
-**Note**: Claude Code doesn't support nested command discovery automatically. Use custom paths:
-
-```json
-{
-  "commands": [
-    "./commands/ci",
-    "./commands/deployment",
-    "./commands/management"
-  ]
-}
-```
+**Note**: Subdirectories of `commands/` are discovered and add a segment to the name: `commands/ci/build.md` runs as `/plugin-name:ci:build`. No manifest configuration is needed.
 
 **When to use**:
 - 20+ commands
@@ -306,10 +296,12 @@ hooks/
 **hooks.json**:
 ```json
 {
-  "PreToolUse": [...],
-  "PostToolUse": [...],
-  "Stop": [...],
-  "SessionStart": [...]
+  "hooks": {
+    "PreToolUse": [...],
+    "PostToolUse": [...],
+    "Stop": [...],
+    "SessionStart": [...]
+  }
 }
 ```
 
@@ -336,16 +328,18 @@ hooks/
         └── load.sh
 ```
 
-**hooks.json** (combines):
+**plugin.json** (lists the extra files; `hooks/hooks.json` loads by default):
 ```json
 {
-  "PreToolUse": ${file:./pre-tool-use.json},
-  "PostToolUse": ${file:./post-tool-use.json},
-  "Stop": ${file:./stop.json}
+  "hooks": [
+    "./hooks/pre-tool-use.json",
+    "./hooks/post-tool-use.json",
+    "./hooks/stop.json"
+  ]
 }
 ```
 
-**Note**: Use build script to combine files, Claude Code doesn't support file references.
+**Note**: Each listed file wraps its events in a top-level `"hooks"` key. With this layout, `hooks/hooks.json` is not needed.
 
 **When to use**:
 - 10+ hooks
@@ -528,6 +522,8 @@ plugin/
   ]
 }
 ```
+
+The `commands` key replaces the `commands/` scan. Agents outside `agents/` load only when each `.md` file is listed in the `agents` key.
 
 **When to use**:
 - Modular functionality
