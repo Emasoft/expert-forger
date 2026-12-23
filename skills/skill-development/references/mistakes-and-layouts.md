@@ -23,7 +23,7 @@ description: This skill should be used when the user asks to "create a hook", "a
 ❌ **Bad:**
 ```
 skill-name/
-└── SKILL.md  (8,000 words - everything in one file)
+└── SKILL.md  (1,400 lines - everything in one file)
 ```
 
 **Why bad:** Bloats context when skill loads, detailed content always loaded
@@ -31,10 +31,10 @@ skill-name/
 ✅ **Good:**
 ```
 skill-name/
-├── SKILL.md  (1,800 words - core essentials)
+├── SKILL.md  (300 lines - core essentials)
 └── references/
-    ├── patterns.md (2,500 words)
-    └── advanced.md (3,700 words)
+    ├── patterns.md
+    └── advanced.md
 ```
 
 **Why good:** Progressive disclosure, detailed content loaded only when needed
@@ -137,14 +137,14 @@ Study the skills in this plugin as examples of best practices:
 
 **hook-development skill:**
 - Excellent trigger phrases: "create a hook", "add a PreToolUse hook", etc.
-- Lean SKILL.md (1,651 words)
+- Lean SKILL.md
 - 3 references/ files for detailed content
 - 3 examples/ of working hooks
 - 3 scripts/ utilities
 
 **agent-development skill:**
 - Strong triggers: "create an agent", "agent frontmatter", etc.
-- Focused SKILL.md (1,438 words)
+- Focused SKILL.md
 - References include the AI generation prompt from Claude Code
 - Complete agent examples
 

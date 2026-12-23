@@ -1,6 +1,6 @@
 Bundled from anthropics/claude-plugins-official, plugins/plugin-dev (v0.1.2), commit c9308d8f85c0dd11919e9c9620743e5246980241.
 Licensed under the Apache License, Version 2.0 (see LICENSE in this directory).
-Bundled components (content unmodified except where listed in MODIFICATIONS below):
+Bundled components (modified as listed in MODIFICATIONS below):
   skills/plugin-structure, skills/skill-development, skills/agent-development,
   skills/command-development, skills/hook-development, skills/mcp-integration,
   skills/plugin-settings, agents/plugin-validator.md, agents/skill-reviewer.md,
@@ -11,3 +11,10 @@ MODIFICATIONS:
     and the original <example> blocks were moved verbatim into a "When to invoke" section at the top
     of the body. Reason: plugin-dev's own validate-agent.sh cannot parse block-scalar descriptions.
     System prompt text is otherwise unchanged.
+  - All skills and agents listed above, 2026-12-23: statements about Claude Code that contradicted the
+    current documentation were corrected (argument numbering, agent colors and tools, hook events and
+    types, frontmatter and manifest fields, transports), examples that ran shell commands on loading were
+    defused, secret-shaped example values were replaced, and shell scripts were repaired. The changes are
+    listed in reports/plugin-refresh/.
+  - skills/skill-development: word-count targets removed; mistakes, layouts and examples moved from
+    SKILL.md to references/mistakes-and-layouts.md.
