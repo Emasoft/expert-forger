@@ -28,7 +28,7 @@ expert-forge check-atoms
 ```
 The check ties each statement to its source: exact quote, numbers present, every chunk answered.
 - Rejected lines are in `atoms/p001.rejects.jsonl`. Send the packet, the output file and the rejects file to a new digester. A few rejects of low value need no retry: the next check passes if every chunk has a result.
-- Proposed topics: add them to `map.tsv` if an expert needs them, else `expert-forge alias new:x vacuum`.
+- Proposed topics, one decision each: add the topic to `map.tsv` and `expert-forge alias new:x x`; or file it under a known one, `alias new:x vacuum`; or `alias new:x -` when it is outside the field (the audit lists it).
 
 ## 3. Verify
 ```bash

@@ -11,6 +11,7 @@ from .sources import RANK
 TYPES = ["principle", "fact", "decision", "procedure", "rule", "pitfall", "example", "template", "constant"]
 VALUES = ("high", "medium", "low")
 COPIED_RUN = 14  # words in a row shared with a source whose licence allows only a summary
+OUT = "-"  # alias target for a proposed topic that is outside this expert's field
 CITE = re.compile(r"<!--\s*a:([\w,\s]+?)\s*-->")
 
 
@@ -146,7 +147,7 @@ def judge_atom(a, chunk, topics, alias):
     if a["value"] not in VALUES:
         return f"value '{a['value']}' is not one of {', '.join(VALUES)}"
     topic = alias.get(a["topic"], a["topic"])
-    if topic not in topics and not (topic.startswith("new:") and NAME.match(topic[4:])):
+    if topic != OUT and topic not in topics and not (topic.startswith("new:") and NAME.match(topic[4:])):
         return f"unknown topic '{a['topic']}'"
     if len(a["text"]) < 15:
         return "text too short to stand alone"
@@ -212,6 +213,8 @@ def check_atoms(ws):
                     continue
                 covered.add(cid)
                 good.append(raw)
+                if alias.get(a["topic"]) == OUT:
+                    continue
                 aid = "a" + short_hash(cid + norm(a["text"]), 8)
                 kept[aid] = {"id": aid, "chunk": cid, "topic": alias.get(a["topic"], a["topic"]), "type": a["type"], "value": a["value"],
                              "text": a["text"].strip(), "quote": a["quote"].strip(), "version": str(a.get("version") or "")}
@@ -236,17 +239,17 @@ def check_atoms(ws):
     fresh = sorted(t for t in count if t.startswith("new:"))
     lines.insert(0, f"atoms {len(rows)}; dropped by verifiers {len(dropped)}; packets needing work {bad}")
     if fresh:
-        lines.append("proposed topics (add to map.tsv, or: expert-forge alias <new:id> <topic>): " + ", ".join(f"{t} x{count[t]}" for t in fresh))
+        lines.append("proposed topics (add to map.tsv and alias, or: expert-forge alias <new:id> <topic>, or - when out of scope): " + ", ".join(f"{t} x{count[t]}" for t in fresh))
     return "\n".join(lines), not bad and not fresh
 
 
 def alias(ws, new, topic):
-    if topic not in {t["topic"] for t in read_map(ws)}:
+    if topic != OUT and topic not in {t["topic"] for t in read_map(ws)}:
         raise ForgeError(f"{topic} is not in {ws.map.name}")
     table = read_json(ws.aliases) if ws.aliases.exists() else {}
     table[new] = topic
     write_json(ws.aliases, table)
-    return f"{new} -> {topic}; run check-atoms again"
+    return f"{new} -> {'out of scope' if topic == OUT else topic}; run check-atoms again"
 
 
 def audit_list(ws, share):

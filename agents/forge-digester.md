@@ -22,7 +22,7 @@ Write one JSON object per line, no code fence, no comments:
 - topic: an id from the packet's list. If none fits: new:<kebab-case-id>.
 - type: principle (why it works), fact, decision (when to choose what), procedure (ordered steps in one statement), rule (do or never do), pitfall (symptom, cause, fix), example, template (reusable text or code), constant (limit, default, size).
 - value: high (an expert must know it), medium, low (rarely needed detail).
-- text: understandable alone, without the packet: name the thing, the condition and the reason. No "it", "this section" or "as above". English, with original terms kept. Keep commands and code exact.
+- text: understandable alone, without the packet: name the thing, the condition and the reason. No "it", "this section" or "as above". English, with original terms kept. Keep commands and code exact. Keep the strength of the source: "can", "usually" and "in this example" must not become "always" or "only".
 - quote: 4 to 25 words copied exactly from that chunk, which prove the statement. Every number in text must appear in the chunk.
 - version: only if the source ties the statement to one, else "".
 

@@ -1,48 +1,55 @@
-# expert-forger v0.3.0
+# expert-forger
 
-A Claude Code plugin that turns a subject and/or corpus (docs, markdown, PDFs, API refs, rulebooks, other skills/agents) into a validated, security-gated expert agent plugin.
+A Claude Code plugin whose agent forges other plugins: each one an expert agent in a field, built from books, PDFs, documentation, existing skills and agents (on this machine or on GitHub), and examined before it is handed over.
 
-## Agents
-| Agent | Model | Role |
-|-------|-------|------|
-| `expert-forger-agent` | inherit | Orchestrates SEARCH -> INGEST -> SECURITY GATE -> CHUNK -> INDEX -> DECIDE -> DRAFT -> VERIFY -> VALIDATE -> AUDIT |
-| `forge-summarizer` | haiku | Batch chunk summaries when no API key |
-| `forge-grader` | haiku | Independent rubric grade for AUDIT.md |
-| `plugin-validator` | inherit | Bundled from plugin-dev: plugin validation |
-| `skill-reviewer` | inherit | Bundled from plugin-dev: skill quality review |
-| `agent-creator` | sonnet | Bundled from plugin-dev: generate agent files |
+## Use
 
-## Skills
-Forge stages (one per use case, plus a router):
-- `forge-router`: classify request, workspace, stage status, loop budget
-- `forge-search`: sources, coverage targets, 150-source budget, provenance, licensing
-- `forge-ingest`: ingest, OCR, chunk, index, summarize, token counts
-- `forge-security-gate`: injection/malware sanitizer, secrets/PII, third-party scanners, quarantine
-- `forge-decide`: KEEP/CONDENSE/MOVE_TO_SKILL/DROP/QUARANTINE, conflicts, versions, sizing
-- `forge-draft`: manifest, agent, skills, router, README, VERIFY
-- `forge-audit`: validation, skill review, rubric, AUDIT.md
-
-Bundled plugin-dev authority (Apache-2.0, unmodified, see `third_party/plugin-dev/`): `plugin-structure`, `skill-development`, `agent-development`, `command-development`, `hook-development`, `mcp-integration`, `plugin-settings`.
-
-## Commands
-`/forge <subject-or-path> [name]`, `/forge-status [workspace]`, `/forge-scan <path>`, `/forge-audit <plugin-root>`.
-
-## Hook
-PreToolUse (Bash) guard: blocks executing files from `./forge/{sources,work,quarantine,vendor}`, `chmod +x` on downloads, and pipe-to-shell installs.
-
-## Requirements
-Python 3.9+ (stdlib only). Optional: `pdftotext`/`pypdf`, `tesseract`+`pdftoppm` (OCR), `tiktoken`, `ANTHROPIC_API_KEY` (Haiku summaries/grading), `jq` (plugin-dev shell validators), the Cisco/Snyk/NVIDIA scanners on PATH.
-
-## Install
 ```bash
 claude --plugin-dir ./expert-forger
 ```
 
-## Validate
-```bash
-python3 skills/forge-audit/scripts/validate_plugin.py --strict .
-python3 skills/forge-security-gate/scripts/secrets_scan.py .
+```
+/expert-forger:forge PostgreSQL performance, from ~/Books/pg-internals.pdf and the postgres skills on my machine
 ```
 
-## License
-MIT for forge components; bundled plugin-dev components are Apache-2.0 (`third_party/plugin-dev/LICENSE`, `NOTICE`).
+Other commands: `/expert-forger:forge-status`, `/expert-forger:forge-audit [plugin]`, `/expert-forger:forge-scan <plugin>`.
+
+## How it works
+
+1. **Map.** What the expert must know, as topics with the questions a senior would ask.
+2. **Collect.** Local skills and agents, GitHub, books, official docs. Each source keeps its date, version and licence.
+3. **Digest.** Workers turn the text into single statements, each with an exact quote. A script rejects any statement whose quote or numbers are not in the source.
+4. **Merge.** All statements on a topic, from all sources, become one reference. Conflicts are decided by rank and version. A script proves that each statement is used or dropped with a reason.
+5. **Draft.** An agent with a way of working, skills per task, references for the facts.
+6. **Verify.** Validator, licence check, security scan, then an exam against the same model without the plugin.
+7. **Audit.** `AUDIT.md`, generated from what was measured: score, gain, gaps, tools that did not run.
+
+Everything happens in `./forge/<name>/`, which ignores itself in git. The result is in `./forge/<name>/out/<name>/`.
+
+## Requirements
+
+Python 3.9 or later; no packages. These are used when present, and reported as gaps when a file needs them:
+
+| Tool | For |
+|---|---|
+| `pdftotext` (poppler) or `pypdf` | PDF |
+| `tesseract` and `pdftoppm` | scanned PDF |
+| `pandoc` | odt, rtf, fb2 |
+| `gh`, `git` | GitHub search and import |
+| `skill-scanner` (Cisco) | security scan of the result; runs locally |
+
+epub, docx, pptx, html, notebooks, subtitles and source code need nothing. Protected (DRM) books are not read.
+
+## Cost
+
+Digestion reads the corpus once with a small model, plus a second reading of about a third of it. Merging and the exam use a mid-size model. The forger states the token count before it starts. As a rough guide, a 500-page book is about 250,000 tokens.
+
+## Limits
+
+- Statements are checked against their source, not against the truth: a wrong book gives a wrong statement.
+- The guard hook stops the forger from running corpus files by mistake. It is not a sandbox.
+- claude.ai and Cowork do not install plugins that have a `bin/` folder. This plugin is for Claude Code.
+
+## Licence
+
+MIT. The authoring skills `plugin-structure`, `skill-development`, `agent-development`, `command-development`, `hook-development`, `mcp-integration`, `plugin-settings` and the agents `plugin-validator`, `skill-reviewer`, `agent-creator` come from Anthropic's plugin-dev (Apache-2.0) and were corrected against the current documentation; see `third_party/plugin-dev/NOTICE`.

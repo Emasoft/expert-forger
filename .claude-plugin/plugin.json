@@ -1,7 +1,7 @@
 {
   "name": "expert-forger",
-  "version": "0.3.0",
-  "description": "Turns a subject or document corpus into a validated, security-scanned expert-agent plugin (agent + routed skills) using a gated SEARCH->INGEST->SECURITY->CHUNK->INDEX->DECIDE->DRAFT->VERIFY->VALIDATE->AUDIT loop.",
+  "version": "0.4.0",
+  "description": "Forges expert agent plugins: digests books, PDFs, docs and existing skills or agents (local or GitHub) into verified, merged knowledge, drafts the expert, and examines it against a no-plugin baseline.",
   "author": {
     "name": "Expert Forger"
   },
@@ -10,8 +10,8 @@
     "agent-builder",
     "plugin",
     "knowledge",
-    "rag",
-    "security",
+    "expert",
+    "distillation",
     "skills"
   ]
 }

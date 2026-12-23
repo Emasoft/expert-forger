@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from .core import ForgeError, log_check, read_json, read_jsonl, read_map, write_json, write_text
-from .digest import check_atoms, check_merge, pending
+from .digest import OUT, check_atoms, check_merge, pending
 from .draft import check_overlap
 from .validate import validate
 
@@ -163,6 +163,8 @@ def audit(ws, plugin):
     gaps += [f"- Source skipped: {r['origin'] if r['origin'].startswith('http') else 'local file'}: {r['skip']}" for r in src if r.get("skip")]
     gaps += [f"- Out of scope by choice: {r['pattern']}: {r['reason']}" for r in read_jsonl(ws.scope)]
     gaps += [f"- Check did not run: {k}: {c['detail']}" for k, c in results.items() if c["exit"] in ("UNAVAILABLE", "TIMEOUT", "SKIPPED")]
+    aliases = read_json(ws.aliases) if ws.aliases.exists() else {}
+    gaps += [f"- Proposed topic left out as outside the field: {k.removeprefix('new:')}" for k, v in aliases.items() if v == OUT]
     if "exam-score" not in results:
         gaps.append("- The expert was not examined: its competence is unproven.")
     loops = read_json(ws.loops) if ws.loops.exists() else {}

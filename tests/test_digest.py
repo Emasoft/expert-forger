@@ -57,6 +57,12 @@ class Atoms(ForgeCase):
         digest.alias(self.ws, "new:bloat", "vacuum")
         self.assertTrue(digest.check_atoms(self.ws)[1])
 
+    def test_out_of_scope_topic_is_discarded_and_recorded(self):
+        self.write(self.atom(topic="new:gossip"))
+        digest.alias(self.ws, "new:gossip", digest.OUT)
+        self.assertTrue(digest.check_atoms(self.ws)[1])
+        self.assertEqual(read_jsonl(self.ws.atoms), [])
+
     def test_verifier_can_add_and_drop(self):
         self.write(self.atom())
         digest.check_atoms(self.ws)
