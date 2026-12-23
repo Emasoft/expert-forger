@@ -166,7 +166,7 @@ def judge_atom(a, chunk, topics, alias):
     return None
 
 
-def check_atoms(ws):
+def check_atoms(ws, save=True):
     """Accept or reject each line the workers wrote. A chunk must yield atoms or a stated reason for none."""
     topics, alias = resolve(ws)
     chunks = {c["id"]: c for c in read_jsonl(ws.chunks)}
@@ -220,11 +220,13 @@ def check_atoms(ws):
                              "text": a["text"].strip(), "quote": a["quote"].strip(), "version": str(a.get("version") or "")}
             # Rejected lines leave the worker's file, so the next check judges only new work.
             text = "".join(g + "\n" for g in good)
-            if text != path.read_text(encoding="utf-8"):  # an unchanged file keeps its age, or topics would look stale
+            if save and text != path.read_text(encoding="utf-8"):  # an unchanged file keeps its age, or topics would look stale
                 write_text(path, text)
         missing = [c for c in packet["chunks"] if c not in covered]
         reject_file = ws.atom_files / f"{packet['id']}.rejects.jsonl"
-        if rejects:
+        if not save:
+            pass  # a look at the progress must not remove the lines that still need a retry
+        elif rejects:
             write_jsonl(reject_file, rejects)
             for r in rejects:  # kept for the audit: the packet's own file is replaced at the next check
                 append_jsonl(ws.root / "rejected.jsonl", {"packet": packet["id"], **r})
@@ -238,11 +240,12 @@ def check_atoms(ws):
     for aid in dropped:
         kept.pop(aid, None)
     rows = list(kept.values())
-    write_jsonl(ws.atoms, rows)
-    # One file per packet, so that a verifier pays for its own statements only.
-    for f in ws.packets.glob("p*.json"):
-        mine = set(read_json(f)["chunks"])
-        write_jsonl(ws.root / "kept" / f"{f.stem}.jsonl", [a for a in rows if a["chunk"] in mine])
+    if save:
+        write_jsonl(ws.atoms, rows)
+        # One file per packet, so that a verifier pays for its own statements only.
+        for f in ws.packets.glob("p*.json"):
+            mine = set(read_json(f)["chunks"])
+            write_jsonl(ws.root / "kept" / f"{f.stem}.jsonl", [a for a in rows if a["chunk"] in mine])
     count = Counter(a["topic"] for a in rows)
     fresh = sorted(t for t in count if t.startswith("new:"))
     lines.insert(0, f"atoms {len(rows)}; dropped by verifiers {len(dropped)}; packets needing work {bad}")

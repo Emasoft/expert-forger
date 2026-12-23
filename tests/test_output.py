@@ -64,6 +64,11 @@ class Assembly(Built):
         draft.assemble(self.ws, False)
         self.assertEqual((self.out / "README.md").stat().st_mtime, 1000)
 
+    def test_knowledge_date_is_the_day_of_ingestion(self):
+        os.utime(self.ws.chunks, (1e9, 1e9))
+        draft.assemble(self.ws, False)
+        self.assertIn("Knowledge date: 2001-09-09", (self.out / "README.md").read_text())
+
     def test_bad_plans_are_refused(self):
         for change, why in (({"skills": [{**self.plan["skills"][0], "name": "../../x"}]}, "kebab-case"),
                             ({"tools": "Read, Grep"}, "must contain Skill"), ({"skills": []}, "would be lost")):

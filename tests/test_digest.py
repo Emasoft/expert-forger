@@ -44,6 +44,13 @@ class Atoms(ForgeCase):
         self.assertIn("unknown topic", self.rejected(topic="sharding"))
         self.assertIn("too short", self.rejected(quote="0.01"))
 
+    def test_status_does_not_hide_rejects_from_the_check(self):
+        self.write(self.atom(quote="set it to zero on every table"))
+        audit.status(self.ws)
+        text, ok = digest.check_atoms(self.ws)
+        self.assertFalse(ok)
+        self.assertIn("rejected 1", text)
+
     def test_a_chunk_without_result_fails(self):
         write_text(self.ws.atom_files / "p001.jsonl", "")
         text, ok = digest.check_atoms(self.ws)

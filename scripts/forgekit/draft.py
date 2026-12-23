@@ -147,7 +147,8 @@ def assemble(ws, force):
             write_text(path, text)
         now[rel] = mark
 
-    date = time.strftime("%Y-%m-%d")
+    # The day the corpus was read, not today: it is what the expert knows, and a rerun must not change the file.
+    date = time.strftime("%Y-%m-%d", time.localtime(ws.chunks.stat().st_mtime))
     author = {"name": plan["author"]} if plan.get("author") else None
     manifest = {"name": plan["name"], "version": plan.get("version", "0.1.0"), "description": plan["description"]}
     if author:
