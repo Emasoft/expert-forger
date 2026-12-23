@@ -4,7 +4,7 @@ title: Restore the capabilities the agents claim (skills, delegation, arguments)
 column: dev
 status: tasked
 created: 2026-12-23T00:34:47+0100
-updated: 2026-12-23T01:36:48+0100
+updated: 2026-12-23T02:35:20+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T00:34:47+0100
+implementation-commits: [2638cec, bdf82eb, 499870c]
 ---
 
 # Restore the capabilities the agents claim (skills, delegation, arguments)
@@ -31,10 +32,11 @@ approval-datetime: 2026-12-23T00:34:47+0100
 Give the orchestrator `Skill` and `Agent`; use `$ARGUMENTS`/`$0` in commands; replace the summarizer by digest workers whose output is checked and consumed; escape inline-shell examples; make the validator fail on each of these.
 
 ## Acceptance
-- [ ] Orchestrator and forged-agent template carry `Skill`; orchestrator carries `Agent`
-- [ ] No command uses a 1-based argument
-- [ ] `claude plugin validate` reports no inlineShell entry
-- [ ] The validator has a failing test for each defect above
+- [x] Orchestrator and forged-agent template carry `Skill`; orchestrator carries `Agent`
+- [x] No command uses a 1-based argument
+- [x] `claude plugin validate` reports no inlineShell entry
+- [x] The validator has a failing test for each defect above
+- [ ] Live session with the plugin loaded: the command runs, the hook refuses a corpus script, the agent loads a skill and starts a worker
 
 ## Approval log
 
