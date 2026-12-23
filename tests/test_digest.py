@@ -117,7 +117,9 @@ class Merge(ForgeCase):
         self.assertTrue(digest.check_atoms(self.ws)[1])
         self.one, self.two = (x["id"] for x in read_jsonl(self.ws.atoms))
 
-    def merged(self, text, dropped="", answers=None):
+    def merged(self, text, dropped="", answers=None, compared=None):
+        verdict = "same" if f"{self.one},{self.two}" in text else "overruled" if self.two in dropped else "apart"
+        write_text(self.ws.merged / "vacuum.compared.tsv", f"{self.two}\t{verdict}\t{self.one}\tforum habit\n" if compared is None else compared)
         write_text(self.ws.merged / "vacuum.md", text)
         write_text(self.ws.merged / "vacuum.dropped.tsv", dropped)
         write_text(self.ws.merged / "vacuum.questions.tsv", f"1\tanswered\t{self.one}\n" if answers is None else answers)
@@ -152,10 +154,32 @@ class Merge(ForgeCase):
         self.assertEqual(digest.unconfirmed(self.ws), {self.two})
 
     def test_community_statements_beside_firm_ones_are_named(self):
-        text, ok = self.merged(f"Use 0.01, not 0.05. <!-- a:{self.one},{self.two} -->")
-        self.assertTrue(ok, text)
-        self.assertIn(f"shown as confirmed: {self.two};", text)
-        self.assertNotIn("shown as confirmed", self.merged(f"Use 0.01. <!-- a:{self.one} -->\n\nSome use 0.05. <!-- a:{self.two} -->")[0])
+        both = f"Use 0.01, not 0.05. <!-- a:{self.one},{self.two} -->"
+        self.assertTrue(self.merged(both)[1])
+        write_text(self.ws.atoms, self.ws.atoms.read_text().replace("Set the autovacuum scale factor to 0.05 on large tables.", "Restart 0.05 often."))
+        self.assertIn(f"shown as confirmed: {self.two};", self.merged(both, compared="")[0])
+
+    def test_each_comparison_needs_a_verdict_that_the_text_follows(self):
+        one, two = self.one, self.two
+        both, apart = f"Use 0.01, not 0.05. <!-- a:{one},{two} -->", f"Use 0.01. <!-- a:{one} -->\n\nSome use 0.05. <!-- a:{two} -->"
+        for text, line, why in ((apart, "", "has no verdict"), (apart, f"{two}\tapart\ta00000000\tx", "has no verdict"), (apart, f"{two}\tfine\t{one}\tx", "has no verdict"),
+                                (apart, f"{two}\tsame\t{one}\t", "cite both in one mark"), (apart, f"{two}\toverruled\t{one}\t", "but still cited"), (apart, f"{two}\tapart\t{one}\t", "say in what they differ")):
+            with self.subTest(why):
+                report, ok = self.merged(text, compared=line + "\n")
+                self.assertFalse(ok)
+                self.assertIn(why, report)
+        report, ok = self.merged(apart, compared=f"{two}\tapart\t{one}\tfor test servers\n")
+        self.assertTrue(ok, report)
+        self.assertIn(f"note: {two} kept beside {one}: for test servers", report)
+        self.assertTrue(self.merged(both)[1])
+
+    def test_outdated_advice_meets_the_setting_that_replaced_it(self):
+        """The real sentences of the trial: the advice never names the setting."""
+        rows = [{"id": "f1", "text": "Protocol-level prepared plans in transaction pooling need max_prepared_statements set to a non-zero value."},
+                {"id": "f2", "text": "Autovacuum workers do not count toward the connection limits."}]
+        for i, text in enumerate(("Use unnamed prepared statements to avoid this; most ORMs do it automatically.", "For JDBC, set prepareThreshold=0 to disable prepared statements.",
+                                  "Named prepared statements break under transaction-mode pooling: the next request can land on a different connection.")):
+            self.assertEqual(digest.counterparts([*rows, {"id": f"c{i}", "text": text}], {"f1", "f2"}), [(f"c{i}", ["f1"])], text)
 
     def test_the_same_words_in_an_official_source_confirm(self):
         self.assertEqual(digest.firm_ids(self.ws), {self.one})
@@ -310,7 +334,7 @@ class Progress(ForgeCase):
         self.assertIn("confirm what only community sources say", audit.status(self.ws))
         self.assertIn("one official page per topic", audit.status(self.ws))
         audit.bump(self.ws, "SOURCES")
-        self.assertIn("vacuum 0: no official, standard, changelog, book or paper source", audit.status(self.ws))
+        self.assertIn("confirm what only", audit.status(self.ws), "counting a round confirms nothing")
         with self.assertRaisesRegex(ForgeError, "has nothing left to confirm"):
             digest.accept(self.ws, "indexes", 0, "x")
         digest.accept(self.ws, "vacuum", 0, "nobody documents it")
@@ -321,6 +345,29 @@ class Progress(ForgeCase):
         self.assertIn("community knowledge only: Vacuum tuning (core) Accepted: nobody documents it", text)
         self.assertIn("## Not confirmed", text)
         self.assertIn("- Vacuum tuning: Set the scale factor to 0.01 on large tables.", text)
+
+    def test_topics_people_need_often_are_confirmed_before_the_merge(self):
+        write_text(self.ws.map, self.ws.map.read_text() + "trivia\trare\tTrivia\tWhat else?\n")
+        self.add("s.md", TEXT, kind="skill")
+        self.ingest()
+        self.packets()
+        chunk = read_json(self.ws.packets / "p001.json")["chunks"][0]
+        row = {"chunk": chunk, "type": "rule", "value": "high", "quote": "A partial index suits a sparse predicate"}
+        write_text(self.ws.atom_files / "p001.jsonl", "".join(json.dumps({**row, "topic": t, "text": f"Use a partial index for {t}."}) + "\n" for t in ("indexes", "trivia")))
+        digest.check_atoms(self.ws)
+        digest.topic_packets(self.ws, 9000)
+        text = audit.status(self.ws)
+        self.assertIn("indexes (1)", text)
+        self.assertNotIn("trivia", text)
+        self.assertIn("[ ] MERGE", text)
+        self.add("official.md", "# Partial\n\nThe manual recommends a partial index for a sparse predicate on large tables.", kind="official")
+        self.ingest()
+        self.packets()
+        chunk = read_json(self.ws.packets / "p002.json")["chunks"][0]
+        write_text(self.ws.atom_files / "p002.jsonl", json.dumps({**row, "chunk": chunk, "topic": "indexes", "text": "The manual recommends a partial index.", "quote": "The manual recommends a partial index"}) + "\n")
+        digest.check_atoms(self.ws)
+        digest.topic_packets(self.ws, 9000)
+        self.assertEqual(self.next(), "NEXT MERGE")
 
     def test_a_late_source_is_never_reported_as_used(self):
         self.digested()

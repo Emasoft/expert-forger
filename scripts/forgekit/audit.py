@@ -132,11 +132,11 @@ def stages(ws):
         ("TOPICS", any(ws.topics.glob("*.md")) and newest(ws.topics) >= max([newest(p) for p in ws.atom_files.glob("*.jsonl")] or [0]), "expert-forge topics"),
         ("MERGE", check(check_merge), "merge topics, then expert-forge check-merge"),
     ]
-    # Confirm before the merge: a merge is the expensive step, and an official page changes it. One round, then the labels tell.
-    if all(done for _, done, _ in rows[:6]) and not (read_json(ws.loops) if ws.loops.exists() else {}).get("SOURCES"):
+    # Confirm before the merge: a merge is the expensive step, and an official page changes it. New firm statements on a topic settle it.
+    if all(done for _, done, _ in rows[:6]):
         open_topics = to_confirm(ws)
         if open_topics:
-            rows[1] = ("SOURCES", False, f"confirm what only community sources say, listed in {ws.root / 'unconfirmed.md'}: find one official page per topic, then expert-forge bump SOURCES; or expert-forge accept TOPIC 0 REASON: "
+            rows[1] = ("SOURCES", False, f"confirm what only community sources say, listed in {ws.root / 'unconfirmed.md'}: add and digest one official page per topic, or expert-forge accept TOPIC 0 REASON: "
                        + ", ".join(f"{t} ({n})" for t, n in open_topics.items()))
     # Only a finished digest says what is missing.
     if all(done for _, done, _ in rows):
@@ -233,7 +233,8 @@ def audit(ws, plugin):
     loops = read_json(ws.loops) if ws.loops.exists() else {}
     gaps += [f"- {k} needed {n} fix loops" + (" and did not pass" if n > MAX_LOOPS else "") for k, n in loops.items()]
     out += ["", "## Gaps", "", *(gaps or ["- None recorded."]), ""]
-    weak = unconfirmed(ws)
+    gone = {line.split("\t")[0].strip() for p in ws.merged.glob("*.dropped.tsv") for line in p.read_text(encoding="utf-8").splitlines()}
+    weak = unconfirmed(ws) - gone  # a statement the merge overruled is no longer part of the expert
     rows = [f"- {t['title']}: {' '.join(a['text'].split())}" for t in topics for a in atoms if a["topic"] == t["topic"] and a["id"] in weak and a["value"] == "high"]
     if rows:
         out += ["## Not confirmed", "", "High-value statements that only community sources make. The references mark them.", "", *rows, ""]
