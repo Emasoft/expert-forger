@@ -71,6 +71,8 @@ Agent identifier used for namespacing and invocation.
 - `my_agent` (underscores not allowed)
 - `ag` (too short, < 3 chars)
 
+These are this plugin's naming conventions. Claude Code itself requires at most 256 characters, no `:`, and no leading `-`.
+
 ### description (required)
 
 Defines when Claude should trigger this agent. **This is the most critical field** — it is loaded into context whenever the agent is registered, so the harness can decide when to dispatch.
@@ -92,7 +94,7 @@ Use this agent when [conditions]. Typical triggers include [scenario 1 in prose]
 - Be specific about when NOT to use the agent
 - Put detailed scenarios in the body under "When to invoke" as a bullet list of prose descriptions
 
-### model (required)
+### model (optional)
 
 Which model the agent should use.
 
@@ -101,14 +103,18 @@ Which model the agent should use.
 - `sonnet` - Claude Sonnet (balanced)
 - `opus` - Claude Opus (most capable, expensive)
 - `haiku` - Claude Haiku (fast, cheap)
+- `fable` - Claude Fable
+- A full model ID such as `claude-opus-5-5`
+
+**Default:** If omitted, the subagent uses the per-call `model` parameter if given, then `CLAUDE_CODE_SUBAGENT_MODEL` if set, then the main conversation's model.
 
 **Recommendation:** Use `inherit` unless agent needs specific model capabilities.
 
-### color (required)
+### color (optional)
 
 Visual identifier for agent in UI.
 
-**Options:** `blue`, `cyan`, `green`, `yellow`, `magenta`, `red`
+**Options:** `red`, `blue`, `green`, `yellow`, `purple`, `orange`, `pink`, `cyan`
 
 **Guidelines:**
 - Choose distinct colors for different agents in same plugin
@@ -117,19 +123,19 @@ Visual identifier for agent in UI.
 - Green: Success-oriented tasks
 - Yellow: Caution, validation
 - Red: Critical, security
-- Magenta: Creative, generation
+- Purple: Creative, generation
 
 ### tools (optional)
 
 Restrict agent to specific tools.
 
-**Format:** Array of tool names
+**Format:** Comma-separated string (`Read, Grep, Bash`) or YAML list
 
 ```yaml
 tools: ["Read", "Write", "Grep", "Bash"]
 ```
 
-**Default:** If omitted, agent has access to all tools
+**Default:** If omitted, agent inherits every tool available to subagents
 
 **Best practice:** Limit tools to minimum needed (principle of least privilege)
 
@@ -137,7 +143,9 @@ tools: ["Read", "Write", "Grep", "Bash"]
 - Read-only analysis: `["Read", "Grep", "Glob"]`
 - Code generation: `["Read", "Write", "Grep"]`
 - Testing: `["Read", "Bash", "Grep"]`
-- Full access: Omit field or use `["*"]`
+- Full access: Omit the field
+
+A `tools` list without `Skill` stops the agent from invoking skills; without `Agent` it cannot delegate. A list in which no entry resolves to a tool usually fails to launch.
 
 ## System Prompt Design
 
@@ -280,9 +288,9 @@ All `.md` files in `agents/` are auto-discovered.
 
 ### Namespacing
 
-Agents are namespaced automatically:
-- Single plugin: `agent-name`
-- With subdirectories: `plugin:subdir:agent-name`
+Plugin agents are namespaced automatically:
+- In `agents/`: `plugin-name:agent-name`
+- In a subfolder of `agents/`: `plugin-name:subdir:agent-name`
 
 ## Testing Agents
 
@@ -337,9 +345,11 @@ Output: [What to provide]
 |-------|----------|--------|---------|
 | name | Yes | lowercase-hyphens | code-reviewer |
 | description | Yes | Prose triggers | Use when... Typical triggers include... |
-| model | Yes | inherit/sonnet/opus/haiku | inherit |
-| color | Yes | Color name | blue |
-| tools | No | Array of tool names | ["Read", "Grep"] |
+| model | No | inherit/sonnet/opus/haiku/fable/full model ID | inherit |
+| color | No | Color name | blue |
+| tools | No | Comma-separated string or YAML list | ["Read", "Grep"] |
+
+Other optional fields: `disallowedTools`, `permissionMode`, `maxTurns`, `skills`, `mcpServers`, `hooks`, `memory`, `background`, `effort`, `isolation`, `initialPrompt`, `omitClaudeMd`, `experimental`. Plugin agents ignore `hooks`, `mcpServers`, `permissionMode` and `initialPrompt`.
 
 ### Best Practices
 

@@ -25,7 +25,7 @@ All fields are optional. Commands work without any frontmatter.
 
 **Type:** String
 **Required:** No
-**Default:** First line of command prompt
+**Default:** First non-empty line of command prompt
 **Max Length:** ~60 characters recommended for `/help` display
 
 **Purpose:** Describes what the command does, shown in `/help` output
@@ -61,9 +61,9 @@ description: Generate API documentation
 
 **Type:** String or Array of strings
 **Required:** No
-**Default:** Inherits from conversation permissions
+**Default:** None; your permission settings apply
 
-**Purpose:** Restrict or specify which tools command can use
+**Purpose:** Pre-approve tools Claude can use without asking during the turn that invokes the command. It does not restrict which tools are available
 
 **Formats:**
 
@@ -106,9 +106,10 @@ allowed-tools: "*"
 
 **When to use:**
 
-1. **Security:** Restrict command to safe operations
+1. **Read-only intent:** `allowed-tools` does not restrict; remove write tools with `disallowed-tools`
    ```yaml
-   allowed-tools: Read, Grep  # Read-only command
+   allowed-tools: Read, Grep
+   disallowed-tools: Write, Edit
    ```
 
 2. **Clarity:** Document required tools
@@ -122,7 +123,7 @@ allowed-tools: "*"
    ```
 
 **Best practices:**
-- Be as restrictive as possible
+- Pre-approve as narrowly as possible
 - Use command filters for Bash (e.g., `git:*` not `*`)
 - Only specify when different from conversation permissions
 - Document why specific tools are needed
@@ -132,7 +133,7 @@ allowed-tools: "*"
 **Type:** String
 **Required:** No
 **Default:** Inherits from conversation
-**Values:** `sonnet`, `opus`, `haiku`
+**Values:** `sonnet`, `opus`, `haiku`, any other `/model` value (including a full model ID), or `inherit`. The override lasts for the rest of the turn
 
 **Purpose:** Specify which Claude model executes the command
 
@@ -232,7 +233,7 @@ argument-hint: [source-branch] [target-branch] [commit-message]
 - Use square brackets `[]` for each argument
 - Use descriptive names (not `arg1`, `arg2`)
 - Indicate optional vs required in description
-- Match order to positional arguments in command
+- Match order to positional arguments in command (`$0` is the first)
 - Keep concise but clear
 
 **Examples by pattern:**
@@ -244,7 +245,7 @@ description: Fix issue by number
 argument-hint: [issue-number]
 ---
 
-Fix issue #$1...
+Fix issue #$0...
 ```
 
 **Multi-argument:**
@@ -254,7 +255,7 @@ description: Deploy to environment
 argument-hint: [app-name] [environment] [version]
 ---
 
-Deploy $1 to $2 using version $3...
+Deploy $0 to $1 using version $2...
 ```
 
 **With options:**
@@ -264,7 +265,7 @@ description: Run tests with options
 argument-hint: [test-pattern] [options]
 ---
 
-Run tests matching $1 with options: $2
+Run tests matching $0 with options: $1
 ```
 
 ### disable-model-invocation
@@ -273,7 +274,7 @@ Run tests matching $1 with options: $2
 **Required:** No
 **Default:** false
 
-**Purpose:** Prevent SlashCommand tool from programmatically invoking command
+**Purpose:** Prevent Claude from invoking the command through the Skill tool
 
 **Examples:**
 ```yaml
@@ -307,19 +308,37 @@ disable-model-invocation: true
    ```
 
 **Default behavior (false):**
-- Command available to SlashCommand tool
+- Command available to the Skill tool
 - Claude can invoke programmatically
 - Still available for manual invocation
 
 **When true:**
 - Command only invokable by user typing `/command`
-- Not available to SlashCommand tool
+- Not available to the Skill tool, not in Claude's context, not preloaded into subagents
 - Safer for sensitive operations
 
 **Best practices:**
 - Use sparingly (limits Claude's autonomy)
 - Document why in command comments
 - Consider if command should exist if always manual
+
+## Other Fields
+
+All are optional. Command files do not accept `name` or `paths` in `.claude/commands/`.
+
+| Field | Purpose |
+|-------|---------|
+| `when_to_use` | Extra trigger text, appended to `description` (combined cap 1,536 characters in the listing) |
+| `arguments` | Names for positional arguments (`$name`), in position order |
+| `user-invocable` | `false` hides the command from the `/` menu; only Claude invokes it |
+| `disallowed-tools` | Tools removed while the command is active; clears on your next message |
+| `effort` | `low`, `medium`, `high`, `xhigh` or `max` |
+| `context` | `fork` runs the command in a subagent |
+| `agent` | Subagent type used with `context: fork` |
+| `background` | With `context: fork`, `false` waits for the result (default `true`) |
+| `hooks` | Hooks registered when the command is invoked |
+| `shell` | `bash` (default) or `powershell` for inline commands |
+| `metadata`, `license`, `compatibility` | Accepted; Claude Code does not act on them |
 
 ## Complete Examples
 
@@ -373,12 +392,12 @@ allowed-tools: Bash(kubectl:*), Bash(helm:*), Read
 model: sonnet
 ---
 
-Deploy $1 to $2 environment using version $3
+Deploy $0 to $1 environment using version $2
 
 Pre-deployment checks:
-- Verify $2 configuration
+- Verify $1 configuration
 - Check cluster status: !`kubectl cluster-info`
-- Validate version $3 exists
+- Validate version $2 exists
 
 Proceed with deployment following deployment runbook.
 ```
@@ -400,9 +419,9 @@ MANUAL APPROVAL REQUIRED
 This command requires human judgment and cannot be automated.
 -->
 
-Review deployment $1 for production approval:
+Review deployment $0 for production approval:
 
-Deployment details: !`gh api /deployments/$1`
+Deployment details: !`gh api /deployments/$0`
 
 Verify:
 - All tests passed
@@ -440,7 +459,7 @@ allowed-tools: Bash  # ❌ Missing command filter
 model: gpt4  # ❌ Not a valid Claude model
 ```
 
-**Fix:** Use `sonnet`, `opus`, or `haiku`
+**Fix:** Use `sonnet`, `opus`, `haiku`, a full model ID, or `inherit`
 
 ### Validation Checklist
 
@@ -449,14 +468,14 @@ Before committing command:
 - [ ] Description under 60 characters
 - [ ] allowed-tools uses proper format
 - [ ] model is valid value if specified
-- [ ] argument-hint matches positional arguments
+- [ ] argument-hint matches positional arguments (`$0` is the first)
 - [ ] disable-model-invocation used appropriately
 
 ## Best Practices Summary
 
 1. **Start minimal:** Add frontmatter only when needed
 2. **Document arguments:** Always use argument-hint with arguments
-3. **Restrict tools:** Use most restrictive allowed-tools that works
+3. **Pre-approve narrowly:** `allowed-tools` grants permission; `disallowed-tools` removes tools
 4. **Choose right model:** Use haiku for speed, opus for complexity
 5. **Manual-only sparingly:** Only use disable-model-invocation when necessary
 6. **Clear descriptions:** Make commands discoverable in `/help`

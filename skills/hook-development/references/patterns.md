@@ -2,6 +2,8 @@
 
 This reference provides common, proven patterns for implementing Claude Code hooks. Use these patterns as starting points for typical hook use cases.
 
+The JSON snippets show the event map only: in a hooks or settings file, put it under a top-level `"hooks"` key.
+
 ## Pattern 1: Security Validation
 
 Block dangerous file writes using prompt-based hooks:
@@ -14,7 +16,7 @@ Block dangerous file writes using prompt-based hooks:
       "hooks": [
         {
           "type": "prompt",
-          "prompt": "File path: $TOOL_INPUT.file_path. Verify: 1) Not in /etc or system directories 2) Not .env or credentials 3) Path doesn't contain '..' traversal. Return 'approve' or 'deny'."
+          "prompt": "Check the file path in this tool input. Verify: 1) Not in /etc or system directories 2) Not .env or credentials 3) Path doesn't contain '..' traversal. Respond ok: true to allow or ok: false with a reason. $ARGUMENTS"
         }
       ]
     }
@@ -35,8 +37,8 @@ Ensure tests run before stopping:
       "matcher": "*",
       "hooks": [
         {
-          "type": "prompt",
-          "prompt": "Review transcript. If code was modified (Write/Edit tools used), verify tests were executed. If no tests were run, block with reason 'Tests must be run after code changes'."
+          "type": "agent",
+          "prompt": "Review the transcript at transcript_path. If code was modified (Write/Edit tools used), verify tests were executed. If no tests were run, respond ok: false with reason 'Tests must be run after code changes'. $ARGUMENTS"
         }
       ]
     }
@@ -58,7 +60,7 @@ Load project-specific context at session start:
       "hooks": [
         {
           "type": "command",
-          "command": "bash ${CLAUDE_PLUGIN_ROOT}/scripts/load-context.sh"
+          "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/load-context.sh"
         }
       ]
     }
@@ -95,7 +97,7 @@ Log all notifications for audit or analysis:
       "hooks": [
         {
           "type": "command",
-          "command": "bash ${CLAUDE_PLUGIN_ROOT}/scripts/log-notification.sh"
+          "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/log-notification.sh"
         }
       ]
     }
@@ -117,7 +119,7 @@ Monitor and validate MCP tool usage:
       "hooks": [
         {
           "type": "prompt",
-          "prompt": "Deletion operation detected. Verify: Is this deletion intentional? Can it be undone? Are there backups? Return 'approve' only if safe."
+          "prompt": "Deletion operation detected. Verify: Is this deletion intentional? Can it be undone? Are there backups? Respond ok: true only if safe. $ARGUMENTS"
         }
       ]
     }
@@ -138,8 +140,8 @@ Ensure project builds after code changes:
       "matcher": "*",
       "hooks": [
         {
-          "type": "prompt",
-          "prompt": "Check if code was modified. If Write/Edit tools were used, verify the project was built (npm run build, cargo build, etc). If not built, block and request build."
+          "type": "agent",
+          "prompt": "Check if code was modified. If Write/Edit tools were used, verify the project was built (npm run build, cargo build, etc). If not built, respond ok: false and request a build. $ARGUMENTS"
         }
       ]
     }
@@ -151,7 +153,7 @@ Ensure project builds after code changes:
 
 ## Pattern 7: Permission Confirmation
 
-Ask user before dangerous operations:
+Ask user before dangerous operations. A prompt hook can only answer `ok: true` or `ok: false`, so use a command hook to return `ask`:
 
 ```json
 {
@@ -160,13 +162,24 @@ Ask user before dangerous operations:
       "matcher": "Bash",
       "hooks": [
         {
-          "type": "prompt",
-          "prompt": "Command: $TOOL_INPUT.command. If command contains 'rm', 'delete', 'drop', or other destructive operations, return 'ask' to confirm with user. Otherwise 'approve'."
+          "type": "command",
+          "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/confirm-destructive.sh"
         }
       ]
     }
   ]
 }
+```
+
+**Example script (confirm-destructive.sh):**
+```bash
+#!/bin/bash
+input=$(cat)
+command=$(echo "$input" | jq -r '.tool_input.command')
+
+if [[ "$command" =~ (rm[[:space:]]|delete|drop) ]]; then
+  echo '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "Destructive operation"}}'
+fi
 ```
 
 **Use for:** User confirmation on potentially destructive commands.
@@ -183,7 +196,7 @@ Run linters or formatters on file edits:
       "hooks": [
         {
           "type": "command",
-          "command": "bash ${CLAUDE_PLUGIN_ROOT}/scripts/check-quality.sh"
+          "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/check-quality.sh"
         }
       ]
     }
@@ -217,7 +230,7 @@ Combine multiple patterns for comprehensive protection:
       "hooks": [
         {
           "type": "prompt",
-          "prompt": "Validate file write safety"
+          "prompt": "Validate file write safety. $ARGUMENTS"
         }
       ]
     },
@@ -226,7 +239,7 @@ Combine multiple patterns for comprehensive protection:
       "hooks": [
         {
           "type": "prompt",
-          "prompt": "Validate bash command safety"
+          "prompt": "Validate bash command safety. $ARGUMENTS"
         }
       ]
     }
@@ -237,7 +250,7 @@ Combine multiple patterns for comprehensive protection:
       "hooks": [
         {
           "type": "prompt",
-          "prompt": "Verify tests run and build succeeded"
+          "prompt": "Verify tests run and build succeeded. $ARGUMENTS"
         }
       ]
     }
@@ -248,7 +261,7 @@ Combine multiple patterns for comprehensive protection:
       "hooks": [
         {
           "type": "command",
-          "command": "bash ${CLAUDE_PLUGIN_ROOT}/scripts/load-context.sh"
+          "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/load-context.sh"
         }
       ]
     }
@@ -295,7 +308,7 @@ rm .enable-security-scan
 - Project-specific validation that's opt-in
 - Performance-intensive checks only when needed
 
-**Note:** Must restart Claude Code after creating/removing flag files for hooks to recognize changes.
+**Note:** No restart is needed: the script checks for the flag file on every run.
 
 ## Pattern 10: Configuration-Driven Hooks
 
@@ -325,7 +338,7 @@ input=$(cat)
 file_size=$(echo "$input" | jq -r '.tool_input.content | length')
 
 if [ "$file_size" -gt "$max_file_size" ]; then
-  echo '{"decision": "deny", "reason": "File exceeds configured size limit"}' >&2
+  echo "File exceeds configured size limit" >&2
   exit 2
 fi
 ```

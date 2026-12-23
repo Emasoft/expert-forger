@@ -29,9 +29,9 @@ Every skill consists of a required SKILL.md file and optional bundled resources:
 ```
 skill-name/
 ├── SKILL.md (required)
-│   ├── YAML frontmatter metadata (required)
-│   │   ├── name: (required)
-│   │   └── description: (required)
+│   ├── YAML frontmatter metadata (recommended)
+│   │   ├── name: (optional, defaults to the directory name)
+│   │   └── description: (recommended)
 │   └── Markdown instructions (required)
 └── Bundled Resources (optional)
     ├── scripts/          - Executable code (Python/Bash/etc.)
@@ -78,8 +78,8 @@ Files not intended to be loaded into context, but rather used within the output 
 
 Skills use a three-level loading system to manage context efficiently:
 
-1. **Metadata (name + description)** - Always in context (~100 words)
-2. **SKILL.md body** - When skill triggers (<5k words)
+1. **Metadata (name + description)** - In context (~100 words); `description` plus `when_to_use` is capped at 1,536 characters in the skill listing, and `disable-model-invocation: true` keeps the description out
+2. **SKILL.md body** - When skill triggers (under 500 lines)
 3. **Bundled resources** - As needed by Claude (Unlimited*)
 
 *Unlimited because scripts can be executed without reading into context window.
@@ -163,7 +163,7 @@ Also, delete any example files and directories not needed for the skill. Create 
 
 ```yaml
 ---
-name: Skill Name
+name: skill-name
 description: This skill should be used when the user asks to "specific phrase 1", "specific phrase 2", "specific phrase 3". Include exact phrases users would say that should trigger this skill. Be concrete and specific.
 version: 0.1.0
 ---
@@ -187,7 +187,13 @@ To complete SKILL.md body, answer the following questions:
 2. When should the skill be used? (Include this in frontmatter description with specific triggers)
 3. In practice, how should Claude use the skill? All reusable skill contents developed above should be referenced so that Claude knows how to use them.
 
-**Keep SKILL.md lean:** Target 1,500-2,000 words for the body. Move detailed content to references/:
+**Other frontmatter fields:** `when_to_use`, `argument-hint`, `arguments`, `disable-model-invocation`, `user-invocable`, `allowed-tools`, `disallowed-tools`, `model`, `effort`, `context`, `agent`, `background`, `hooks`, `paths`, `shell`, `metadata`, `license`, `compatibility`.
+
+**Arguments:** `\$ARGUMENTS` is the whole argument string; `\$ARGUMENTS[N]` or `$N` is one argument, counted from 0 (`\$0` is the first).
+
+**Shell injection:** BANG followed by a backticked command, at line start or after whitespace, runs when the skill loads, also inside examples and code fences (BANG stands for an exclamation mark).
+
+**Keep SKILL.md lean:** Target 1,500-2,000 words for the body, under 500 lines. Move detailed content to references/:
 - Detailed patterns → `references/patterns.md`
 - Advanced techniques → `references/advanced.md`
 - Migration guides → `references/migration.md`
@@ -214,7 +220,7 @@ Working examples in `examples/`:
 **For plugin skills, validation is different from generic skills:**
 
 1. **Check structure**: Skill directory in `plugin-name/skills/skill-name/`
-2. **Validate SKILL.md**: Has frontmatter with name and description
+2. **Validate SKILL.md**: Frontmatter parses (`claude plugin validate <path>`) and has a `description`
 3. **Check trigger phrases**: Description includes specific user queries
 4. **Verify writing style**: Body uses imperative/infinitive form, not second person
 5. **Test progressive disclosure**: SKILL.md is lean (~1,500-2,000 words), detailed content in references/
@@ -271,9 +277,10 @@ my-plugin/
 Claude Code automatically discovers skills:
 - Scans `skills/` directory
 - Finds subdirectories containing `SKILL.md`
-- Loads skill metadata (name + description) always
+- Loads skill metadata (name + description) into the skill listing
 - Loads SKILL.md body when skill triggers
 - Loads references/examples when needed
+- Invokes plugin skills as `/plugin-name:skill-name`; commands and skills are one mechanism, and `commands/*.md` still works
 
 ### No Packaging Needed
 
@@ -285,7 +292,7 @@ Test skills by installing plugin locally:
 
 ```bash
 # Test with --plugin-dir
-cc --plugin-dir /path/to/plugin
+claude --plugin-dir /path/to/plugin
 
 # Ask questions that should trigger the skill
 # Verify skill loads correctly
@@ -326,7 +333,7 @@ Each demonstrates progressive disclosure and strong triggering.
 - Pointers to references/examples/scripts
 - Most common use cases
 
-**Keep under 3,000 words, ideally 1,500-2,000 words**
+**Keep under 500 lines, ideally 1,500-2,000 words**
 
 ### What Goes in references/
 
@@ -418,8 +425,8 @@ Before finalizing a skill:
 
 **Structure:**
 - [ ] SKILL.md file exists with valid YAML frontmatter
-- [ ] Frontmatter has `name` and `description` fields
-- [ ] Markdown body is present and substantial
+- [ ] Frontmatter has a `description` (recommended; `name` defaults to the directory name)
+- [ ] Markdown body is present (no minimum length)
 - [ ] Referenced files actually exist
 
 **Description Quality:**
@@ -430,7 +437,7 @@ Before finalizing a skill:
 
 **Content Quality:**
 - [ ] SKILL.md body uses imperative/infinitive form
-- [ ] Body is focused and lean (1,500-2,000 words ideal, <5k max)
+- [ ] Body is focused and lean (1,500-2,000 words ideal, SKILL.md under 500 lines)
 - [ ] Detailed content moved to references/
 - [ ] Examples are complete and working
 - [ ] Scripts are executable and documented

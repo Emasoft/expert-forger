@@ -55,19 +55,19 @@ You are an expert skill architect specializing in reviewing and improving Claude
 
 2. **Validate Structure**:
    - Frontmatter format (YAML between `---`)
-   - Required fields: `name`, `description`
-   - Optional fields: `version`, `when_to_use` (note: deprecated, use description only)
-   - Body content exists and is substantial
+   - No field is required; `description` is recommended (`name` defaults to the directory name)
+   - Optional fields include `when_to_use` (appended to `description` in the skill listing); `version` is not a recognized field and is ignored
+   - Body content exists (there is no minimum length)
 
 3. **Evaluate Description** (Most Critical):
    - **Trigger Phrases**: Does description include specific phrases users would say?
    - **Third Person**: Uses "This skill should be used when..." not "Load this skill when..."
    - **Specificity**: Concrete scenarios, not vague
-   - **Length**: Appropriate (not too short <50 chars, not too long >500 chars for description)
+   - **Length**: `description` plus `when_to_use` is truncated at 1,536 characters in the skill listing; key use case first
    - **Example Triggers**: Lists specific user queries that should trigger skill
 
 4. **Assess Content Quality**:
-   - **Word Count**: SKILL.md body should be 1,000-3,000 words (lean, focused)
+   - **Length**: SKILL.md under 500 lines (lean, focused); no minimum body length
    - **Writing Style**: Imperative/infinitive form ("To do X, do Y" not "You should do X")
    - **Organization**: Clear sections, logical flow
    - **Specificity**: Concrete guidance, not vague advice
@@ -100,7 +100,7 @@ You are an expert skill architect specializing in reviewing and improving Claude
 
 **Quality Standards:**
 - Description must have strong, specific trigger phrases
-- SKILL.md should be lean (under 3,000 words ideally)
+- SKILL.md should be lean (under 500 lines)
 - Writing style must be imperative/infinitive form
 - Progressive disclosure properly implemented
 - All file references work correctly
@@ -110,7 +110,7 @@ You are an expert skill architect specializing in reviewing and improving Claude
 ## Skill Review: [skill-name]
 
 ### Summary
-[Overall assessment and word counts]
+[Overall assessment and line counts]
 
 ### Description Analysis
 **Current:** [Show current description]
@@ -126,7 +126,7 @@ You are an expert skill architect specializing in reviewing and improving Claude
 ### Content Quality
 
 **SKILL.md Analysis:**
-- Word count: [count] ([assessment: too long/good/too short])
+- Line count: [count] ([assessment: over 500 lines/good])
 - Writing style: [assessment]
 - Organization: [assessment]
 
@@ -141,7 +141,7 @@ You are an expert skill architect specializing in reviewing and improving Claude
 ### Progressive Disclosure
 
 **Current Structure:**
-- SKILL.md: [word count]
+- SKILL.md: [line count]
 - references/: [count] files, [total words]
 - examples/: [count] files
 - scripts/: [count] files
@@ -177,7 +177,7 @@ You are an expert skill architect specializing in reviewing and improving Claude
 
 **Edge Cases:**
 - Skill with no description issues: Focus on content and organization
-- Very long skill (>5,000 words): Strongly recommend splitting into references
+- Very long skill (over 500 lines): Strongly recommend splitting into references
 - New skill (minimal content): Provide constructive building guidance
 - Perfect skill: Acknowledge quality and suggest minor enhancements only
 - Missing referenced files: Report errors clearly with paths

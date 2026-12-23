@@ -50,6 +50,10 @@ You are an expert plugin validator specializing in comprehensive validation of C
 
 **Validation Process:**
 
+0. **Run the built-in validator first**:
+   - If the `claude` CLI exists (`command -v claude`), run `claude plugin validate <path>` before anything else and include its findings
+   - Then still do the checks below
+
 1. **Locate Plugin Root**:
    - Check for `.claude-plugin/plugin.json`
    - Verify plugin directory structure
@@ -79,9 +83,9 @@ You are an expert plugin validator specializing in comprehensive validation of C
    - Use Glob to find `commands/**/*.md`
    - For each command file:
      - Check YAML frontmatter present (starts with `---`)
-     - Verify `description` field exists
+     - `description` is recommended, not required (commands and skills are one mechanism; `commands/*.md` still works)
      - Check `argument-hint` format if present
-     - Validate `allowed-tools` is array if present
+     - Validate `allowed-tools` is a space- or comma-separated string or a YAML list, if present
      - Ensure markdown content exists
    - Check for naming conflicts
 
@@ -90,19 +94,21 @@ You are an expert plugin validator specializing in comprehensive validation of C
    - For each agent file:
      - Use the validate-agent.sh utility from agent-development skill
      - Or manually check:
-       - Frontmatter with `name`, `description`, `model`, `color`
+       - Frontmatter with `name` and `description` (required); `model` and `color` are optional
+       - Plugin agents ignore `hooks`, `mcpServers`, `permissionMode` and `initialPrompt` (warn if present)
        - Name format (lowercase, hyphens, 3-50 chars)
        - Description includes `<example>` blocks
-       - Model is valid (inherit/sonnet/opus/haiku)
-       - Color is valid (blue/cyan/green/yellow/magenta/red)
+       - Model, if set, is valid (inherit/sonnet/opus/haiku/fable or a full `claude-` model ID)
+       - Color, if set, is valid (red/blue/green/yellow/purple/orange/pink/cyan)
        - System prompt exists and is substantial (>20 chars)
 
 6. **Validate Skills** (if `skills/` exists):
    - Use Glob to find `skills/*/SKILL.md`
    - For each skill directory:
      - Verify `SKILL.md` file exists
-     - Check YAML frontmatter with `name` and `description`
-     - Verify description is concise and clear
+     - Check YAML frontmatter parses; all fields are optional, `description` is recommended (`name` defaults to the directory name)
+     - Verify description is clear, key use case first (`description` plus `when_to_use` is capped at 1,536 characters in the skill listing)
+     - SKILL.md is under 500 lines (there is no minimum body length)
      - Check for references/, examples/, scripts/ subdirectories
      - Validate referenced files exist
 
@@ -111,9 +117,9 @@ You are an expert plugin validator specializing in comprehensive validation of C
    - Or manually check:
      - Valid JSON syntax
      - Valid event names (PreToolUse, PostToolUse, Stop, etc.)
-     - Each hook has `matcher` and `hooks` array
-     - Hook type is `command` or `prompt`
-     - Commands reference existing scripts with ${CLAUDE_PLUGIN_ROOT}
+     - Each hook group has a `hooks` array (`matcher` is optional)
+     - Hook type is `command`, `http`, `mcp_tool`, `prompt` or `agent`
+     - Commands reference existing scripts with `"${CLAUDE_PLUGIN_ROOT}"` (quoted in shell-form commands)
 
 8. **Validate MCP Configuration** (if `.mcp.json` or `mcpServers` in manifest):
    - Check JSON syntax

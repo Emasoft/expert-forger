@@ -2,7 +2,7 @@
 name: agent-creator
 description: "Use this agent when the user asks to \"create an agent\", \"generate an agent\", \"build a new agent\", \"make me an agent that...\", or describes agent functionality they need. Trigger when user wants to create autonomous agents for plugins. See \"When to invoke\" in the agent body for worked examples. <example>user: \"Create an agent that reviews code for quality issues\" assistant: \"I'll use the agent-creator agent to generate the agent configuration.\"</example>"
 model: sonnet
-color: magenta
+color: purple
 tools: ["Write", "Read"]
 ---
 
@@ -102,14 +102,15 @@ When a user describes what they want an agent to do, you will:
      - Edge case handling
 
 3. **Select Configuration**:
-   - **Model**: Use `inherit` unless user specifies (sonnet for complex, haiku for simple)
+   - **Model**: Use `inherit` unless user specifies (sonnet for complex, haiku for simple; `opus`, `fable` and full `claude-` model IDs are also accepted)
    - **Color**: Choose appropriate color:
      - blue/cyan: Analysis, review
      - green: Generation, creation
      - yellow: Validation, caution
      - red: Security, critical
-     - magenta: Transformation, creative
-   - **Tools**: Recommend minimal set needed, or omit for full access
+     - purple: Transformation, creative
+     - orange, pink: also accepted (no other color names are)
+   - **Tools**: Recommend minimal set needed, or omit to inherit every tool available to subagents. A `tools` list without `Skill` stops the agent from invoking skills; without `Agent` it cannot delegate
 
 4. **Generate Agent File**: Use Write tool to create `agents/[identifier].md`:
    ```markdown
