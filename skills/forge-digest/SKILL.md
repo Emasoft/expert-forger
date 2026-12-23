@@ -39,7 +39,7 @@ expert-forge audit-list
 ```
 It lists every packet with a high-value or doubtful statement, so nearly all of them. Start one `forge-verifier` per listed packet: read `<ws>/packets/p001.md` and `<ws>/kept/p001.jsonl`, write `<ws>/atoms/p001.verify.jsonl`. Run `check-atoms` again.
 
-What the second readers added, or left undecided, then waits in `<ws>/second-reading/`. Start one `forge-verifier` per sheet with the words "statement review": read `s….md`, write `s….jsonl` beside it. Run `check-atoms` until it passes. A statement called wrong becomes a rejected line; have it corrected like any other.
+Each high-value or doubtful statement needs an "ok" of its own. Those that second readers added or left without a line then wait in `<ws>/second-reading/`. Start one `forge-verifier` per sheet with the words "statement review": read `s….md`, write `s….jsonl` beside it. Run `check-atoms` until it passes. A statement called wrong becomes a rejected line; have it corrected like any other.
 
 ## 4. Topics
 ```bash

@@ -48,7 +48,7 @@ class ForgeCase(unittest.TestCase):
         for f in (self.ws.root / "kept").glob("*.jsonl"):
             out = self.ws.atom_files / f"{f.stem}.verify.jsonl"
             if not out.exists() and (self.ws.atom_files / f.name).exists():
-                write_text(out, "".join(json.dumps({"atom": a["id"], "verdict": "ok"}) + "\n" for a in read_jsonl(f) if a.get("doubt")))
+                write_text(out, "".join(json.dumps({"atom": a["id"], "verdict": "ok"}) + "\n" for a in read_jsonl(f) if a["value"] == "high" or a.get("doubt")))
         digest.check_atoms(self.ws)
         for f in (self.ws.root / "second-reading").glob("*.md"):
             write_text(f.with_suffix(".jsonl"), "".join(json.dumps({"block": b, "verdict": verdict, "reason": "says more"}) + "\n" for b in re.findall(r"(?m)^=== (a\w+)", f.read_text())))

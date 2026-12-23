@@ -160,11 +160,12 @@ def measures(text):
         yield digits.replace(",", "") or COUNTS[word.lower()], UNITS.get((unit or after).lower()), bool(word)
 
 
-def unproven(text, proof, counts=True):
+def unproven(text, proof, counts=True, words=False):
     """Numbers of `text` that `proof` does not hold, or holds only with other units.
 
     A number that stands without a unit somewhere in `proof` passes with any unit: a table names the unit in its head.
     `counts=False` lets small numbers without a unit pass, for text that says how to work ("offer 3 options").
+    `words=True` also takes "two" to "ten" without a unit for numbers. In prose they often count what the writer lists.
     """
     known = {}
     for n, unit, _ in measures(re.sub(rf"(?i)\ban? (?=(?:{UNIT})\b)", "1 ", proof)):
@@ -174,7 +175,7 @@ def unproven(text, proof, counts=True):
     text = PLACE.sub(" ", text)
     lost = {n: n for n in numbers(text) if n not in known}
     for n, unit, word in measures(text):
-        if unit is None and (word or not counts and n.isdigit() and int(n) <= 10):
+        if unit is None and (word and (not words or n in ("0", "1")) or not counts and n.isdigit() and int(n) <= 10):
             continue
         if n not in known or unit and not known[n] & {unit, None}:
             lost[n] = f"{n} {unit}" if unit else n

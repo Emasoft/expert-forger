@@ -186,19 +186,19 @@ STRONG = [re.compile(rf"\b(?:{words})\b", re.I) for words in (
 HEDGED = re.compile(r"\b(?:can|could|may|might|usually|often|typically|generally|sometimes|normally|likely|recommended|should|consider|example)\b", re.I)
 
 
-def passage(text, quote, splits, around=0):
-    """The parts of `text` that hold the quote, with `around` parts on each side; all of it if they cannot be told."""
-    parts, quote = re.split(splits, text), norm(quote)
+def passage(parts, quote, around=0):
+    """The parts of a text that hold the quote, with `around` parts on each side; all of them if they cannot be told."""
+    quote = norm(quote)
     for size in range(1, 5):
         for i in range(len(parts) - size + 1):
             if quote in norm(" ".join(parts[i:i + size])):
                 return "\n\n".join(parts[max(0, i - around):i + size + around])
-    return text
+    return "\n\n".join(parts)
 
 
 def doubts(a, chunk):
     """Signs that a statement says something else than its source. Only a reader can decide, so these never reject."""
-    said, text, out = passage(chunk["text"], a["quote"], r"\n\s*\n|(?<=[.!?:])\s+"), a["text"], []
+    said, text, out = passage(re.split(r"\n\s*\n|(?<=[.!?:])\s+", chunk["text"]), a["quote"]), a["text"], []
     words = content_words(text)
     if len(words & content_words(said)) < 0.2 * len(words):
         out.append("shares few words with its quote")
@@ -209,41 +209,36 @@ def doubts(a, chunk):
         out.append(", ".join(f"'{w}'" for w in stronger) + " is not in the source sentence")
     if HEDGED.search(said) and not HEDGED.search(text):
         out.append(f"the source says '{HEDGED.search(said).group()}'")
-    far = unproven(text, said)
+    far = unproven(text, said, words=True)
     if far:
-        out.append(f"{', '.join(far)} stands elsewhere in the section, not beside the quote")
+        out.append(f"{', '.join(far)} does not stand beside the quote")
     return "; ".join(out)
 
 
 def second_reading(ws, rows, chunks, doubt, save):
-    """What still needs a second reader: (packets, statements), and the sheets for the statements.
+    """What still needs a second reader: (packets, number of statements), and the sheets for the statements.
 
-    A packet is read again as a whole, which also finds what is missing. What appears after that reading, or is in doubt
-    and got no verdict there, goes on a sheet with the text around its quote.
+    Each high-value or doubtful statement needs an "ok" of its own: a file that merely exists proves no reading.
+    A packet is first read again as a whole, which also finds what is missing. A statement without a verdict after that,
+    or added by that reader, goes on a sheet with the text around its quote.
     """
-    log = ws.root / "second-reading.json"  # packet: the statements its second reader was given
-    given = read_json(log) if log.exists() else {}
-    checked, packet_of = set(), {}
+    ok = {k for k, v in reader_verdicts(ws).items() if v.get("verdict") == "ok"}
+    done, packet_of = set(), {}
     for f in ws.packets.glob("p*.json"):
         packet_of.update({c: f.stem for c in read_json(f)["chunks"]})
     for path in ws.atom_files.glob("*.verify.jsonl"):
-        pid = path.name.split(".")[0]
-        checked |= {v.get("atom") for v in read_jsonl(path) if isinstance(v, dict) and v.get("verdict") == "ok"}
-        if save and pid not in given:  # kept/ still holds the list as that reader got it
-            given[pid] = [a["id"] for a in read_jsonl(ws.root / "kept" / f"{pid}.jsonl")]
-            write_json(log, given)
-    checked |= {k for k, v in reader_verdicts(ws).items() if v.get("verdict") == "ok"}
-    read = {i for ids in given.values() for i in ids}
+        done.add(path.name.split(".")[0])
+        ok |= {v.get("atom") for v in read_jsonl(path) if isinstance(v, dict) and v.get("verdict") == "ok"}
     packets, sheet = set(), []
     for a in rows:
         why = doubt[a["id"]]
-        if a["id"] in checked or not why and (a["value"] != "high" or a["id"] in read):
+        if a["id"] in ok or not why and a["value"] != "high":
             continue
         pid = packet_of[a["chunk"]]
-        if pid not in given:
+        if pid not in done:
             packets.add(pid)
         else:
-            source = passage(chunks[a["chunk"]]["text"], a["quote"], r"\n\s*\n", around=1)
+            source = passage(list(paragraphs(chunks[a["chunk"]]["text"])), a["quote"], around=2)  # code often stands two paragraphs below
             sheet.append((f"=== {a['id']} | {pid} | {a['topic']} | FACT{' | look at: ' + why if why else ''}\n{a['text']}", source))
     if save:
         write_sheets(ws, sheet)

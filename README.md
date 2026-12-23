@@ -42,7 +42,7 @@ epub, docx, pptx, html, notebooks, subtitles and source code need nothing. Prote
 
 ## Cost
 
-Digestion reads the corpus twice with a small model, except for sections without anything important. Merging and the exam use a mid-size model. The forger states the token count before it starts. As a rough guide, a 500-page book is about 250,000 tokens.
+Digestion reads the corpus at least twice with a small model, except for sections without anything important; what the second reader adds or leaves undecided is read once more with the text around it. Merging and the exam use a mid-size model. The forger states the token count before it starts. As a rough guide, a 500-page book is about 250,000 tokens.
 
 ## Limits
 

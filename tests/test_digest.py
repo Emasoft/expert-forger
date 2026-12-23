@@ -108,7 +108,8 @@ class Atoms(ForgeCase):
         for text, quote, why in (("Always disable autovacuum on production servers.", "A partial index suits a sparse predicate", "few words"),
                                  ("A partial index does not suit a sparse predicate.", "A partial index suits a sparse predicate", "'not'"),
                                  ("A partial index must serve every sparse predicate.", "A partial index suits a sparse predicate", "'must' is not in"),
-                                 ("A partial index suits a sparse predicate of 0.01 of the rows.", "A partial index suits a sparse predicate", "0.01 stands elsewhere")):
+                                 ("A partial index suits a sparse predicate on three tables.", "A partial index suits a sparse predicate", "3 does not stand beside"),
+                                 ("A partial index suits a sparse predicate of 0.01 of the rows.", "A partial index suits a sparse predicate", "0.01 does not stand beside")):
             with self.subTest(text):
                 self.write(self.atom(text=text, quote=quote, value="low"))
                 text, ok = digest.check_atoms(self.ws)
@@ -120,11 +121,19 @@ class Atoms(ForgeCase):
         self.write(self.atom(text="A partial index suits a sparse predicate well.", quote="A partial index suits a sparse predicate", value="low"))
         self.assertTrue(digest.check_atoms(self.ws)[1], "plain statements of low value need no second reader")
 
+    def test_a_sheet_shows_the_code_below_the_quote(self):
+        source = digest.passage(list(digest.paragraphs("Far above.\n\nIntro.\n\nIndex only the open rows.\n\nExample 2.\n\n```\n\nCREATE INDEX a;\n\nCREATE INDEX b;\n```\n\nFar below.")), "Index only the open rows", around=2)
+        self.assertIn("CREATE INDEX b;", source)
+        self.assertNotIn("Far below", source)
+
     def test_high_value_statements_are_read_twice(self):
         self.write(self.atom())
         self.assertIn("not read twice 1 packets", digest.check_atoms(self.ws)[0])
         added = self.atom(topic="indexes", text="Choose a partial index for a sparse predicate.", quote="A partial index suits a sparse predicate")
+        first = {"atom": read_jsonl(self.ws.atoms)[0]["id"], "verdict": "ok"}
         self.write(added, kind=".verify")
+        self.assertIn("not read twice 0 packets, 2 statements", digest.check_atoms(self.ws)[0], "a file without a verdict proves no reading")
+        self.write(first, added, kind=".verify")
         text, ok = digest.check_atoms(self.ws)
         self.assertFalse(ok, "nobody has read what the second reader added")
         self.assertIn("not read twice 0 packets, 1 statements", text)
@@ -139,7 +148,7 @@ class Atoms(ForgeCase):
         self.assertEqual(read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")[0]["why"], "the second reader says: the source says suits")
         self.assertEqual([a["topic"] for a in read_jsonl(self.ws.atoms)], ["vacuum"])
         self.assertTrue(digest.check_atoms(self.ws)[1])
-        self.write({**added, "text": "Prefer a partial index for a sparse predicate."}, kind=".verify")
+        self.write(first, {**added, "text": "Prefer a partial index for a sparse predicate."}, kind=".verify")
         self.assertTrue(self.read_twice()[1])
         self.assertEqual(len(read_jsonl(self.ws.atoms)), 2)
 
