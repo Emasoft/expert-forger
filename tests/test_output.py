@@ -227,6 +227,19 @@ class DraftEvidence(Built):
         self.assertTrue(draft.check_draft(self.ws)[1])
         self.assertIn("waiting for review 3", self.write("Ask which tables shrink. <!-- method -->")[0])
 
+    def test_a_review_line_that_does_not_count_is_named(self):
+        """Other forms were ignored without a word, and the next reader was asked for the same (TRDD-YSSF3Z8Y)."""
+        self.write("Ask which tables grow. <!-- method -->")
+        sheet = self.ws.root / "draft-review.md"
+        self.assertIn('{"block":"<id>","verdict":"ok"}', sheet.read_text())
+        ids = re.findall(r"(?m)^=== (b\w+)", sheet.read_text())
+        write_text(self.ws.root / "draft-review.jsonl", f'{{"atom": "{ids[0]}", "verdict": "ok"}}\nall blocks are fine\n')
+        text = draft.check_draft(self.ws)[0]
+        self.assertIn(f"waiting for review {len(ids) - 1}", text)
+        self.assertIn("1 lines of draft-review.jsonl do not count, the first: all blocks are fine", text)
+        write_text(self.ws.root / "draft-review.jsonl", "".join(json.dumps({"block": b, "verdict": "ok"}) + "\n" for b in ids))
+        self.assertTrue(draft.check_draft(self.ws)[1])
+
     def test_generated_parts_must_stay_current(self):
         self.finish()
         self.assertTrue(draft.check_draft(self.ws)[1])
@@ -1172,6 +1185,20 @@ class Platform(ForgeCase):
                     self.assertNotRegex(line, r"\$\{CLAUDE_\w+\}", path)
         text, ok = self.plugin({"agents/a.md": self.agent()["agents/a.md"] + "\nRun `<PLUGIN_ROOT>/scripts/plan.py`.\n"})
         self.assertFalse(ok, "an author may copy the stand-in too")
+
+    def test_every_worker_is_told_what_to_read_and_what_to_write(self):
+        """A worker that gets bare paths may open the file it must write and give up (TRDD-OSH1W8VI)."""
+        found = 0
+        for path in ROOT.glob("skills/forge-*/SKILL.md"):
+            for sentence in re.split(r"(?<=[.:])\s+(?=[A-Z])|\n", path.read_text(encoding="utf-8")):
+                if re.search(r"[Ss]tart\b.*`?(?:forge-(?:digester|verifier|merger|examiner)|new digester)\b", sentence) and "<ws>/" in sentence:
+                    found += 1
+                    self.assertRegex(sentence, r"`Read: .*`Write \(", path)
+        self.assertGreaterEqual(found, 9)
+        for name in ("digest", "draft", "exam"):
+            for line in (ROOT / f"scripts/forgekit/{name}.py").read_text(encoding="utf-8").split("\n"):
+                if "start forge-verifier" in line or "start one forge-verifier" in line:
+                    self.assertIn('\\"Read: ', line)
 
     def test_this_plugin_passes(self):
         text, ok = validate.validate(ROOT, strict=True, run_official=False)
