@@ -19,13 +19,13 @@ argument-hint: [pr-number]
 allowed-tools: Bash(gh:*), Read, Grep
 ---
 
-# PR Review Workflow for #$1
+# PR Review Workflow for #$0
 
 ## Step 1: Fetch PR Details
-!`gh pr view $1 --json title,body,author,files`
+!`gh pr view $0 --json title,body,author,files`
 
 ## Step 2: Review Files
-Files changed: !`gh pr diff $1 --name-only`
+Files changed: !`gh pr diff $0 --name-only`
 
 For each file:
 - Check code quality
@@ -33,7 +33,7 @@ For each file:
 - Review documentation
 
 ## Step 3: Run Checks
-Test status: !`gh pr checks $1`
+Test status: !`gh pr checks $0 || true`
 
 Verify:
 - All tests passing
@@ -136,7 +136,7 @@ argument-hint: [environment]
 allowed-tools: Bash(git:*), Bash(npm:*), Read
 ---
 
-# Deploy to $1
+# Deploy to $0
 
 ## Pre-flight Checks
 
@@ -151,14 +151,14 @@ Status: !`git status --short`
    - If hotfix: Fast-track process
 
 2. Tests:
-   !`npm test`
+   !`npm test || echo "TESTS FAILED"`
    - If tests fail: STOP - fix tests first
    - If tests pass: Continue
 
 3. Environment:
-   - If $1 = 'production': Extra validation
-   - If $1 = 'staging': Standard process
-   - If $1 = 'dev': Minimal checks
+   - If $0 = 'production': Extra validation
+   - If $0 = 'staging': Standard process
+   - If $0 = 'dev': Minimal checks
 
 **Workflow decision:**
 Based on above, proceeding with: [determined workflow]
@@ -457,15 +457,15 @@ description: Deploy with optional version
 argument-hint: [environment] [version]
 ---
 
-Environment: ${1:-staging}
-Version: ${2:-latest}
+Environment: $0
+Version: $1
 
-Deploying ${2:-latest} to ${1:-staging}...
-
-Note: Using defaults for missing arguments:
+If a value above is still a literal placeholder, the argument was not passed. Use the default:
 - Environment defaults to 'staging'
 - Version defaults to 'latest'
 ```
+
+Commands have no shell-style `${1:-staging}` defaults. A positional argument that was not passed stays as literal text.
 
 ### Argument Validation
 
@@ -475,13 +475,13 @@ description: Deploy to validated environment
 argument-hint: [environment]
 ---
 
-Environment: $1
+Environment: $0
 
 Validating environment...
 
 valid_envs="dev staging production"
-if ! echo "$valid_envs" | grep -w "$1" > /dev/null; then
-  ERROR: Invalid environment '$1'
+if ! echo "$valid_envs" | grep -w "$0" > /dev/null; then
+  ERROR: Invalid environment '$0'
   Valid options: dev, staging, production
   Exit.
 fi
@@ -497,18 +497,18 @@ description: Deploy with shorthand
 argument-hint: [env-shorthand]
 ---
 
-Input: $1
+Input: $0
 
 Expanding shorthand:
 - d/dev → development
 - s/stg → staging
 - p/prod → production
 
-case "$1" in
+case "$0" in
   d|dev) ENV="development";;
   s|stg) ENV="staging";;
   p|prod) ENV="production";;
-  *) ENV="$1";;
+  *) ENV="$0";;
 esac
 
 Deploying to: $ENV
@@ -528,9 +528,9 @@ description: Resilient deployment workflow
 Running steps with error handling...
 
 ## Step 1: Tests
-!`npm test`
+Run `npm test` with the Bash tool (an inline command that fails would abort the whole command).
 
-if [ $? -ne 0 ]; then
+If the tests fail:
   ERROR: Tests failed
 
   Options:
@@ -541,7 +541,6 @@ if [ $? -ne 0 ]; then
   What would you like to do?
 
   [Wait for user input before continuing]
-fi
 
 ## Step 2: Build
 [Continue only if Step 1 succeeded]
@@ -561,17 +560,16 @@ Previous version: !`current-version.sh`
 
 Deploying new version...
 
-!`deploy.sh`
+Run `deploy.sh` with the Bash tool.
 
-if [ $? -ne 0 ]; then
+If it fails:
   DEPLOYMENT FAILED
 
   Initiating automatic rollback...
-  !`rollback.sh`
+  Run `rollback.sh` with the Bash tool.
 
   Rolled back to previous version.
   Check logs for failure details.
-fi
 
 Deployment complete.
 ```
@@ -586,15 +584,15 @@ description: Workflow with checkpoints
 # Multi-Stage Deployment
 
 ## Checkpoint 1: Validation
-!`validate.sh`
+Run `validate.sh` with the Bash tool. Only if it succeeds:
 echo "checkpoint:validation" >> .claude/deployment-checkpoints.log
 
 ## Checkpoint 2: Build
-!`build.sh`
+Run `build.sh` with the Bash tool. Only if it succeeds:
 echo "checkpoint:build" >> .claude/deployment-checkpoints.log
 
 ## Checkpoint 3: Deploy
-!`deploy.sh`
+Run `deploy.sh` with the Bash tool. Only if it succeeds:
 echo "checkpoint:deploy" >> .claude/deployment-checkpoints.log
 
 If any step fails, resume with:
@@ -645,14 +643,14 @@ argument-hint: [environment]
 allowed-tools: Write, Bash(git:*)
 ---
 
-# Initialize Deployment to $1
+# Initialize Deployment to $0
 
 Creating workflow state...
 
 \`\`\`yaml
 ---
 workflow: deployment
-environment: $1
+environment: $0
 branch: !`git branch --show-current`
 commit: !`git rev-parse HEAD`
 stage: initialized
@@ -697,7 +695,7 @@ Reading state: @.claude/deployment-state.local.md
 
 Executing deployment to [environment]...
 
-!`deploy.sh [environment]`
+Run `deploy.sh` with that environment, using the Bash tool.
 
 Deployment complete.
 Updating state to 'completed'...

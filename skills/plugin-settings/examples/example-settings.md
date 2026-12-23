@@ -151,9 +151,7 @@ Users can edit settings files manually:
 # Edit settings
 vim .claude/my-plugin.local.md
 
-# Changes take effect after restart
-exit  # Exit Claude Code
-claude  # Restart
+# Hook scripts read the file on each run, so no restart is needed
 ```
 
-Changes require Claude Code restart - hooks can't be hot-swapped.
+Edits apply on the next hook run. Changes to hook configuration (not to this file) need `/reload-plugins` or a new session.

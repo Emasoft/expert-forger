@@ -126,13 +126,13 @@ description: Complex multi-step command
 <!-- This section checks prerequisites before proceeding -->
 
 Checking prerequisites...
-- Git repository: !`git rev-parse --git-dir 2>/dev/null`
+- Git repository: !`git rev-parse --git-dir 2>/dev/null || echo "not a git repository"`
 - Branch exists: [validation logic]
 
 <!-- SECTION 2: ANALYSIS -->
 <!-- Analyzes the differences between branches -->
 
-Analyzing differences between $1 and $2...
+Analyzing differences between $0 and $1...
 [Analysis logic...]
 
 <!-- SECTION 3: RECOMMENDATIONS -->
@@ -151,7 +151,7 @@ Based on analysis, recommend:
 description: Deployment command with inline docs
 ---
 
-# Deploy to $1
+# Deploy to $0
 
 ## Pre-flight Checks
 
@@ -159,13 +159,13 @@ description: Deployment command with inline docs
 Current branch: !`git branch --show-current`
 
 <!-- Production deploys must come from main/master -->
-if [ "$1" = "production" ] && [ "$(git branch --show-current)" != "main" ]; then
+if [ "$0" = "production" ] && [ "$(git branch --show-current)" != "main" ]; then
   ⚠️  WARNING: Not on main branch for production deploy
   This is unusual. Confirm this is intentional.
 fi
 
 <!-- Test status ensures we don't deploy broken code -->
-Running tests: !`npm test`
+Running tests: !`npm test || echo "TESTS FAILED"`
 
 ✓ All checks passed
 
@@ -173,7 +173,7 @@ Running tests: !`npm test`
 
 <!-- Actual deployment happens here -->
 <!-- Uses blue-green strategy for zero-downtime -->
-Deploying to $1 environment...
+Deploying to $0 environment...
 [Deployment steps...]
 
 <!-- Post-deployment verification -->
@@ -185,9 +185,9 @@ Deployment complete!
 ## Next Steps
 
 <!-- Guide user on what to do after deployment -->
-1. Monitor logs: /logs $1
-2. Run smoke tests: /smoke-test $1
-3. Notify team: /notify-deployment $1
+1. Monitor logs: /logs $0
+2. Run smoke tests: /smoke-test $0
+3. Notify team: /notify-deployment $0
 ```
 
 ### Decision Point Documentation
@@ -201,9 +201,9 @@ description: Interactive deployment command
 
 ## Configuration Review
 
-Target: $1
+Target: $0
 Current version: !`cat version.txt`
-New version: $2
+New version: $1
 
 <!-- DECISION POINT: User confirms configuration -->
 <!-- This pause allows user to verify everything is correct -->
@@ -238,7 +238,7 @@ argument-hint: [subcommand] [args]
 
 # Command Processor
 
-if [ "$1" = "help" ] || [ "$1" = "--help" ] || [ "$1" = "-h" ]; then
+if [ "$0" = "help" ] || [ "$0" = "--help" ] || [ "$0" = "-h" ]; then
   **Command Help**
 
   USAGE:
@@ -278,7 +278,7 @@ argument-hint: [operation] [target]
 
 # Context-Aware Operation
 
-if [ -z "$1" ]; then
+if [ -z "$0" ]; then
   **No operation specified**
 
   Available operations:
@@ -312,7 +312,7 @@ description: Command with good error messages
 
 # Validation Command
 
-if [ -z "$1" ]; then
+if [ -z "$0" ]; then
   ❌ ERROR: Missing required argument
 
   The 'file-path' argument is required.
@@ -328,8 +328,8 @@ if [ -z "$1" ]; then
   Exit.
 fi
 
-if [ ! -f "$1" ]; then
-  ❌ ERROR: File not found: $1
+if [ ! -f "$0" ]; then
+  ❌ ERROR: File not found: $0
 
   The specified file does not exist or is not accessible.
 
@@ -339,9 +339,9 @@ if [ ! -f "$1" ]; then
   3. Insufficient permissions
 
   SUGGESTIONS:
-  - Check spelling: $1
-  - Verify file exists: ls -la $(dirname "$1")
-  - Check permissions: ls -l "$1"
+  - Check spelling: $0
+  - Verify file exists: ls -la $(dirname "$0")
+  - Check permissions: ls -l "$0"
 
   Exit.
 fi
@@ -360,15 +360,15 @@ description: Command with recovery guidance
 
 Running operation...
 
-!`risky-operation.sh`
+!`risky-operation.sh || echo "OPERATION_FAILED"`
 
-if [ $? -ne 0 ]; then
+If the output above contains OPERATION_FAILED:
   ❌ OPERATION FAILED
 
   The operation encountered an error and could not complete.
 
   WHAT HAPPENED:
-  The risky-operation.sh script returned a non-zero exit code.
+  The risky-operation.sh script returned a non-zero exit code. (The `|| echo` above keeps the failure from aborting the command.)
 
   WHAT THIS MEANS:
   - Changes may be partially applied
@@ -387,7 +387,6 @@ if [ $? -ne 0 ]; then
   - Contact support with error code: ERR_OP_FAILED_001
 
   Exit.
-fi
 ```
 
 ## Usage Example Documentation
@@ -501,8 +500,8 @@ test,42
 
 ## Your Transformation
 
-File: $1
-Format: $2
+File: $0
+Format: $1
 
 [Perform transformation...]
 ```

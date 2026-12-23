@@ -879,7 +879,7 @@ argument-hint: [project-name]
 allowed-tools: AskUserQuestion, Write
 ---
 
-Setup for project: $1
+Setup for project: $0
 
 Now gather additional configuration...
 
@@ -888,7 +888,7 @@ Use AskUserQuestion for options that require explanation.
 
 **Questions for complex choices:**
 ```markdown
-Project name from argument: $1
+Project name from argument: $0
 
 Now use AskUserQuestion to choose:
 - Architecture pattern
@@ -901,7 +901,7 @@ These require explanation, so questions work better than arguments.
 ## Troubleshooting
 
 **Questions not appearing:**
-- Verify AskUserQuestion in allowed-tools
+- Check no `disallowed-tools` entry or deny rule removes AskUserQuestion (`allowed-tools` only pre-approves)
 - Check question format is correct
 - Ensure options array has 2-4 items
 

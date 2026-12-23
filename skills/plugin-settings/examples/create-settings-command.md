@@ -56,10 +56,10 @@ Use AskUserQuestion to gather configuration:
 
 ### Step 2: Parse Answers
 
-Extract answers from AskUserQuestion result:
+Extract answers from the AskUserQuestion result. `answers` is keyed by the question text:
 
-- answers["0"]: enabled (Yes/No)
-- answers["1"]: mode (Strict/Standard/Lenient)
+- answers["Enable plugin for this project?"]: enabled (Yes/No)
+- answers["Validation mode?"]: mode (Strict/Standard/Lenient)
 
 ### Step 3: Create Settings File
 
@@ -77,7 +77,7 @@ notify_on_errors: true
 
 Your plugin is configured with <mode> validation mode.
 
-To modify settings, edit this file and restart Claude Code.
+To modify settings, edit this file. The new values apply on the next hook run.
 ```
 
 ### Step 4: Inform User
@@ -86,7 +86,7 @@ Tell the user:
 - Settings file created at `.claude/my-plugin.local.md`
 - Current configuration summary
 - How to edit manually if needed
-- Reminder: Restart Claude Code for changes to take effect
+- Edits apply on the next hook run (no restart needed)
 - Settings file is gitignored (won't be committed)
 
 ## Implementation Notes

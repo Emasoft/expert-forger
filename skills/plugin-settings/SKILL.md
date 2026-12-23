@@ -17,6 +17,28 @@ Plugins can store user-configurable settings and state in `.claude/plugin-name.l
 - Usage: Read from hooks, commands, and agents
 - Lifecycle: User-managed (not in git, should be in `.gitignore`)
 
+## Asking the User for Options (userConfig)
+
+The supported way to ask a user for plugin options is `userConfig` in `plugin.json`: Claude Code prompts for the values when the plugin is enabled. Use the `.local.md` pattern below as the alternative for per-project settings or state that a plugin writes itself.
+
+```json
+{
+  "userConfig": {
+    "api_token": {
+      "type": "string",
+      "title": "API token",
+      "description": "API authentication token",
+      "sensitive": true
+    }
+  }
+}
+```
+
+- `type` (`string`, `number`, `boolean`, `directory` or `file`), `title` and `description` are required; `required`, `default`, `options`, `multiple`, `min` and `max` are optional
+- Read a value as `${user_config.KEY}` in MCP and LSP server config, exec-form hook `args`, and skill and agent content (non-sensitive values only there)
+- Hook processes also get `CLAUDE_PLUGIN_OPTION_<KEY>`; shell-form hook commands must use it, because `${user_config.*}` is rejected there
+- Non-sensitive values are saved under `pluginConfigs` in the user settings, sensitive ones in secure storage
+
 ## File Structure
 
 ### Basic Template
@@ -68,7 +90,7 @@ Contact @team-lead with questions.
 set -euo pipefail
 
 # Define state file path
-STATE_FILE=".claude/my-plugin.local.md"
+STATE_FILE="${CLAUDE_PROJECT_DIR:-.}/.claude/my-plugin.local.md"
 
 # Quick exit if file doesn't exist
 if [[ ! -f "$STATE_FILE" ]]; then
@@ -178,7 +200,7 @@ Use settings file to control hook activation:
 
 ```bash
 #!/bin/bash
-STATE_FILE=".claude/security-scan.local.md"
+STATE_FILE="${CLAUDE_PROJECT_DIR:-.}/.claude/security-scan.local.md"
 
 # Quick exit if not configured
 if [[ ! -f "$STATE_FILE" ]]; then
@@ -197,7 +219,7 @@ fi
 # ...
 ```
 
-**Use case:** Enable/disable hooks without editing hooks.json (requires restart).
+**Use case:** Enable/disable hooks without editing hooks.json (no restart needed: the script reads the file on each run).
 
 ### Pattern 2: Agent State Management
 
@@ -283,7 +305,7 @@ Steps:
 2. Create `.claude/my-plugin.local.md` with YAML frontmatter
 3. Set appropriate values based on user input
 4. Inform user that settings are saved
-5. Remind user to restart Claude Code for hooks to recognize changes
+5. Tell the user the new values apply on the next hook run (no restart needed)
 ```
 
 ### Template Generation
@@ -307,7 +329,7 @@ max_retries: 3
 Your settings are active.
 \`\`\`
 
-After creating or editing, restart Claude Code for changes to take effect.
+Edits apply the next time a hook or command reads the file.
 ```
 
 ## Best Practices
@@ -364,24 +386,17 @@ if ! [[ "$MAX" =~ ^[0-9]+$ ]] || [[ $MAX -lt 1 ]] || [[ $MAX -gt 100 ]]; then
 fi
 ```
 
-### Restart Requirement
+### When Changes Apply
 
-**Important:** Settings changes require Claude Code restart.
+Hook scripts read the settings file each time they run, so edits apply on the next event without a restart. Changes to a plugin's hook configuration (not to this file) need `/reload-plugins` or a new session.
 
 Document in your README:
 
 ```markdown
 ## Changing Settings
 
-After editing `.claude/my-plugin.local.md`:
-1. Save the file
-2. Exit Claude Code
-3. Restart: `claude` or `cc`
-4. New settings will be loaded
+After editing `.claude/my-plugin.local.md`, save the file. The new values apply on the next hook run.
 ```
-
-Hooks cannot be hot-swapped within a session.
-
 ## Security Considerations
 
 ### Sanitize User Input
@@ -539,6 +554,6 @@ To add settings to a plugin:
 4. Implement settings parsing in hooks/commands
 5. Use quick-exit pattern (check file exists, check enabled field)
 6. Document settings in plugin README with template
-7. Remind users that changes require Claude Code restart
+7. Tell users that edits to the settings file apply on the next hook run, but changes to hook configuration need `/reload-plugins` or a new session
 
 Focus on keeping settings simple and providing good defaults when settings file doesn't exist.
