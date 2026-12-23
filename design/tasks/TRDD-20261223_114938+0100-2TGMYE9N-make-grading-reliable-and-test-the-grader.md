@@ -1,10 +1,10 @@
 ---
 trdd-id: 2TGMYE9N
 title: Make grading reliable and test the grader
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T11:49:38+0100
-updated: 2026-12-23T14:49:07+0100
+updated: 2026-12-23T19:39:05+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -35,3 +35,4 @@ Grade twice with independent runs, send disagreements to a stronger model, and l
 ## Approval log
 
 - 2026-12-23T11:49:38+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T19:39:05+0100 — column → dev by main-agent@expert-forger.
