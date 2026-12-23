@@ -1,7 +1,7 @@
 ---
 description: Show the progress of a forge run and the next step
 argument-hint: "[workspace]"
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/scripts/expert-forge" *)
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/scripts/expert-forge" status), Bash("${CLAUDE_PLUGIN_ROOT}/scripts/expert-forge" -w * status)
 ---
 
 Workspace argument (may be empty): $ARGUMENTS

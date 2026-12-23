@@ -122,6 +122,10 @@ def load_plan(ws):
     return plan, topics
 
 
+def digest_of(path):
+    return short_hash(path.read_text(encoding="utf-8"), 16)
+
+
 def assemble(ws, force):
     plan, topics = load_plan(ws)
     brief, out = read_json(ws.brief), ws.out / plan["name"]
@@ -139,7 +143,8 @@ def assemble(ws, force):
                 kept.append(rel)
                 now[rel] = before.get(rel, "")
                 return
-        write_text(path, text)
+        if not path.exists() or digest_of(path) != mark:  # identical text keeps its age, so a passed exam stays valid
+            write_text(path, text)
         now[rel] = mark
 
     date = time.strftime("%Y-%m-%d")

@@ -58,6 +58,12 @@ class Assembly(Built):
         self.assertNotIn(draft.TODO, (self.out / "agents/pg-expert.md").read_text())
         self.assertIn("watch the result", (self.out / "skills/tune-vacuum/references/vacuum.md").read_text())
 
+    def test_assembling_again_without_changes_touches_nothing(self):
+        draft.assemble(self.ws, False)
+        os.utime(self.out / "README.md", (1000, 1000))
+        draft.assemble(self.ws, False)
+        self.assertEqual((self.out / "README.md").stat().st_mtime, 1000)
+
     def test_bad_plans_are_refused(self):
         for change, why in (({"skills": [{**self.plan["skills"][0], "name": "../../x"}]}, "kebab-case"),
                             ({"tools": "Read, Grep"}, "must contain Skill"), ({"skills": []}, "would be lost")):
@@ -206,6 +212,7 @@ class Platform(ForgeCase):
                            ({**self.agent("tools: Read, Skill\n", "Start the agent `b` for the rest."), **helper}, "no Agent tool"),
                            ({"commands/c.md": "---\ndescription: x\n---\nScan $1 now"}, "0-based"),
                            ({"commands/c.md": "---\ndescription: x\n---\nState: !`git status`"}, "runs a shell command"),
+                           ({"skills/ex/SKILL.md": "---\nname: ex\ndescription: Use for examples of commands that inject output.\n---\n```\n!`git status`\n```"}, "runs a shell command"),
                            ({"hooks/hooks.json": '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"python3 ${CLAUDE_PLUGIN_ROOT}/x.py"}]}]}}'}, "quote"),
                            ({"hooks/hooks.json": '{"PreToolUse":[]}'}, "plugin format"),
                            ({"agents/b.md": "---\nname: b\ndescription: Use for b.\nskills: gone\n---\n" + "You are b. " * 20}, "not in this plugin")):
