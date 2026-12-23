@@ -361,6 +361,8 @@ def sources_table(ws):
             if r.get("commit") and r["commit"][:8] not in origin:
                 origin += f" at {r['commit'][:12]}"
             use = "quoted with attribution" if r["reuse"] == "verbatim" else "facts in new words"
+            if r.get("parts"):
+                use += "; in new words only: " + ", ".join(sorted(r["parts"]))
             rows.append(f"| {' | '.join(str(x or '-').replace('|', '/') for x in (r['title'], r['kind'], r['version'], r['date'], r['license'], use, origin))} |")
     return "\n".join(rows) + "\n"
 

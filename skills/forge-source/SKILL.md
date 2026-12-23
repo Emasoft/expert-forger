@@ -42,7 +42,7 @@ expert-forge add ~/Books/internals.pdf --kind book --date 2024 --version 16
 - A versioned subject needs the official changelog or release notes of the newest version, or old advice wins by number.
 - Let `add` fetch the URL. A page read through WebFetch is a summary, not a source. If the site needs JavaScript or a login, record it: `expert-forge skip <url> "login"`.
 - Give a kind, date and version when you know them: they rank conflicting claims. Kinds: official, standard, changelog, book, paper, guide, skill, agent, repo, tutorial, notes, qa.
-- Licence decides use. Permissive and Creative Commons BY: may be quoted. All others, and unknown: facts in new words, enforced by a check. `--license own` for the user's own material. Never add pirated copies or pages behind a paywall.
+- Licence decides use. Permissive and Creative Commons BY: may be quoted. All others, and unknown: facts in new words, enforced by a check. Only whole licence names count, and the nearest statement wins: a closed skill in an open repository stays closed (`in new words only: ...` in the output). `--license own` for the user's own material. Never add pirated copies or pages behind a paywall.
 - Do not add the plugin you are forging or the forger itself.
 
 ## 3. Enough?

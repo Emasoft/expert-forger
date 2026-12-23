@@ -6,6 +6,7 @@ from pathlib import Path
 from .convert import Unreadable, convert
 from .core import ForgeError, short_hash, norm, read_jsonl, tokens, write_jsonl
 from .gate import clean
+from .licence import reuse_mode
 
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*$")
@@ -157,6 +158,11 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
             rel = str(f.relative_to(base))
             entry = {"sid": s["sid"], "file": rel, "status": "read", "tokens": 0, "notes": []}
             report.append(entry)
+            stricter = [lic for part, lic in sorted(s.get("parts", {}).items()) if rel.startswith(part + "/")]
+            reuse = reuse_mode(stricter[-1]) if stricter else s["reuse"]  # the longest folder comes last
+            if reuse == "forbidden":
+                entry.update(status="excluded", notes=[f"licence: {stricter[-1]}"])
+                continue
             try:
                 text, entry["notes"] = convert(f, lang, ocr)
             except Unreadable as e:
@@ -165,7 +171,7 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
             except Exception as e:  # one damaged file must not stop the corpus; it is reported as a gap
                 entry.update(status="unreadable", notes=[f"{type(e).__name__}: {e}"[:200]])
                 continue
-            text, found = clean(text)
+            text, found = clean(text, s.get("trusted", False))
             gate += [{"sid": s["sid"], "file": rel, **x} for x in found]
             if any(x["action"] == "quarantined" for x in found):
                 entry["status"] = "quarantined"
@@ -178,11 +184,11 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
                 if key in by_text:
                     first = by_text[key]
                     first.setdefault("also", []).append(f"{s['sid']}/{rel}")
-                    if first["reuse"] == "summarize" and s["reuse"] == "verbatim":
+                    if first["reuse"] == "summarize" and reuse == "verbatim":
                         first["reuse"] = "verbatim"  # the same words are available under a licence that allows quoting
                     continue
                 row = {"id": "c" + short_hash(s["sid"] + "\n" + rel + "\n" + key, 9), "sid": s["sid"], "file": rel,
-                       "heading": c["heading"], "tokens": tokens(c["text"]), "reuse": s["reuse"], "text": c["text"]}
+                       "heading": c["heading"], "tokens": tokens(c["text"]), "reuse": reuse, "text": c["text"]}
                 if Path(rel).suffix.lower() == ".pdf":
                     row["pages"] = [c["page"], c["page_end"]]
                 if labels:

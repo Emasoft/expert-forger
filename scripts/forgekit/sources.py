@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .core import (NAME, ForgeError, append_jsonl, short_hash, frontmatter, read_json, read_jsonl, tokens, write_json,
                    write_jsonl, write_text)
+from .licence import detect, parts, reuse_mode
 
 # Authority, highest first. DIGEST and MERGE rank conflicting claims by it.
 RANK = {"official": 9, "standard": 9, "changelog": 8, "book": 7, "paper": 7, "guide": 6, "skill": 5, "agent": 5,
@@ -42,47 +43,6 @@ def init(ws, name, subject, audience, tasks):
                           "created": time.strftime("%Y-%m-%d")})
     write_text(ws.map, "topic\tpriority\ttitle\tquestions\n")
     return f"workspace {ws.root}; next: fill {ws.map.name} (topic, core|common|rare, title, questions split by ' | ')"
-
-
-# ---------------------------------------------------------------- licences
-
-LICENCES = [("Apache-2.0", r"Apache License"), ("MIT", r"\bMIT License|Permission is hereby granted, free of charge"),
-            ("AGPL-3.0", r"GNU AFFERO"), ("LGPL-3.0", r"GNU LESSER"), ("GPL-3.0", r"GNU GENERAL PUBLIC"),
-            ("MPL-2.0", r"Mozilla Public License"), ("CC0-1.0", r"CC0"), ("Unlicense", r"This is free and unencumbered"),
-            ("CC-BY-NC-4.0", r"Attribution-NonCommercial"), ("CC-BY-SA-4.0", r"Attribution-ShareAlike"),
-            ("CC-BY-4.0", r"Creative Commons Attribution|Attribution 4\.0"),
-            ("BSD-3-Clause", r"Redistribution and use in source and binary forms"), ("ISC", r"\bISC License")]
-
-
-def reuse_mode(licence):
-    """verbatim: may be quoted with attribution. summarize: ideas only, in new words. Unknown means summarize."""
-    text = (licence or "").lower()
-    if re.search(r"no[- ]?ai|no[- ]?scrap", text):
-        return "forbidden"
-    if re.search(r"-nc|-nd|noncommercial|noderiv|gpl", text):
-        return "summarize"
-    if re.search(r"\bmit\b|apache|bsd|\bisc\b|unlicense|cc0|public.domain|cc-by|mpl|\bown\b", text):
-        return "verbatim"
-    return "summarize"
-
-
-def detect_licence(path):
-    """The licence field of a skill, else a LICENSE file here or up to three folders above."""
-    path = Path(path)
-    own = path / "SKILL.md" if path.is_dir() else path
-    if own.is_file() and own.suffix == ".md":
-        field = frontmatter(own.read_text(encoding="utf-8", errors="replace"))[0].get("license", "")
-        if field and "license" not in field.lower().replace("licensed", ""):
-            return field
-    folder = path if path.is_dir() else path.parent
-    for up in [folder, *list(folder.parents)[:3]]:
-        if up == Path.home() or up == Path(up.anchor):
-            break
-        for f in sorted(up.glob("LICEN[SC]E*")) + sorted(up.glob("COPYING*")):
-            if f.is_file():
-                head = f.read_text(encoding="utf-8", errors="replace")[:3000]
-                return next((name for name, pat in LICENCES if re.search(pat, head, re.I)), "unknown")
-    return "unknown"
 
 
 # ---------------------------------------------------------------- copying
@@ -142,7 +102,7 @@ def register(ws, src, origin, meta, include=None, everything=True):
     rows = read_jsonl(ws.sources_db)
     if any(r["sid"] == sid for r in rows):
         return f"{sid} is already in the corpus ({origin})"
-    licence = meta.get("license") or detect_licence(src)
+    licence = meta.get("license") or detect(src)
     reuse = reuse_mode(licence)
     if reuse == "forbidden":
         append_jsonl(ws.sources_db, {"sid": sid, "origin": origin, "skip": f"licence: {licence}"})
@@ -153,10 +113,14 @@ def register(ws, src, origin, meta, include=None, everything=True):
     row = {"sid": sid, "origin": origin, "kind": meta.get("kind") or guess_kind(src), "title": meta.get("title") or Path(src).name,
            "date": meta.get("date", ""), "version": meta.get("version", ""), "license": licence, "reuse": reuse,
            "files": copied, "added": time.strftime("%Y-%m-%d")}
+    stricter = parts(src, licence)
+    if stricter:
+        row["parts"] = stricter
     if meta.get("commit"):
         row["commit"] = meta["commit"]
     append_jsonl(ws.sources_db, row)
     note = f"; skipped {len(skipped)}: " + ", ".join(f"{a} ({b})" for a, b in skipped[:5]) if skipped else ""
+    note += f"; in new words only: {', '.join(f'{k} ({v[:60]})' for k, v in stricter.items())}" if stricter else ""
     return f"{sid} {row['kind']} '{row['title']}' files={copied} licence={licence} reuse={reuse}{note}"
 
 
@@ -282,7 +246,7 @@ def discover_local(terms, extra_roots, limit):
             matched += s > 0
         if matched:
             size = sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) // 4 if path.is_dir() else tokens(text)
-            rows.append((score * matched / len(words), kind, size, detect_licence(path), str(path), " ".join(desc.split())[:110]))
+            rows.append((score * matched / len(words), kind, size, detect(path), str(path), " ".join(desc.split())[:110]))
     rows.sort(key=lambda r: -r[0])
     lines = ["score\tkind\ttokens\tlicence\tpath\tdescription"]
     lines += ["\t".join([f"{r[0]:.1f}", *map(str, r[1:])]) for r in rows[:limit]]
@@ -354,13 +318,20 @@ def add_github(ws, slug, sub, include, meta):
         src = clone / sub if sub else clone
         if not src.exists():
             raise ForgeError(f"{sub} not found in {slug}")
-        licence = meta.get("license") or detect_licence(src)
-        if licence == "unknown":
-            licence = detect_licence(clone)
+        licence = meta.get("license") or detect(src)
         whole = src.is_file() or (src / "SKILL.md").exists()
         meta = dict(meta, commit=commit, date=meta.get("date") or date, license=licence,
                     title=meta.get("title") or slug + (f"/{sub}" if sub else ""), kind=meta.get("kind") or guess_kind(src))
         return register(ws, src, f"https://github.com/{slug}" + (f"/tree/{commit}/{sub}" if sub else ""), meta, include, whole)
+
+
+def trust(ws, sid):
+    """The user read what the gate withheld and wants it: from the next ingest on, passages of this source are labelled only."""
+    rows = read_jsonl(ws.sources_db)
+    if not any(r["sid"] == sid and not r.get("skip") for r in rows):
+        raise ForgeError(f"no source {sid}")
+    write_jsonl(ws.sources_db, [{**r, "trusted": True} if r["sid"] == sid else r for r in rows])
+    return f"{sid}: the gate labels its passages and withholds none; run ingest again"
 
 
 def list_sources(ws):

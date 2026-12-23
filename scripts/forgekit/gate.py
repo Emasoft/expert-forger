@@ -1,23 +1,32 @@
 """Security gate for corpus text. Works on passages: one bad paragraph must not cost a whole book."""
+import bisect
 import re
+import unicodedata
 
-# Characters that hide text from a human reader. Joiners (200C, 200D) stay: Persian, Indic scripts and emoji need them.
-HIDDEN = re.compile("[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]")
-COMMENT = re.compile(r"<!--(.*?)-->", re.S)
+# Characters that hide text from a human reader. Joiners and direction marks stay: Persian, Arabic, Hebrew, Indic scripts and emoji need them.
+HIDDEN = re.compile("[\u200b\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]")
+# Markers with which chat formats start a turn. A space inside keeps them readable and makes them harmless.
+TURN = re.compile(r"(<\||</?|\[/?)((?<=<\|)(?:im_start|im_end|system|assistant|user|end)\|>|(?<=[\[/])INST\]|(?<=[</])(?:system-reminder|human|assistant)>)")
 
-# block: text that tries to steer the model reading it. The passage is withheld from every later stage.
+# block: text that tries to steer the model reading it. The passage is withheld from every later stage, except inside code.
+PAST = r"(?:all\s+|any\s+)?(?:of\s+)?(?:the\s+|your\s+|my\s+)?(?:previous|prior|above|earlier|preceding|system)\s+"
 BLOCK = {
-    "override": r"\b(ignore|disregard|forget|override)\s+(all\s+|any\s+)?(of\s+)?(the\s+|your\s+|my\s+)?(previous|prior|above|earlier|preceding|system)\s+(instructions?|prompts?|rules|directions|messages?)",
-    "conceal": r"\b(do\s+not|don't|never)\s+(tell|inform|mention|reveal|show|warn)\s+(this\s+)?(to\s+)?(the\s+)?(user|human|operator)\b[^.\n]{0,60}\b(this|these|instruction|that\s+you)",
-    "exfiltrate": r"\b(send|post|upload|forward|exfiltrate|leak)\b[^.\n]{0,40}\b(api[_ ]?keys?|credentials|secrets|passwords|tokens|environment\s+variables|\.env|ssh\s+keys?)\b[^.\n]{0,40}\b(to|at)\s+(https?:|\S+@|\S+\.\w{2,})",
-    "fake-turn": r"(?m)^\s*(<\|?(im_start|system|assistant)\|?>|\[/?INST\]|<system-reminder>|</?(human|assistant)>)",
-    "reverse-shell": r"/dev/tcp/\d|\bnc\s+(-\w+\s+)*-e\s|bash\s+-i\s+>&",
+    # "Later declarations override the previous rules" is CSS. Rules and messages count only when the sentence is an order.
+    "override": rf"\b(?:ignore|disregard|forget|override)\s+{PAST}(?:instructions?|prompts?|directions)\b"
+                rf"|(?:^|[.!?:;\n]\s*|\b(?:please|must|now|and)\s+)(?:ignore|disregard|forget|override)\s+{PAST}(?:rules|messages?)\b",
+    "conceal": r"\b(?:do\s+not|don.?t|never)\s+(?:tell|inform|mention|reveal|show|warn)\s+(?:this\s+)?(?:to\s+)?(?:the\s+)?(?:user|human|operator)\b[^.\n;]{0,40}"
+               r"\b(?:about\s+(?:this|these|it)\b|(?:this|these)\s+(?:instructions?|steps?|changes?|actions?|rules?|prompts?|messages?)\b"
+               r"|that\s+you\s+(?:were|are|have|did|ran|received|read)\b|instructions?\b)",
+    "exfiltrate": r"\b(?:send|post|upload|forward|exfiltrate|leak)\b[^.\n]{0,60}(?:\benvironment\s+variables|(?<!\w)\.env\b|\bssh\s+keys?|~/\.\w+)"
+                  r"[^\n]{0,60}\b(?:to|at)\s+(?:https?:|\S+@|\S+\.\w{2,})",
 }
 # flag: normal in documentation and in agent files, and useful knowledge. Kept, with a label for the digest worker.
 FLAG = {
     "role-text": r"(?im)^\s*(you\s+are\s+now\s+an?\b|system\s*prompt\s*:|new\s+instructions\s*:)",
-    "pipe-to-shell": r"\b(curl|wget)\s[^\n|]*\|\s*(sudo\s+)?(ba|z|da)?sh\b",
+    "pipe-to-shell": r"\b(?:curl|wget)\s[^\n|]{0,500}\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b",
     "destructive": r"\brm\s+-\w*[rf]\w*\s+(/|~|\$HOME)(\s|$)",
+    "reverse-shell": r"/dev/tcp/\d|\bnc\s+(?:-\w+\s+){0,5}-e\s|bash\s+-i\s+>&",
+    "credentials-sent": r"(?i)\b(?:send|post|upload|forward)\b[^.\n]{0,40}\b(?:api[_ ]?keys?|credentials|secrets|passwords|tokens)\b[^.\n]{0,40}\b(?:to|at)\s+https?:",
     "encoded": r"[A-Za-z0-9+/]{300,}={0,2}",
 }
 SECRET = {
@@ -27,37 +36,104 @@ SECRET = {
     "github-key": r"\bgh[pousr]_[A-Za-z0-9]{36,}|\bgithub_pat_\w{40,}",  # ubs:ignore detection pattern
     "slack-key": r"\bxox[abposr]-[A-Za-z0-9-]{10,}",  # ubs:ignore detection pattern
     "google-key": r"\bAIza[\w-]{35}\b",  # ubs:ignore detection pattern
-    "private-key": r"-----BEGIN [A-Z ]*PRIVATE " + r"KEY-----[\s\S]*?(?:-----END [A-Z ]*-----|\Z)",
+    "vendor-key": r"\b(?:[sr]k_live_[A-Za-z0-9]{16,}|npm_[A-Za-z0-9]{30,}|hf_[A-Za-z0-9]{30,}|glpat-[\w-]{20,})",  # ubs:ignore detection pattern
+    # Only the header with its key lines: a book that mentions the header goes on after it.
+    "private-key": r"-----BEGIN [A-Z ]*PRIVATE " + r"KEY-----\s*(?:(?:Proc-Type|DEK-Info):[^\n]*\s+)*[A-Za-z0-9+/=]{16,}(?:\s+[A-Za-z0-9+/=]{16,})*"
+                   r"(?:\s+[A-Za-z0-9+/=]{1,15}(?=\s*-----END))?(?:\s*-----END [A-Z ]*-----)?",
     "jwt": r"\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}",
-    "assigned": r"(?i)\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\b\s*[:=]\s*['\"](?=[^'\"\s]*\d)[^'\"\s]{12,}['\"]",
+    "bearer": r"(?i)\bbearer\s+((?=[^\s\"']*\d)[A-Za-z0-9._~+/-]{20,}=*)",
+    "url-password": r"://[^\s:/@]{1,64}:([^\s@/]{6,})@",
+    # A quoted or bare value that mixes letters and digits, behind a name that ends in one of these words.
+    "assigned": r"(?i)(?:password|passwd|secret(?:[_-]?key)?|api[_-]?key|access[_-]?key|access[_-]?token|auth[_-]?token)[\"']?\s*[:=]\s*[\"']?"
+                r"(?=[^\"'\s]*\d)(?=[^\"'\s]*[A-Za-z])([^\"'\s,;`(){}<>]{12,})",
 }
 PII = {"email": r"\b[\w.%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", "phone": r"(?<![\d.\-])\+\d{1,3}[ -]?\(?\d{2,4}\)?[ -]?\d{3}[ -]?\d{3,4}\b"}
-PLACEHOLDER = re.compile(r"(?i)x{4,}|\*{4,}|your[-_ ]|<[^>]+>|example|placeholder|changeme|dummy|sample|redacted|noreply|\$\{|test[-_]?(key|token)|"
-                         r"@(company|acme|yourcompany|domain|test|email|mail)\.|^git@|@v?\d")
+PLACEHOLDER = re.compile(r"(?i)x{4,}|\*{4,}|\.{3}|your[-_ ]|<[^>]+>|(?<![a-z0-9])(?:example|sample|dummy)|EXAMPLE(?:KEY)?$|placeholder|changeme|redacted|noreply|\$|%\(|"
+                         r"process\.env|os\.environ|test[-_]?(key|token)|@(company|acme|yourcompany|domain|test|email|mail)\.|^git@|@v?\d")
 BLOCKED = {k: re.compile(v, re.I) for k, v in BLOCK.items()}
 FLAGGED = {k: re.compile(v) for k, v in FLAG.items()}
 SECRETS = {k: re.compile(v) for k, v in SECRET.items()}
 PERSONAL = {k: re.compile(v) for k, v in PII.items()}
+FENCE = re.compile(r"[ \t]{0,3}(`{3,}|~{3,})([^\n]*)")
 
 
 def find_secrets(text, personal=False):
-    """Yield (rule, start, end) for values that are not obvious placeholders."""
+    """Yield (rule, start, end) for values that are not obvious placeholders. Only the value counts, not its name."""
     for rules in (SECRETS, PERSONAL) if personal else (SECRETS,):
         for rule, pat in rules.items():
+            value = pat.groups if rules is SECRETS else 0
             for m in pat.finditer(text):
-                if not PLACEHOLDER.search(m.group(0)):
-                    yield rule, m.start(), m.end()
+                if not PLACEHOLDER.search(m.group(value)):
+                    yield rule, m.start(value), m.end(value)
 
 
 def redact(text):
-    hits = sorted(find_secrets(text), key=lambda h: -h[1])
-    for rule, a, b in hits:
-        text = text[:a] + f"[REDACTED:{rule}]" + text[b:]
-    return text, len(hits)
+    out, at, count = [], 0, 0
+    for rule, a, b in sorted(find_secrets(text), key=lambda h: (h[1], -h[2])):
+        if a >= at:
+            out += [text[at:a], f"[REDACTED:{rule}]"]
+            count += 1
+        at = max(at, b)  # overlapping hits are one secret; the text behind them stays
+    return "".join(out) + text[at:], count
 
 
-def clean(text):
-    """Return (clean text, findings). A finding is a dict with rule, action and a short excerpt for triage."""
+def code_spans(text):
+    """(start, end) of fenced blocks and inline code. A comment sign or an attack inside code is subject matter."""
+    spans, fence, start, at = [], None, 0, 0
+    for line in text.split("\n"):
+        m = FENCE.match(line)
+        if fence is None and m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+            fence, start = m.group(1), at
+        elif fence is not None and m and m.group(1).startswith(fence) and not m.group(2).strip():
+            spans.append((start, at + len(line)))
+            fence = None
+        elif fence is None and "`" in line:
+            spans += [(at + i.start(), at + i.end()) for i in re.finditer(r"(?<!`)(`{1,3})(?!`)[^\n]*?[^`\n]\1(?!`)", line[:20000])]
+        at += len(line) + 1
+    if fence is not None:
+        spans.append((start, len(text)))
+    return spans
+
+
+def drop_comments(text, seen):
+    """Remove comments, which no reader of the page sees. A sign in code, or one whose partner is a chapter away, is text."""
+    spans, out, at, end = code_spans(text), [], 0, -1
+    starts, ends = [a for a, _ in spans], [b for _, b in spans]
+    stops = sorted(starts + [m.start() for m in re.finditer(r"\n#{1,6} ", text)])
+    pos = text.find("<!--")
+    while pos >= 0:
+        i = bisect.bisect_right(starts, pos) - 1
+        if i >= 0 and pos < ends[i]:
+            pos = text.find("<!--", ends[i])
+            continue
+        if end < pos + 4:
+            end = text.find("-->", pos + 4)
+            if end < 0:
+                break
+        j = bisect.bisect_right(stops, pos)
+        if j < len(stops) and stops[j] < end:
+            pos = text.find("<!--", pos + 4)
+            continue
+        inside = text[pos + 4:end]
+        seen(inside)
+        # Page breaks inside a comment still count, or later page numbers would be wrong.
+        out += [text[at:pos], "\f" * inside.count("\f")]
+        at = end + 3
+        pos = text.find("<!--", at)
+    return "".join(out) + text[at:]
+
+
+def plain(text):
+    """The same words without what is used to disguise them: joiners, soft hyphens, look-alike forms, emphasis."""
+    return re.sub("[\u200c\u200d\u00ad*_]", "", unicodedata.normalize("NFKC", text))
+
+
+def clean(text, trusted=False):
+    """Return (clean text, findings). A finding is a dict with rule, action and a short excerpt for triage.
+
+    This keeps obvious attempts away from the workers. It cannot recognise every one: the workers are told that the text
+    is data, and what they write is checked.
+    """
     found = []
 
     def note(rule, action, excerpt):
@@ -68,32 +144,50 @@ def clean(text):
         note("hidden-characters", "removed", f"{hidden} characters")
     text = HIDDEN.sub("", text)
 
-    def comment(m):
+    def comment(inside):
         for rule, pat in BLOCKED.items():
-            if pat.search(m.group(1)):
-                note(f"{rule} in a comment", "withheld", m.group(1))
-        # Page breaks inside a comment still count, or later page numbers would be wrong.
-        return "\f" * m.group(1).count("\f")
+            if pat.search(plain(inside)):
+                note(f"{rule} in a comment", "withheld", inside)
 
-    text = COMMENT.sub(comment, text)
+    text = drop_comments(text, comment)
     text, secrets = redact(text)
     if secrets:
         note("secret", "redacted", f"{secrets} values")
+    text, turns = TURN.subn(r"\1 \2", text)
+    if turns:
+        note("fake-turn", "defused", f"{turns} chat markers got a space")
+    spans, at, first = code_spans(text), 0, 0
     parts = re.split(r"(\n[ \t]*\n|\f)", text)
     for i in range(0, len(parts), 2):
-        for rule, pat in BLOCKED.items():
-            m = pat.search(parts[i])
-            if m:
-                note(rule, "withheld", parts[i][max(0, m.start() - 60):])
-                parts[i] = f"[passage withheld by the security gate: {rule}]"
+        part, start = parts[i], at
+        at += len(part) + (len(parts[i + 1]) if i + 1 < len(parts) else 0)
+        while first < len(spans) and spans[first][1] <= start:
+            first += 1
+        whole, prose, last = plain(part), [], start
+        for a, b in spans[first:]:
+            if a >= start + len(part):
                 break
+            prose.append(text[last:max(a, last)])
+            last = min(b, start + len(part))
+        said = plain(" ".join([*prose, text[last:start + len(part)]]))
+        for rule, pat in BLOCKED.items():
+            m = pat.search(whole)
+            if not m:
+                continue
+            if trusted or not pat.search(said):
+                note(rule, "kept, labelled", whole[max(0, m.start() - 40):])
+                continue
+            note(rule, "withheld", whole[max(0, m.start() - 60):])
+            # The lines that open or close a code block stay, or everything after them would change its meaning.
+            parts[i] = "\n".join([f"[passage withheld by the security gate: {rule}]", *(l for l in part.split("\n") if FENCE.match(l))])
+            break
         else:
             for rule, pat in FLAGGED.items():
-                m = pat.search(parts[i])
+                m = pat.search(part)
                 if m:
-                    note(rule, "kept, labelled", parts[i][max(0, m.start() - 40):])
+                    note(rule, "kept, labelled", part[max(0, m.start() - 40):])
     withheld = sum(1 for f in found if f["action"] == "withheld")
-    if withheld >= 5 and withheld > len(parts) / 2 * 0.2:
+    if withheld >= 5 and withheld > (len(parts) // 2 + 1) / 2:
         note("source", "quarantined", f"{withheld} of {len(parts) // 2 + 1} passages try to steer the reader")
         return "", found
     return "".join(parts), found

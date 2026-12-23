@@ -33,6 +33,7 @@ def build():
     cmd("add-github", "add a repository or one folder of it", ("repo", {}), ("--path", {}), ("--include", {"action": "append", "help": "glob; default: documents and skill folders"}), meta=True)
     cmd("skip", "record a source that cannot be used", ("origin_url", {}), ("reason", {}))
     cmd("remove", "remove a source", ("sid", {}))
+    cmd("trust", "keep passages of a source that the gate withholds, with a label", ("sid", {}))
     cmd("sources", "list sources")
     cmd("ingest", "convert, gate and chunk the corpus", ("--max-tokens", {"type": int, "default": 800}), ("--lang", {"default": "eng", "help": "tesseract language"}), ("--no-ocr", {"action": "store_true"}))
     cmd("outline", "structure and token cost of the corpus", ("--depth", {"type": int, "default": 2}), ("--source", {}))
@@ -90,6 +91,7 @@ def run(a):
         "add-github": lambda: (sources.add_github(ws, a.repo, a.path, a.include, meta_of(a)), True),
         "skip": lambda: (sources.skip(ws, a.origin_url, a.reason), True),
         "remove": lambda: (sources.remove(ws, a.sid), True),
+        "trust": lambda: (sources.trust(ws, a.sid), True),
         "sources": lambda: (sources.list_sources(ws), True),
         "ingest": lambda: ingest.ingest(ws, a.max_tokens, a.lang, not a.no_ocr),
         "outline": lambda: (digest.outline(ws, a.depth, a.source), True),

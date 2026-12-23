@@ -200,9 +200,13 @@ def validate(root, strict=False, run_official=True):
     for f in ("README.md", "LICENSE"):
         if not (root / f).exists():
             rep.warnings.append(f"{f}: missing")
+    # In a checkout, what git ignores never reaches a user: the file manager writes such files again and again.
+    ignored = set((root / ".gitignore").read_text(encoding="utf-8").split()) if (root / ".git").exists() and (root / ".gitignore").exists() else set()
     for path in sorted(root.rglob("*")):
         inside = path.relative_to(root).parts
         if any(p.endswith("_dev") or p in (".janitor", ".claude", "forge") or (p in JUNK and p == ".git") for p in inside):
+            continue
+        if path.name in JUNK and path.name in ignored:
             continue
         if path.name in JUNK:
             rep.error(path, "does not belong in a plugin")
