@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from .core import ForgeError, log_check, read_json, read_jsonl, read_map, write_json, write_text
-from .digest import OUT, check_atoms, check_merge, firm_ids, no_news, open_questions, pending, to_confirm, unconfirmed, unfounded, unpacked
+from .digest import OUT, check_atoms, check_merge, compared, firm_ids, no_news, open_questions, pending, to_confirm, unconfirmed, unfounded, unpacked
 from .draft import check_draft, check_overlap
 from .exam import field_gaps, field_rows, no_field
 from .validate import validate
@@ -132,7 +132,7 @@ def stages(ws):
         ("TOPICS", any(ws.topics.glob("*.md")) and newest(ws.topics) >= max([newest(p) for p in ws.atom_files.glob("*.jsonl")] or [0]), "expert-forge topics"),
         ("MERGE", check(check_merge), "merge topics, then expert-forge check-merge"),
     ]
-    # Confirm before the merge: a merge is the expensive step, and an official page changes it. New firm statements on a topic settle it.
+    # Confirm before the merge: a merge is the expensive step, and an official page changes it.
     if all(done for _, done, _ in rows[:6]):
         open_topics = to_confirm(ws)
         if open_topics:
@@ -234,9 +234,10 @@ def audit(ws, plugin):
     gaps += [f"- {k} needed {n} fix loops" + (" and did not pass" if n > MAX_LOOPS else "") for k, n in loops.items()]
     out += ["", "## Gaps", "", *(gaps or ["- None recorded."]), ""]
     gone = {line.split("\t")[0].strip() for p in ws.merged.glob("*.dropped.tsv") for line in p.read_text(encoding="utf-8").splitlines()}
-    weak = unconfirmed(ws) - gone  # a statement the merge overruled is no longer part of the expert
+    gone |= {one for t in topics for one, (verdict, *_) in compared(ws, t["topic"]).items() if verdict == "same"}
+    weak = unconfirmed(ws) - gone  # overruled in the merge, or confirmed there by a firm statement
     rows = [f"- {t['title']}: {' '.join(a['text'].split())}" for t in topics for a in atoms if a["topic"] == t["topic"] and a["id"] in weak and a["value"] == "high"]
     if rows:
-        out += ["## Not confirmed", "", "High-value statements that only community sources make. The references mark them.", "", *rows, ""]
+        out += ["## Not confirmed", "", "High-value statements in the expert that only community sources make. Its texts mark them.", "", *rows, ""]
     write_text(plugin / "AUDIT.md", "\n".join(out))
     return f"{plugin / 'AUDIT.md'}: {len(results)} checks, {len(gaps)} gaps"

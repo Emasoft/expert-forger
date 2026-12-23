@@ -45,7 +45,7 @@ expert-forge topics
 ```
 Read the table; `firm` counts statements from official, standard, changelog, book or paper sources. A core topic without knowledge stops the run: find a source (skill `forge-source`), or change the map with the user. Split a topic with more than 3 packets in the map.
 
-`UNCONFIRMED` lines name topics whose high-value values and rules only community sources give. Skills and tutorials copy each other's mistakes and keep old workarounds, so confirm before you merge: `status` asks for it once. Read `<ws>/unconfirmed.md`, search one official page per topic that settles its statements, `add` it with `--kind official`, then `ingest`, `packets`, digest and `topics` again. For a core topic without any firm source `status` asks up to three times. If none exists: `expert-forge accept vacuum 0 "no official text on this"`. What stays unconfirmed is marked in the references; the high-value part is listed in the audit.
+`UNCONFIRMED` lines name topics whose high-value values and rules only community sources give. Skills and tutorials copy each other's mistakes and keep old workarounds, so confirm before you merge. `status` asks for it on core and common topics until each such statement has a firm one on the same matter. Read `<ws>/unconfirmed.md`, search one official page per topic that settles its statements, `add` it with `--kind official`, then `ingest`, `packets`, digest and `topics` again. For what no official page covers: `expert-forge accept vacuum 0 "no official text on this"`. What stays unconfirmed is marked in the expert; the high-value part is listed in the audit.
 
 `NO CHANGELOG`: add the release notes of the newest version, or old advice stays in force.
 
@@ -55,7 +55,7 @@ Start one `forge-merger` per topic: read `<ws>/topics/vacuum.md` (all parts), wr
 ```bash
 expert-forge check-merge
 ```
-Send the complaints of a failed topic back to a merger with the same paths. High-value statements dropped for a reason other than duplication deserve your look: grep their ids in `atoms.jsonl`. Read each `note`: `kept beside` gives the merger's reason for keeping a community statement next to a firm one. If both cannot be followed at the same time, send the topic back.
+Send the complaints of a failed topic back to a merger with the same paths. High-value statements dropped for a reason other than duplication deserve your look: grep their ids in `atoms.jsonl`. Read each `note`: `kept beside` gives the merger's reason for keeping a community statement next to a firm one. If both cannot be followed at the same time, send the topic back. `shown as confirmed` names community statements cited beside a firm one without a verdict: compare the texts.
 
 The mergers also say which questions of the map stay open. `status` goes back to SOURCES while a core question is open: search for exactly what is missing (skill `forge-source`), digest it, merge that topic again. Count each round with `expert-forge bump SOURCES`. If no source exists, `expert-forge accept vacuum 2 "no source gives a threshold"`. Open questions go into the expert's limits and into the audit.
 

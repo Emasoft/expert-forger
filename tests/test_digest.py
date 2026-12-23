@@ -181,6 +181,20 @@ class Merge(ForgeCase):
                                   "Named prepared statements break under transaction-mode pooling: the next request can land on a different connection.")):
             self.assertEqual(digest.counterparts([*rows, {"id": f"c{i}", "text": text}], {"f1", "f2"}), [(f"c{i}", ["f1"])], text)
 
+    def test_the_audit_lists_only_what_stays_unconfirmed(self):
+        write_text(self.ws.atoms, self.ws.atoms.read_text().replace('"value": "low"', '"value": "high"'))
+        write_text(self.ws.out / "x/.claude-plugin/plugin.json", "{}")
+
+        def listed(*merge, **kw):
+            self.merged(*merge, **kw)
+            audit.audit(self.ws, self.ws.out / "x")
+            return "factor to 0.05 on large tables" in (self.ws.out / "x/AUDIT.md").read_text()
+
+        apart = f"Use 0.01. <!-- a:{self.one} -->\n\nSome use 0.05. <!-- a:{self.two} -->"
+        self.assertTrue(listed(apart))
+        self.assertFalse(listed(f"Use 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled by {self.one}\n"))
+        self.assertFalse(listed(f"Both. <!-- a:{self.one},{self.two} -->"))
+
     def test_the_same_words_in_an_official_source_confirm(self):
         self.assertEqual(digest.firm_ids(self.ws), {self.one})
         official = read_jsonl(self.ws.sources_db)[0]["sid"]
@@ -364,7 +378,12 @@ class Progress(ForgeCase):
         self.ingest()
         self.packets()
         chunk = read_json(self.ws.packets / "p002.json")["chunks"][0]
-        write_text(self.ws.atom_files / "p002.jsonl", json.dumps({**row, "chunk": chunk, "topic": "indexes", "text": "The manual recommends a partial index.", "quote": "The manual recommends a partial index"}) + "\n")
+        first = {**row, "chunk": chunk, "topic": "indexes", "quote": "The manual recommends a partial index"}
+        write_text(self.ws.atom_files / "p002.jsonl", json.dumps({**first, "text": "The manual has a chapter on something else."}) + "\n")
+        digest.check_atoms(self.ws)
+        digest.topic_packets(self.ws, 9000)
+        self.assertEqual(self.next(), "NEXT SOURCES", "any official statement on the topic is not enough")
+        write_text(self.ws.atom_files / "p002.jsonl", json.dumps({**first, "text": "The manual recommends a partial index for sparse indexes."}) + "\n")
         digest.check_atoms(self.ws)
         digest.topic_packets(self.ws, 9000)
         self.assertEqual(self.next(), "NEXT MERGE")
