@@ -1,10 +1,10 @@
 ---
 trdd-id: 0UZBMRMV
 title: Stop the gate from withholding ordinary documentation
-column: todo
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:27:44+0100
-updated: 2026-12-23T12:56:50+0100
+updated: 2026-12-23T13:53:14+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:27:44+0100
 priority: 1
+implementation-commits: [ae00588]
 ---
 
 # Stop the gate from withholding ordinary documentation
@@ -34,10 +35,12 @@ Finding I-04 of the security audit adds: OAuth and API key instructions, chat fo
 do not apply block rules inside code; require imperative/sentence-start forms and "instructions|prompt" for override; quarantine only on several distinct rules.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:27:44+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T13:53:11+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-23T13:53:14+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column dev).
