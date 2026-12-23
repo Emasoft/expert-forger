@@ -4,7 +4,7 @@ title: Run a complete forge with the plugin's own agents
 column: dev
 status: tasked
 created: 2026-12-23T11:49:41+0100
-updated: 2026-12-23T23:30:29+0100
+updated: 2026-12-23T23:35:55+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: spike
@@ -49,3 +49,5 @@ How the limit is counted: new input + output + a tenth of the cache re-reads, at
 - Second run, started 2026-12-23 about 23:24 as background session e8711102 on the same workspace (/tmp/ef-sqlite), after 3,771,432 weighted tokens. A guard (/tmp/ef-num/guard3.py) stops it 3,000,000 weighted tokens later. The start prompt says that the run is resumed; the other conditions are the same.
 - Limits of the measurement: MAP to DRAFT ran on the plugin before f4769db, the rest runs on 96b4a58 or later. So the figures of both sessions are kept apart in the report and the README, and no figure is given as the cost of one uninterrupted run. The computer was overloaded (load average 174 to 191 on 14 cores), which can cause retries.
 - Correction: the six refused statements are unsettled under the new check, not all lost. The first forger noted that it put one back by hand and that others cover the four claims called wrong by the second reader. What was really lost is counted when the run has settled them.
+- 2026-12-23, the six refused statements compared by the main agent with the kept ones: all six were given up by the forger with a reason, none corrected. Three are covered by kept statements (r1f85a0fd, r465800ff, and rf452690a except for one detail), one is replaced by a newer rule (rb9787218), one claimed more than its source (rd6cac793), one is covered in part (r988d61d3). No whole statement was lost in the end. Missing details: the rowid as last tie-breaker of an index, and MASK bit 0x02 as a condition of PRAGMA optimize. So the check caught no large loss in this run; what it adds is a recorded decision for each.
+- Changed for GYIGEP8Y but never loaded in a live session: plugin-structure, command-development, agent plugin-validator. Load them once after the run. The state of the second run exists only in /tmp/ef-sqlite until the run ends and is copied to scripts_dev/.
