@@ -167,6 +167,10 @@ def audit(ws, plugin):
     gaps += [f"- Proposed topic left out as outside the field: {k.removeprefix('new:')}" for k, v in aliases.items() if v == OUT]
     if "exam-score" not in results:
         gaps.append("- The expert was not examined: its competence is unproven.")
+    refused = Counter(r["why"].split(":")[0] for r in read_jsonl(ws.root / "rejected.jsonl"))
+    if refused:
+        gaps.append(f"- Statements refused by the evidence check: {sum(refused.values())} ({'; '.join(f'{k} x{n}' for k, n in refused.most_common(4))}). "
+                    "Corrected versions, if any, are among the statements kept.")
     loops = read_json(ws.loops) if ws.loops.exists() else {}
     gaps += [f"- {k} needed {n} fix loops" + (" and did not pass" if n > MAX_LOOPS else "") for k, n in loops.items()]
     out += ["", "## Gaps", "", *(gaps or ["- None recorded."]), ""]

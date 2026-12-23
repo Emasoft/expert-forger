@@ -1,10 +1,10 @@
 ---
 trdd-id: BZJKBEMO
 title: Loss-free ingestion of books, documents, skills and code with stable provenance
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T00:34:49+0100
-updated: 2026-12-23T00:34:49+0100
+updated: 2026-12-23T01:36:50+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -39,3 +39,4 @@ One `ingest` step: read-only converters (standard library first; pdftotext, tess
 ## Approval log
 
 - 2026-12-23T00:34:49+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T01:36:50+0100 — column → dev by user.

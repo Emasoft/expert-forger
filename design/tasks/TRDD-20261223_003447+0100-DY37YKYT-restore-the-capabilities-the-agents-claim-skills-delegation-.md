@@ -1,10 +1,10 @@
 ---
 trdd-id: DY37YKYT
 title: Restore the capabilities the agents claim (skills, delegation, arguments)
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T00:34:47+0100
-updated: 2026-12-23T00:34:47+0100
+updated: 2026-12-23T01:36:48+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -39,3 +39,4 @@ Give the orchestrator `Skill` and `Agent`; use `$ARGUMENTS`/`$0` in commands; re
 ## Approval log
 
 - 2026-12-23T00:34:47+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T01:36:48+0100 — column → dev by user.

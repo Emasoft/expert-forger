@@ -29,6 +29,7 @@ class Atoms(ForgeCase):
     def rejected(self, **kw):
         self.write(self.atom(**kw))
         self.assertFalse(digest.check_atoms(self.ws)[1])
+        self.assertTrue(read_jsonl(self.ws.root / "rejected.jsonl"))
         return read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")[0]["why"]
 
     def test_good_atom_is_kept(self):

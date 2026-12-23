@@ -1,10 +1,10 @@
 ---
 trdd-id: BYSM1LOR
 title: Refresh the bundled authoring skills and cut standing token cost
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T00:35:01+0100
-updated: 2026-12-23T00:35:01+0100
+updated: 2026-12-23T01:37:06+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: refactor
@@ -35,3 +35,4 @@ Correct facts in place against the current docs, record every change in NOTICE. 
 ## Approval log
 
 - 2026-12-23T00:35:01+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T01:37:06+0100 — column → dev by user.

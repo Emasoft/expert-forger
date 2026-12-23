@@ -34,7 +34,7 @@ The check ties each statement to its source: exact quote, numbers present, every
 ```bash
 expert-forge audit-list --share 0.3
 ```
-Start one `forge-verifier` per listed packet: read the packet and `<ws>/atoms.jsonl`, write `<ws>/atoms/p001.verify.jsonl`. Run `check-atoms` again. If verifiers add more than about 15% to their packets, the first reading was thin: run them on all packets (`--share 1`).
+Start one `forge-verifier` per listed packet: read `<ws>/packets/p001.md` and `<ws>/kept/p001.jsonl`, write `<ws>/atoms/p001.verify.jsonl`. Run `check-atoms` again. If verifiers add more than about 15% to their packets, the first reading was thin: run them on all packets (`--share 1`).
 
 ## 4. Topics
 ```bash

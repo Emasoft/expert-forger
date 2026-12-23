@@ -224,6 +224,8 @@ def check_atoms(ws):
         reject_file = ws.atom_files / f"{packet['id']}.rejects.jsonl"
         if rejects:
             write_jsonl(reject_file, rejects)
+            for r in rejects:  # kept for the audit: the packet's own file is replaced at the next check
+                append_jsonl(ws.root / "rejected.jsonl", {"packet": packet["id"], **r})
         else:
             reject_file.unlink(missing_ok=True)
         if rejects or missing:
@@ -235,6 +237,10 @@ def check_atoms(ws):
         kept.pop(aid, None)
     rows = list(kept.values())
     write_jsonl(ws.atoms, rows)
+    # One file per packet, so that a verifier pays for its own statements only.
+    for f in ws.packets.glob("p*.json"):
+        mine = set(read_json(f)["chunks"])
+        write_jsonl(ws.root / "kept" / f"{f.stem}.jsonl", [a for a in rows if a["chunk"] in mine])
     count = Counter(a["topic"] for a in rows)
     fresh = sorted(t for t in count if t.startswith("new:"))
     lines.insert(0, f"atoms {len(rows)}; dropped by verifiers {len(dropped)}; packets needing work {bad}")

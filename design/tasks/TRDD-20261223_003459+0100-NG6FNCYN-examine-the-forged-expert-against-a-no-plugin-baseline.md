@@ -1,10 +1,10 @@
 ---
 trdd-id: NG6FNCYN
 title: Examine the forged expert against a no-plugin baseline
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T00:34:59+0100
-updated: 2026-12-23T00:34:59+0100
+updated: 2026-12-23T01:37:04+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -35,3 +35,4 @@ Nothing measured whether the forged agent is an expert. The rubric gave coverage
 ## Approval log
 
 - 2026-12-23T00:34:59+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T01:37:04+0100 — column → dev by user.
