@@ -108,7 +108,7 @@ def run(a):
         "check-draft": lambda: logged("check-draft (agent and skill text)", draft.check_draft(ws)),
         "check-plugin": lambda: audit.check_plugin(ws, audit.output(ws, a.plugin)),
         "exam-source": lambda: (exam.add_key(ws, a.target, meta_of(a)), True),
-        "exam-check": lambda: exam.check(ws, a.no_field),
+        "exam-check": lambda: logged("exam-check (questions and keys)", exam.check(ws, a.no_field)),
         "exam-sheet": lambda: (exam.sheet(ws), True),
         "exam-export": lambda: (exam.export(ws, audit.output(ws, a.plugin)), True),
         "exam-score": lambda: scored(lambda: exam.score(ws, a.result and Path(a.result), a.expert)),

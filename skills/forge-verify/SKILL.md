@@ -24,7 +24,7 @@ The exam has two parts, scored apart. **Uses its corpus**: questions from verifi
 1. Start `forge-examiner`: read `<ws>/map.tsv`, `<ws>/atoms.jsonl` and `<ws>/topics/`, write `<ws>/exam/questions.jsonl`.
 2. For each core topic, and each common topic that rests on skills or tutorials only, search the web for one official page that is not in the corpus: `expert-forge exam-source <url> --kind official --version 17`. Books, papers and standards count too. The command refuses a page the corpus holds. Do not read these pages, and never add them to the corpus afterwards: they would stop testing it.
 3. Start another `forge-examiner` with the words "field exam": read `<ws>/map.tsv`, `<ws>/brief.json` and `<ws>/exam/key/packets/`, write `<ws>/exam/field.jsonl`.
-4. `expert-forge exam-check`. A `note: no key found` asks for another page, if one exists. If a field has no official source at all: `exam-check --no-field "reason"`; the audit says so.
+4. `expert-forge exam-check`. A `note: no key found` asks for another page, if one exists. If a topic, or the whole field, has no official source: `exam-check --no-field "reason"`; what was not asked stands in the audit.
 5. When only the keys wait, start `forge-verifier` with the words "key review", `<ws>/exam/key-review.md` to read and `<ws>/exam/key-review.jsonl` to write. Correct or drop the keys it calls wrong, then check again. An exam that fails its check cannot be handed out or scored.
 
 From the hand-out (`exam-sheet` or `exam-export`) on, the questions and the keys are frozen: any later edit voids the answers.

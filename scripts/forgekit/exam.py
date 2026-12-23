@@ -73,7 +73,10 @@ def check(ws, reason=None):
             problems.append(f"topic {t} ({p}) has {count[t]} questions, needs {need}")
     problems += check_field(ws, {t for t, p in topics.items() if p == "common" and t not in solid})
     if not problems:  # a reader is worth its cost only when everything a script can see is right
-        problems += check_meaning(ws, [(q, [k["quote"] for k in q["key"]] if q["set"] == "field" else [f"[{e}] {atoms[e]['text']}" for e in q["evidence"]]) for q in load(ws) if not out_of_field(q)])
+        # The whole key page section goes with each quote: the next sentence can limit or reverse it.
+        pages = {c["id"]: c["text"] for c in read_jsonl(key_space(ws).chunks)}
+        problems += check_meaning(ws, [(q, [f"quote: {k['quote']}" for k in q["key"]] + [f"section {i}: {pages[i]}" for i in dict.fromkeys(k["chunk"] for k in q["key"])] if q["set"] == "field"
+                                        else [f"[{e}] {atoms[e]['text']}" for e in q["evidence"]]) for q in load(ws) if not out_of_field(q)])
     gaps = [f"note: no key found for '{q}': {why}" for q, why in field_gaps(ws)]
     field = sum(q["set"] == "field" for q in load(ws))
     return "\n".join([f"questions {len(seen)}, of which from the map alone {field}; problems {len(problems)}", *problems[:40], *gaps]), not problems
@@ -142,15 +145,16 @@ def field_gaps(ws):
 
 
 def no_field(ws):
-    """Why there are no questions from the map alone; empty once there are some."""
+    """The reason to examine less than the map asks, as given to exam-check."""
     path = ws.exam / "no-field.txt"
-    return path.read_text(encoding="utf-8").strip() if path.exists() and all(r.get("missing") for r in field_rows(ws)) else ""
+    return path.read_text(encoding="utf-8").strip() if path.exists() else ""
 
 
 def check_field(ws, weak):
     """Each field question belongs to a question of the map, and its key is quoted from a key page. `weak`: topics without a firm statement."""
     rows, problems = field_rows(ws), []
-    if no_field(ws) and not rows:
+    excused = bool(no_field(ws))  # topics without any official page exist; the audit names what was not asked
+    if excused and not rows:
         return []
     chunks = {c["id"]: c["text"] for c in read_jsonl(key_space(ws).chunks)}
     problems += [f"key page {sid} is in the corpus too: replace it with exam-source and ask again" for sid in shared(ws)]
@@ -171,7 +175,7 @@ def check_field(ws, weak):
         if bare:
             problems.append(f"{name}: the key demands {', '.join(sorted(bare))}, which its key pages do not contain")
     for t in read_map(ws):
-        if (t["priority"] == "core" or t["topic"] in weak) and t["topic"] not in seen:
+        if (t["priority"] == "core" or t["topic"] in weak) and t["topic"] not in seen and not (excused and any(r.get("topic") == t["topic"] for r in rows)):
             problems.append(f"topic {t['topic']} has no field question: add an official page that is not in the corpus with expert-forge exam-source, start the field exam, or give a reason with exam-check --no-field")
         elif t["priority"] == "core":
             told = {r.get("map") for r in rows if r.get("topic") == t["topic"]}
@@ -251,7 +255,8 @@ def answered(ws, arm):
         raise ForgeError(f"{path} not found: grades without answers prove nothing")
     if path.stat().st_mtime > (ws.exam / "grades.jsonl").stat().st_mtime:
         raise ForgeError(f"{path.name} changed after it was graded; grade it again")
-    parts = re.split(r"(?m)^## +(\S+)[ \t]*$", path.read_text(encoding="utf-8"))
+    known = "|".join(re.escape(q["id"]) for q in load(ws))  # an answer may have headings of its own
+    parts = re.split(rf"(?m)^## +({known})[ \t]*$", path.read_text(encoding="utf-8"))
     return {name: text.strip() for name, text in zip(parts[1::2], parts[2::2])}
 
 

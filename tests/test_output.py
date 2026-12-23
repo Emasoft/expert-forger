@@ -353,6 +353,9 @@ class Exam(Built):
             with self.assertRaisesRegex(ForgeError, why):
                 exam.score(self.ws, None)
 
+        self.answers("## Diagnosis\nToo many dead rows.\n\n## Fix\nLower the factor.")
+        write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps(r) + "\n" for r in good))
+        self.assertTrue(exam.score(self.ws, None)[1], "headings inside an answer belong to it")
         refused("twice for arm b", [*good, {"id": "q2", "arm": "b", "pass": True}])
         refused("bad row", [*good, {"id": "q9", "arm": "a", "pass": True}])
         refused("bad row", [*good, ["q1"]])
@@ -511,6 +514,32 @@ class FieldExam(Built):
         code, text = score(f1=(0, 1), f2=(1, 1), f3=(1, 1), f4=(1, 1))
         self.assertEqual(code, 1)
         self.assertIn("HARM", text)
+
+    def test_a_core_topic_without_official_page_needs_a_reason(self):
+        self.page()
+        self.field()
+        rows = read_jsonl(self.ws.exam / "field.jsonl")
+        write_text(self.ws.exam / "field.jsonl", json.dumps({"topic": "vacuum", "map": 1, "missing": "nobody publishes it"}) + "\n" + json.dumps(rows[1]) + "\n")
+        self.assertIn("vacuum has no field question", exam.check(self.ws)[0])
+        exam.check(self.ws, "no official page on vacuum")
+        self.keys()
+        text, ok = exam.check(self.ws)
+        self.assertTrue(ok, text)
+
+    def test_the_reader_sees_the_text_around_a_quote(self):
+        self.page("# V\n\nA plain VACUUM returns the disk space to the system. That holds only for empty pages at the end of the table.")
+        chunk = read_jsonl(exam.key_space(self.ws).chunks)[0]["id"]
+        write_text(self.ws.exam / "field.jsonl", "".join(json.dumps({"id": f"f{i}", "topic": t, "map": 1, "question": "Does it shrink?", "must": ["it does"],
+                   "key": [{"chunk": chunk, "quote": "VACUUM returns the disk space to the system"}]}) + "\n" for i, t in enumerate(("vacuum", "indexes"))))
+        exam.check(self.ws)
+        self.assertIn("only for empty pages at the end", (self.ws.exam / "key-review.md").read_text())
+
+    def test_a_field_question_covers_a_common_topic(self):
+        """One stray official statement on a topic must not force a corpus question about it."""
+        write_text(self.ws.atoms, self.ws.atoms.read_text() + json.dumps({**read_jsonl(self.ws.atoms)[0], "id": "a2", "topic": "indexes"}) + "\n")
+        self.page()
+        text, ok = self.field()
+        self.assertTrue(ok, text)
 
     def test_every_core_question_is_asked_or_marked(self):
         write_text(self.ws.map, self.ws.map.read_text().replace("When must autovacuum be tuned?", "When must autovacuum be tuned? | How is bloat measured?"))

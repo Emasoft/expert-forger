@@ -9,7 +9,7 @@ from pathlib import Path
 from .core import ForgeError, log_check, read_json, read_jsonl, read_map, write_json, write_text
 from .digest import OUT, check_atoms, check_merge, open_questions, pending
 from .draft import check_draft, check_overlap
-from .exam import field_gaps, no_field
+from .exam import field_gaps, field_rows, no_field
 from .validate import validate
 
 MAX_LOOPS = 3
@@ -195,7 +195,8 @@ def audit(ws, plugin):
     elif not examined(ws, plugin):
         gaps.append("- The plugin was changed after its exam: the score describes an earlier state.")
     if results.get("exam-score") and no_field(ws):
-        gaps.append(f"- Knowledge of the field beyond the corpus was not examined: {no_field(ws)}")
+        part = "only in part" if any(not r.get("missing") for r in field_rows(ws)) else "not"
+        gaps.append(f"- Knowledge of the field beyond the corpus was {part} examined: {no_field(ws)}")
     gaps += [f"- Not examined, no key in the official pages used: {q} ({why})" for q, why in field_gaps(ws)]
     refused = Counter(r["why"].split(":")[0] for r in read_jsonl(ws.root / "rejected.jsonl"))
     if refused:

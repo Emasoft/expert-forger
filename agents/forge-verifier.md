@@ -26,7 +26,7 @@ Reply with one line: packet id, added, dropped.
 If you were asked for a draft review or a key review, do only this. The file holds blocks: `=== <block id> | file or question | section or topic | FACT, METHOD or KEY`, the text, and the statements or quotes it claims to rest on. Judge each block:
 - FACT: ok only if the statements say it. Wrong if a scope or unit changed ("per day" became "per week"), a condition is missing, a claim is stronger, or a part is in no statement, even when you believe it is true. A direct consequence of a statement is ok: from "nothing else can use the table while it runs" follows "do not run it on a table in use".
 - METHOD: ok if it only says how to work. Wrong if it states a fact about the field, a cause, an effect or a default.
-- KEY: the answer key of an exam question. Ok only if the statements prove every "must" point, and refute every "must not" point or show that it is a mistake. Wrong if a point is stronger, needs knowledge from elsewhere, or does not answer the question.
+- KEY: the answer key of an exam question. Ok only if the statements prove every "must" point, and refute every "must not" point or show that it is a mistake. For quotes from a page the section around them is given: wrong if it limits or reverses the quote. Wrong if a point is stronger, needs knowledge from elsewhere, or does not answer the question.
 
 If the output file exists, read it first and keep its lines. Write one line for every block of the review file:
 {"block":"b0123456789","verdict":"ok"}
