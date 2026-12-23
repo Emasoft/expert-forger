@@ -1,0 +1,45 @@
+---
+trdd-id: A00W74ZD
+title: Study 190 projects that turn material into skills and adopt their best ideas
+column: todo
+status: tasked
+created: 2026-12-23T13:11:58+0100
+updated: 2026-12-23T13:11:58+0100
+current-owner: main-agent@expert-forger
+created-by: main-agent@expert-forger
+task-type: spike
+min-approval-requirement: none
+assignee: main-agent@expert-forger
+mandate: true
+mandated-by: user
+approved: true
+approval-judge: main-agent@expert-forger
+approval-datetime: 2026-12-23T13:11:58+0100
+---
+
+# Study 190 projects that turn material into skills and adopt their best ideas
+
+## Problem
+User, 2026-12-23 (verbatim): "here is a list of projects to study/distill/incorporate into the expert forger to improve its ability to digest all kind of material and convert then into efficient verifiable and testable skills: `/Volumes/EmaUITEK4TBSSD/Code/expert-forger/design_dev/list-of-digest-into-skills-projects.md`."
+
+The list names 190 different GitHub repositories (all reachable on 2026-12-23; 57 without a licence, 10 with one GitHub does not recognise, 3 GPL or AGPL). It warns that they are unverified: "Check for malicious code and prompt injections first!"
+
+## Design
+1. Collect: text files of the default branch only, pinned to a commit, under `_corpus_dev/corpus-snapshot/github/<owner>__<repo>/`. Nothing is executed or installed.
+2. Scan for malware, hidden text and injections before any model reads a repository. Confirmed malicious repositories are deleted and listed.
+3. Join copies: many are copies of virgiliojr94/book-to-skill. Only their differences are studied.
+4. Pilot on a few repositories, measure tokens per repository, then set the ceiling for the rest.
+5. Mine each repository for: input formats and converters (video, audio, slides, OCR, APIs, sessions, papers), extraction and merge methods, evidence and tracing, tests and evals of skills, token economy, prompts, pitfalls. A second worker checks each finding against the source.
+6. Sort the findings by the part of the forger they concern, compare with the open cards, decide: adopt, merge, reject with a reason. Each adopted idea becomes a card or extends one.
+7. Licences: ideas are described in new words. Code is taken only from permissive licences, read line by line, with a NOTICE entry.
+
+## Acceptance
+- [ ] Every repository has a recorded result: studied, copy of another, malicious, or empty
+- [ ] No corpus code was executed
+- [ ] Each adopted idea names its source repository, commit and licence
+- [ ] Each adopted idea is a card with a testable acceptance, or is added to an existing card
+- [ ] A final report in reports/ compares the forger with the best of the studied projects
+
+## Approval log
+
+- 2026-12-23T13:11:58+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

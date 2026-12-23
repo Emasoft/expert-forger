@@ -1,0 +1,43 @@
+---
+trdd-id: 66E08367
+title: Remove arguments and broad grants from injected shell commands in the examples
+column: todo
+status: tasked
+created: 2026-12-23T13:07:07+0100
+updated: 2026-12-23T13:07:07+0100
+current-owner: main-agent@expert-forger
+created-by: main-agent@expert-forger
+task-type: bugfix
+min-approval-requirement: none
+assignee: main-agent@expert-forger
+mandate: true
+mandated-by: user
+approved: true
+approval-judge: main-agent@expert-forger
+approval-datetime: 2026-12-23T13:07:07+0100
+priority: 1
+---
+
+# Remove arguments and broad grants from injected shell commands in the examples
+
+## Problem
+Severity high. Finding H2 of the second audit (bundled-skills.md, 2026-12-23). File names are relative to `scripts/forgekit/` unless a folder is given.
+
+arguments pasted into injected shell commands
+- Where: skills/command-development/SKILL.md:832,849; references/plugin-features-reference.md:158,160,394,396,452,475; examples/plugin-commands.md:361,410,473,543. Broad grant `Bash(*)`: SKILL.md:697,881; plugin-features-reference.md:155,229,273,316,529; plugin-commands.md:61,138,183,358,403,532; advanced-workflows.md:251; marketplace-considerations.md:18,73.
+- Text: `git add ` / `git commit -m ` with quoted `$0`/`$1`; `prepare.sh $0` unquoted.
+- Contradiction: plugin-features-reference.md:442-446 itself says arguments are pasted into the command text before the shell runs it and a quote breaks out, then ships these patterns (not run by me). SKILL.md:453 says avoid `Bash(*)`.
+- Consequence: forged commands (model-invocable by default) can run attacker-shaped text with no prompt.
+-
+
+## Design
+no `$N` inside injected commands; have Claude run the command through the Bash tool after validating. Narrow every `Bash(*)`.
+
+## Acceptance
+- [ ] The reproduction above gives the right result
+- [ ] A regression test fails without the fix and passes with it
+- [ ] README, skills and agent files say what the code now does
+
+## Approval log
+
+- 2026-12-23T13:07:07+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
