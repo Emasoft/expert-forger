@@ -406,7 +406,8 @@ def check_atoms(ws, save=True):
     if packets:
         lines.append(f"{' '.join(sorted(packets))}: high-value or doubtful statements that only one worker has read; run expert-forge audit-list")
     if sheet:
-        lines.append(f"start one forge-verifier per file {ws.root / 'second-reading'}/s*.md without a .jsonl beside it, with the words \"statement review\"; it writes that .jsonl; then run check-atoms again")
+        lines.append(f"start one forge-verifier for each {ws.root / 'second-reading'}/s*.md without a .jsonl beside it, with three lines: \"statement review\", \"Read: <that file>\", "
+                     "\"Write (does not exist yet): <the same path, ending in .jsonl>\"; then run check-atoms again")
     if fresh:
         lines.append("proposed topics (add to map.tsv and alias, or: expert-forge alias <new:id> <topic>, or - when out of scope): " + ", ".join(f"{t} x{count[t]}" for t in fresh))
     return "\n".join(lines), not bad and not fresh and not packets and not sheet

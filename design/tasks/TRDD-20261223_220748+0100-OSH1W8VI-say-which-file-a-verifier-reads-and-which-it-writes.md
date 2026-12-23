@@ -1,10 +1,10 @@
 ---
 trdd-id: OSH1W8VI
 title: Say which file a verifier reads and which it writes
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T22:07:48+0100
-updated: 2026-12-23T22:07:48+0100
+updated: 2026-12-23T23:15:34+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -37,3 +37,4 @@ Label the two paths in the text of the skill and in the agent file (read this, w
 ## Approval log
 
 - 2026-12-23T22:07:48+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T23:15:34+0100 — column → dev by main-agent@expert-forger.

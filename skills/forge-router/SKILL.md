@@ -39,7 +39,12 @@ Every request reads the whole conversation again, so a long run in one session g
 
 - Try one packet first and read the check result before starting the rest.
 - Start up to 6 at a time in the background, each with its own output file. When one ends, start the next.
-- Give absolute paths and nothing else: the workers know their job. Never paste corpus text into a prompt.
+- Give absolute paths with a label, and nothing else: the workers know their job. For a review, its two words come first. Never paste corpus text into a prompt. A worker that gets two bare paths may take the one it must write for something to read:
+  ```
+  statement review
+  Read: <ws>/second-reading/s1a2b3c4.md
+  Write (may not exist yet): <ws>/second-reading/s1a2b3c4.jsonl
+  ```
 - A reply that mentions a rate or usage limit is not a result. Wait, then start that worker again.
 - Judge a worker by the check command, never by its own report.
 

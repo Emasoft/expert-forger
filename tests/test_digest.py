@@ -5,7 +5,7 @@ import json
 import re
 import unittest
 
-from helper import ForgeCase
+from helper import ROOT, ForgeCase
 
 from forgekit import audit, cli, digest, sources
 from forgekit.core import ForgeError, read_json, read_jsonl, unproven, write_text
@@ -214,6 +214,17 @@ class Atoms(ForgeCase):
         self.write(first, {**added, "text": "Prefer a partial index for a sparse predicate.", "fixes": rid}, kind=".verify")
         self.assertTrue(self.read_twice()[1])
         self.assertEqual(len(read_jsonl(self.ws.atoms)), 2)
+
+    def test_a_reader_is_told_which_file_to_write(self):
+        """Two bare paths made readers open the file they had to write; one gave up and one blamed the statement (TRDD-OSH1W8VI)."""
+        self.write(self.atom())
+        digest.check_atoms(self.ws)
+        self.write({"atom": "a00000000", "verdict": "ok"}, kind=".verify")
+        text = digest.check_atoms(self.ws)[0]
+        self.assertLess(text.index('"statement review", "Read: '), text.index('"Write (does not exist yet): '))
+        agent = (ROOT / "agents/forge-verifier.md").read_text(encoding="utf-8")
+        self.assertIn("Often it does not exist yet, and then reading it fails. That is normal", agent)
+        self.assertIn("Write (may not exist yet): <ws>/second-reading/", (ROOT / "skills/forge-router/SKILL.md").read_text(encoding="utf-8"))
 
     def test_finished_packets_are_not_digested_again(self):
         self.write(self.atom())

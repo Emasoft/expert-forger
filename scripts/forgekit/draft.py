@@ -339,7 +339,7 @@ def check_draft(ws):
         packet.unlink(missing_ok=True)
     lines = [f"drafted blocks {count}; without evidence or wrong {len(problems)}; waiting for review {len(todo)}", *problems[:40]]
     if todo:
-        lines.append(f"start forge-verifier: read {packet}, append to {ws.root / 'draft-review.jsonl'}; then run check-draft again")
+        lines.append(f"start forge-verifier with three lines: \"draft review\", \"Read: {packet}\", \"Write (may not exist yet; keep the lines it holds): {ws.root / 'draft-review.jsonl'}\"; then run check-draft again")
     return "\n".join(lines), not problems and not todo
 
 

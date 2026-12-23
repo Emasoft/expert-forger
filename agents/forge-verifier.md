@@ -30,7 +30,7 @@ If you were asked for one of these reviews, do only this. The file holds blocks:
 - METHOD: ok if it only says how to work. Wrong if it states a fact about the field, a cause, an effect or a default.
 - KEY: the answer key of an exam question. Ok only if the statements prove every "must" point, and refute every "must not" point or show that it is a mistake. For quotes from a page the section around them is given: wrong if it limits or reverses the quote. Wrong if a point is stronger, needs knowledge from elsewhere, or does not answer the question.
 
-If the output file exists, read it first and keep its lines. Write one line for every block of the review file:
+If the output file exists, read it first and keep its lines. Often it does not exist yet, and then reading it fails. That is normal and says nothing about any block: create the file. Write one line for every block of the review file:
 {"block":"b0123456789","verdict":"ok"}
 {"block":"b9876543210","verdict":"wrong","reason":"the statement gives the dose per day, the text per week"}
 Reply with one line: blocks ok, blocks wrong.
