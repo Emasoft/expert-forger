@@ -4,7 +4,7 @@ title: Stop the draft skill from writing this machine's folder into the expert
 column: dev
 status: tasked
 created: 2026-12-23T22:07:44+0100
-updated: 2026-12-23T22:15:10+0100
+updated: 2026-12-23T23:04:22+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T22:07:44+0100
 priority: 1
+implementation-commits: [6843901, c1f28c6]
 ---
 
 # Stop the draft skill from writing this machine's folder into the expert

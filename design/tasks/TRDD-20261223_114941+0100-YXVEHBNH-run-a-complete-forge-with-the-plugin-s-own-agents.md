@@ -4,7 +4,7 @@ title: Run a complete forge with the plugin's own agents
 column: dev
 status: tasked
 created: 2026-12-23T11:49:41+0100
-updated: 2026-12-23T22:15:05+0100
+updated: 2026-12-23T23:04:24+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: spike
@@ -45,3 +45,4 @@ How the limit is counted: new input + output + a tenth of the cache re-reads, at
 - Weighted tokens of that run: forger 1.48 million in 69 requests (its context grew from 78,000 to 280,000), 17 workers 1.09 million (3 digesters 0.37, 3 verifiers 0.30, 5 mergers 0.24, 2 draft reviewers 0.09, 4 statement reviewers 0.09), calls of the user's review mod 1.21 million (79 calls). The mod also reviewed the workers, which then read and wrote again, so the worker figures contain work that it caused.
 - Defects of the run: XR85XWEQ, GYIGEP8Y, OSH1W8VI, 5AGDIK39, TVABJAEA, and a note on SXB62QZI. Not a defect of the plugin: mergers said they cannot run check-merge, but their instructions do not ask for it. Interventions by hand by the forger: page sections cut and added as files, one lost statement restored, one merged passage edited. The copy of the run is in scripts_dev/trial-sqlite/.
 - Decided by the user on 2026-12-23 after the first run, by choosing from offered answers: 'Fix first, then 3M more' (fix the two serious defects and cut the forger's own cost, then continue the run from its saved state with up to 3 million more weighted tokens), and limits count 'Weighted' tokens (new input + output + a tenth of cache re-reads) from now on. These replace the earlier plain limit.
+- 2026-12-23, checked on a copy of the run: the fix of XR85XWEQ reopens DIGEST with six refused high-value statements (p001 three, p002 two, p003 one). Each needs a correction or a give-up; topics that receive a new statement are merged again.
