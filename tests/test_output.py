@@ -896,6 +896,39 @@ class Practice(Built):
         write_json(path, {"schemaVersion": 1, "partial": False, "cases": [{"name": f"try-{n}", "aggregates": {"score": s, **({"delta": s} if tag == "task" else {})}} for n, s in scores.items()]})
         return str(path)
 
+    def test_one_dead_skill_or_a_better_bare_model_fails(self):
+        self.put()
+        phrases = {r["id"]: 1.0 for r in self.rows[:-1]}
+        many = {**phrases, "s-1-start": 0.0, "s-2-start": 0.0}
+        with unittest.mock.patch.object(practice, "START", 0.1):
+            text, ok = practice.score(self.ws, [self.result("trigger", **many), self.result("task", **{"set-factor": 1.0})])
+        self.assertFalse(ok)
+        self.assertIn("never or rarely started: tune-vacuum", text)
+        path = self.tmp / "worse.json"
+        write_json(path, {"cases": [{"name": "try-set-factor", "aggregates": {"score": 0.7, "delta": -0.3}}]})
+        text, ok = practice.score(self.ws, [self.result("trigger", **phrases), str(path)])
+        self.assertFalse(ok)
+        self.assertIn("HARM: the model does these tasks better without the plugin", text)
+
+    def test_the_audit_knows_a_practice_that_did_not_run_or_is_outdated(self):
+        self.put()
+        run = lambda *files: cli.main(["-w", str(self.ws.root), "exam-practice", *(x for f in files for x in ("--result", f))])  # noqa: E731
+        read = lambda: (audit.audit(self.ws, self.out), (self.out / "AUDIT.md").read_text())[1]  # noqa: E731
+        phrases, tasks = self.result("trigger", **{r["id"]: 1.0 for r in self.rows[:-1]}), self.result("task", **{"set-factor": 1.0})
+        write_json(self.tmp / "half.json", {"partial": True})
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(run(str(self.tmp / "half.json")), 2)
+        text = read()
+        self.assertIn("Never tried with the plugin loaded", text)
+        self.assertIn("could not run: half.json: the run is incomplete", text)
+        self.assertNotIn(str(self.tmp), text)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(run(phrases, tasks), 0)
+        self.assertNotIn("changed after its practice", read())
+        later = (self.ws.exam / "try-cases.json").stat().st_mtime + 5
+        os.utime(self.out / "skills/tune-vacuum/SKILL.md", (later, later))
+        self.assertIn("The plugin was changed after its practice", read())
+
     def test_results_reach_the_audit(self):
         self.put()
         audit.audit(self.ws, self.out)

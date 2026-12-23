@@ -156,7 +156,7 @@ def score(ws, results):
     lost = sorted(rows.keys() - got.keys())
     if lost:
         raise ForgeError(f"no result for {' '.join(lost)}: run both commands that exam-practice printed, and pass both files")
-    part, said, ok, failed = defaultdict(list), [], True, []
+    part, said, ok, failed, dead, worse = defaultdict(list), [], True, [], [], False
     for name, r in rows.items():
         part[r["kind"]].append(name)
         if got[name] < 1:
@@ -166,8 +166,23 @@ def score(ws, results):
         if names:
             share = sum(got[n] for n in names) / len(names)
             ok &= share >= floor
-            bare = f", without the plugin {sum(base[n] for n in names) / len(names):.0%}" if kind == "task" and all(n in base for n in names) else ""
+            bare = ""
+            if kind == "start":  # one skill that never starts disappears in the overall share
+                by = defaultdict(list)
+                for n in names:
+                    by[rows[n]["for"]].append(got[n])
+                dead += [who for who, marks in by.items() if sum(marks) < len(marks) / 2]
+            if kind == "task" and all(n in base for n in names):
+                without = sum(base[n] for n in names) / len(names)
+                bare, worse = f", without the plugin {without:.0%}", without > share
             said.append(f"{label} {share:.0%} of {len(names)} (needs {floor:.0%}){bare}")
         else:
             said.append(f"{label}: nothing to try")
-    return "\n".join(["; ".join(said), *([f"failed: {', '.join(failed)}"] if failed else [])]), ok
+    lines = ["; ".join(said)]
+    if dead:
+        lines.append(f"never or rarely started: {', '.join(sorted(dead))}")
+    if worse:
+        lines.append("HARM: the model does these tasks better without the plugin")
+    if failed:
+        lines.append(f"failed: {', '.join(failed)}")
+    return "\n".join(lines), ok and not dead and not worse

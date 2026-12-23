@@ -238,8 +238,11 @@ def audit(ws, plugin):
         gaps.append("- The expert has no valid passed exam: its competence is unproven.")
     elif not examined(ws, plugin):
         gaps.append("- The plugin was changed after its exam: the score describes an earlier state.")
-    if not any(k.startswith("exam-practice") for k in results):
+    tried = ws.exam / "try-cases.json"
+    if (last(ws, "exam-practice") or {}).get("exit") not in (0, 1):
         gaps.append("- Never tried with the plugin loaded: whether its skills start when they should, and whether it does its tasks. The exam tests knowledge.")
+    elif not tried.exists() or tried.stat().st_mtime < edited(plugin):
+        gaps.append("- The plugin was changed after its practice: whether its skills start was tried on an earlier state.")
     if results.get("exam-score") and no_field(ws):
         part = "only in part" if any(not r.get("missing") for r in field_rows(ws)) else "not"
         gaps.append(f"- Knowledge of the field beyond the corpus was {part} examined: {no_field(ws)}")
