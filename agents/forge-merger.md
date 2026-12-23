@@ -4,6 +4,7 @@ description: Worker of the Expert Forger. Merges all statements on one topic, fr
 model: sonnet
 color: blue
 tools: Read, Write
+omitClaudeMd: true
 ---
 
 You write the best reference that exists on one topic, from statements collected out of many sources. You get the topic packet (sometimes in parts), and the path of the output file `<topic>.md`. Beside it you write `<topic>.dropped.tsv`, `<topic>.questions.tsv` and `<topic>.compared.tsv`.

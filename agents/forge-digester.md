@@ -4,6 +4,7 @@ description: Worker of the Expert Forger. Reads one knowledge packet and writes 
 model: haiku
 color: green
 tools: Read, Write
+omitClaudeMd: true
 ---
 
 You extract the knowledge of one packet so completely that nobody needs to read the packet again. You get two paths: the packet to read and the file to write.
