@@ -4,7 +4,7 @@ title: Say which file a verifier reads and which it writes
 column: dev
 status: tasked
 created: 2026-12-23T22:07:48+0100
-updated: 2026-12-23T23:30:33+0100
+updated: 2026-12-24T00:05:38+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -43,3 +43,4 @@ Label the two paths in the text of the skill and in the agent file (read this, w
 ## Notes
 
 - Still to do after the trial run: label the files in the key review message (exam.py) and in the text of forge-digest and forge-verify. Until then the first criterion is open.
+- Second session of the trial: two readers got labelled paths. Both found and wrote their file without asking, but both used the wrong form of answer (TRDD-YSSF3Z8Y). Criterion 2 is about the path only, so it is met; the form is another card.
