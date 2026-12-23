@@ -97,10 +97,16 @@ def edited(plugin):
     return max((p.stat().st_mtime for p in plugin.rglob("*") if p.is_file() and p not in aside and "evals" not in p.relative_to(plugin).parts), default=0)
 
 
+def passed(ws):
+    """A pass counts only with a gain that is shown: older versions passed any lead."""
+    row = last(ws, "exam-score") or {}
+    return row.get("exit") == 0 and "gain shown" in str(row.get("detail")).replace("no gain shown", "")
+
+
 def examined(ws, plugin):
     """A passed exam counts only for the plugin as it was when the exam was handed out."""
     path = ws.exam / "locked.json"
-    return (last(ws, "exam-score") or {}).get("exit") == 0 and path.exists() and path.stat().st_mtime >= edited(plugin)
+    return passed(ws) and path.exists() and path.stat().st_mtime >= edited(plugin)
 
 
 def last(ws, name):
@@ -230,7 +236,7 @@ def audit(ws, plugin):
     gaps += [f"- Check did not run: {k}: {c['detail']}" for k, c in results.items() if c["exit"] in ("UNAVAILABLE", "TIMEOUT", "SKIPPED")]
     aliases = read_json(ws.aliases) if ws.aliases.exists() else {}
     gaps += [f"- Proposed topic left out as outside the field: {k.removeprefix('new:')}" for k, v in aliases.items() if v == OUT]
-    if results.get("exam-score", {}).get("exit") != 0:
+    if not passed(ws):
         gaps.append("- The expert has no valid passed exam: its competence is unproven.")
     elif not examined(ws, plugin):
         gaps.append("- The plugin was changed after its exam: the score describes an earlier state.")

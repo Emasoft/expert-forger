@@ -273,8 +273,8 @@ def export(ws, plugin):
     write_json(ws.exam / "cases.json", {"plugin": str(plugin.resolve()), "files": case_files(plugin)})
     result, results = shlex.quote(str(ws.exam / "result.json")), shlex.quote(str(ws.exam / "results"))
     # By default the results land in the plugin. They hold every key and must not ship, nor lie where an expert can read them.
-    return (f"{len(load(ws))} cases in {plugin / 'evals'}; run, then score:\n"
-            f"claude plugin eval {shlex.quote(str(plugin))} --trust-plugin --runs 3 --max-cost-usd 5 --no-publish --output-dir {results} --json {result}\n"
+    return (f"{len(load(ws))} cases in {plugin / 'evals'}: {2 * len(load(ws))} agent runs, each with three short judge calls. A run that hits the ceiling gives no score and is still paid, so price one case first. Run, then score:\n"
+            f"claude plugin eval {shlex.quote(str(plugin))} --trust-plugin --runs 1 --max-cost-usd 5 --no-publish --output-dir {results} --json {result}\n"
             f"expert-forge exam-score --result {result}")
 
 
@@ -540,6 +540,9 @@ def report(ws):
     out = ["", "## Exam", ""]
     if last:
         which = f"Results of hand-out {scored_round}." + (" A later hand-out has no valid score." if scored_round < len(rounds) else "")
+        earlier = sum(e["event"] == "score" for e in read_jsonl(ws.exam / "history.jsonl")) - 1
+        if last["passed"] and earlier:
+            which += f" This pass follows {earlier} earlier score{'' if earlier == 1 else 's'}. A pass that needed several exams is more likely to be luck than the interval says."
         out += [f"{which} {last['conditions']}", "", "| Topic | Part | Questions | Expert passed | Without the plugin |", "|---|---|---|---|---|"]
         out += [f"| {title} | {part} | {n} | {expert:g} | {f'{base:g} of {graded}' if graded else 'not graded'} |" for title, part, n, expert, base, graded in last["topics"]]
         out += [""]

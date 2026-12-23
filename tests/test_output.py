@@ -14,7 +14,7 @@ from pathlib import Path
 from helper import ROOT, ForgeCase
 
 from forgekit import audit, cli, digest, draft, exam, sources, validate
-from forgekit.core import ForgeError, read_jsonl, write_json, write_text
+from forgekit.core import ForgeError, log_check, read_jsonl, write_json, write_text
 
 BOOK = ("# Vacuum\n\nDead rows accumulate quietly until the visibility map is stale and every index scan has to visit the heap again, "
         "which is why the scale factor of 0.01 matters so much for tables that change all day long.")
@@ -641,6 +641,21 @@ class Exam(Built):
         exam.sheet(self.ws)
         with self.assertRaisesRegex(ForgeError, "not handed out as official evals"):
             score()
+
+    def test_a_pass_after_earlier_scores_says_so(self):
+        draft.assemble(self.ws, False)
+        self.scored()
+        self.assertNotIn("more likely to be luck", self.audited())
+        self.scored()
+        self.assertIn("This pass follows 1 earlier score. A pass that needed several exams is more likely to be luck than the interval says.", self.audited())
+
+    def test_a_pass_without_a_shown_gain_does_not_count(self):
+        draft.assemble(self.ws, False)
+        self.scored()
+        self.assertTrue(audit.examined(self.ws, self.out))
+        log_check(self.ws, "exam-score", 0, "expert 90% of 20 questions (needs 85%); gain +11% on 19 questions")  # an older version called this a pass
+        self.assertFalse(audit.examined(self.ws, self.out))
+        self.assertIn("no valid passed exam", self.audited())
 
     def test_a_score_of_subagents_needs_their_models(self):
         self.scored()

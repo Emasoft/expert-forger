@@ -34,11 +34,11 @@ Choose one way to run it:
 **A. Official evals** (isolated sessions, real baseline). It calls models on the user's account: name the cost ceiling and get a yes first when you can ask.
 ```bash
 expert-forge exam-export     # prints the next two commands with their paths; run them as printed
-claude plugin eval <ws>/out/pg-expert --trust-plugin --runs 3 --max-cost-usd 5 --no-publish --output-dir <ws>/exam/results --json <ws>/exam/result.json
+claude plugin eval <ws>/out/pg-expert --trust-plugin --runs 1 --max-cost-usd 5 --no-publish --output-dir <ws>/exam/results --json <ws>/exam/result.json
 expert-forge exam-score --result <ws>/exam/result.json
 ```
 
-A run that hits the ceiling gives no score and is still paid. Price one case first: add `--case "exam-<id>" --runs 1` and other result paths, multiply by the number of cases and by 3, and set the ceiling from that. When it is too much, take fewer runs, not fewer questions.
+A run that hits the ceiling gives no score and is still paid. Price one case first: add `--case "exam-<id>"` and other result paths, multiply by the number of cases, and set the ceiling from that. `--runs 3` steadies the score at three times the price; more questions do more for it.
 
 **B. Subagents in this session.** Cheaper, less isolated.
 1. `expert-forge exam-sheet` writes the questions without answers, and takes older exam cases with their keys out of the plugin.
@@ -58,7 +58,7 @@ The score names weak topics and failed questions. Find where the answer was lost
 
 Fix the cause for the whole topic. Never write the expected answer into the plugin because a question asked for it: that games the exam. Repeat only after `expert-forge bump EXAM`; after 3 loops report the score as it is. The audit lists every hand-out, what came of it, and which questions or keys changed in between.
 
-Only `gain shown` is a success. `NOT DECIDED` means the lead can be chance: say that, never "it improves the model by 11%". Its remedy is a new exam with more questions, not another run of the same ones until the number fits. `NO GAIN` means the plugin adds less than 10 points on these questions. If they were fair, the honest result is that the model already knew this field, or that the corpus was too basic. `HARM` means the model does better without the plugin: do not hand it over as an expert. Tell the user.
+Only `gain shown` is a success. `NOT DECIDED` means the lead can be chance: say that, never "it improves the model by 11%". Its remedy is a new exam with more questions, not another run of the same ones until the number fits. Each further exam also raises the chance that a pass is luck; the audit counts them. `NO GAIN` means the plugin adds less than 10 points on these questions. If they were fair, the honest result is that the model already knew this field, or that the corpus was too basic. `HARM` means the model does better without the plugin: do not hand it over as an expert. Tell the user.
 
 ## 4. Audit
 ```bash
