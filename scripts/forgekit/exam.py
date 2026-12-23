@@ -112,6 +112,15 @@ def out_of_field(q):
     return any("outside its field" in m for m in q["must"])
 
 
+def changed(ws, qs):
+    """Questions whose wording differs from the sheet that was answered."""
+    path = ws.exam / "sheet.md"
+    if not path.exists():
+        return []
+    asked = dict(part.split("\n", 1) for part in path.read_text(encoding="utf-8").split("## ")[1:])
+    return [k for k, q in qs.items() if asked.get(k, "").strip() != " ".join(q["question"].split())]
+
+
 def score(ws, result, expert="a"):
     grades = from_eval(result) if result else from_grades(ws, expert)
     qs = {q["id"]: q for q in load(ws)}
@@ -127,6 +136,9 @@ def score(ws, result, expert="a"):
             both.append(g["expert"])
     total = sum(map(sum, topic.values())) / len(qs)
     weak = {t: sum(v) / len(v) for t, v in topic.items() if sum(v) / len(v) < (PASS_TOPIC if t in core else 0.5)}
+    reworded = [] if result else changed(ws, qs)
+    if reworded:
+        raise ForgeError(f"questions changed after the sheet was written, so their answers do not fit: {' '.join(reworded)}; answer them again")
     lines = [f"expert {total:.0%} of {len(qs)} questions (needs {PASS_ALL:.0%})"]
     if base:
         gain = sum(both) / len(both) - sum(base) / len(base)

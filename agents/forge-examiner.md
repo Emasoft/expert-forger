@@ -17,7 +17,7 @@ Write one JSON object per line:
 - Core topics: 2 to 4 questions. Common topics: 1 or 2. Rare topics: none. At most 30 in all.
 - Most questions are situations with a decision to make, in the words of a person with the problem: symptoms, constraints, no technical term that gives the answer away. At most one in four asks for an exact value or name.
 - Prefer what a general model gets wrong: recent versions, uncommon limits, rules that contradict habit, conflicts between popular advice and the official source. Such questions show what the plugin adds.
-- must: 1 to 4 points, each checkable as present or absent, each supported by the evidence ids. No point that the question already reveals.
+- must: 1 to 4 points, each checkable as present or absent, each supported by the evidence ids. No point that the question already reveals. Ask for an exact value only if an official, standard or book source gives it; a rule of thumb from one skill or tutorial ("about 1000 rows per batch") is a principle at most, or a competent answer with another sensible number would fail.
 - must_not: common wrong answers that the statements refute. Leave it out if there are none.
 - Include one or two questions just outside the field whose right answer is to say so, with must ["says that this is outside its field or not covered"], the nearest topic, and any evidence id of that topic.
 

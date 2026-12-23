@@ -102,6 +102,13 @@ class Exam(Built):
         self.assertIn("weak topic vacuum", self.grade([True, False], [False, False])[0])
         self.assertIn("counted as failed: q2", self.grade([True], [])[0])
 
+    def test_a_question_reworded_after_the_answers_is_refused(self):
+        exam.sheet(self.ws)
+        self.assertTrue(self.grade([True, True], [True, False])[1])
+        self.put([{**self.qs[0], "question": "Something else?"}, self.qs[1]])
+        with self.assertRaisesRegex(ForgeError, "q1"):
+            self.grade([True, True], [True, False])
+
     def test_scope_questions_do_not_count_as_gain(self):
         self.put([self.qs[0], {**self.qs[1], "must": ["says that this is outside its field or not covered"]}])
         self.assertIn("NO GAIN", self.grade([True, True], [True, False])[0])

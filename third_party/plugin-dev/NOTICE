@@ -18,3 +18,7 @@ MODIFICATIONS:
     listed in reports/plugin-refresh/.
   - skills/skill-development: word-count targets removed; mistakes, layouts and examples moved from
     SKILL.md to references/mistakes-and-layouts.md.
+  - skills/command-development: argument placeholders in SKILL.md carry a backslash, and the release
+    example stops when its first check fails.
+  - agents/plugin-validator.md, agents/skill-reviewer.md: leftover chat text and a stray code fence at the
+    end of the prompts removed. skills/agent-development: pointer to a script that never existed removed.
