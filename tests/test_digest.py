@@ -132,18 +132,30 @@ class Merge(ForgeCase):
     def test_community_knowledge_is_listed_for_confirmation(self):
         digest.topic_packets(self.ws, 18000)
         packet = (self.ws.topics / "vacuum.md").read_text()
-        self.assertIn("## Community statement: firm statements on the same setting or function\nnone found", packet)
+        self.assertIn(f"## Community statement: firm statements on the same matter\n- {self.two}: {self.one}\n", packet, "without a setting name shared words decide")
         rows = read_jsonl(self.ws.atoms)
         for r, text in zip(rows, ("work_mem holds for each sort or hash.", "Keep work_mem times max_connections under 25% of RAM.")):
             r.update(text=text, value="high")
         write_text(self.ws.atoms, "".join(json.dumps(r) + "\n" for r in rows))
         text = digest.topic_packets(self.ws, 18000)[0]
-        self.assertIn(f"same setting or function\n- {self.two}: {self.one}", (self.ws.topics / "vacuum.md").read_text())
+        self.assertIn(f"same matter\n- {self.two}: {self.one}", (self.ws.topics / "vacuum.md").read_text())
         self.assertIn("vacuum\tcore\t2\t1\t2\t", text)
         self.assertIn("UNCONFIRMED vacuum (core): 1 high-value statements\n", text)
         listed = (self.ws.root / "unconfirmed.md").read_text()
         self.assertIn(f"- [{self.two}] Keep work_mem times", listed)
         self.assertNotIn(self.one, listed)
+
+    def test_snippets_of_the_community_count_as_unconfirmed(self):
+        rows = read_jsonl(self.ws.atoms)
+        rows[1].update(type="template", text="Node.js: { prepare: false }")
+        write_text(self.ws.atoms, "".join(json.dumps(r) + "\n" for r in rows))
+        self.assertEqual(digest.unconfirmed(self.ws), {self.two})
+
+    def test_community_statements_beside_firm_ones_are_named(self):
+        text, ok = self.merged(f"Use 0.01, not 0.05. <!-- a:{self.one},{self.two} -->")
+        self.assertTrue(ok, text)
+        self.assertIn(f"shown as confirmed: {self.two};", text)
+        self.assertNotIn("shown as confirmed", self.merged(f"Use 0.01. <!-- a:{self.one} -->\n\nSome use 0.05. <!-- a:{self.two} -->")[0])
 
     def test_the_same_words_in_an_official_source_confirm(self):
         self.assertEqual(digest.firm_ids(self.ws), {self.one})
@@ -230,7 +242,7 @@ class Progress(ForgeCase):
         self.assertIn("NEXT DIGEST", audit.status(self.ws))
 
     def test_checking_does_not_make_topics_stale(self):
-        self.add("pg.md", TEXT)
+        self.add("pg.md", TEXT, kind="official")
         c = self.ingest()[1][0]
         self.packets()
         write_text(self.ws.atom_files / "p001.jsonl", json.dumps({"chunk": c["id"], "topic": "vacuum", "type": "rule", "value": "high",
@@ -275,7 +287,7 @@ class Progress(ForgeCase):
     def test_a_new_source_leads_through_every_stage_back_to_the_question(self):
         self.digested()
         self.assertEqual(self.next(), "NEXT SOURCES")
-        self.add("more.md", "# Thresholds\n\nTune autovacuum when more than ten million dead rows wait for a worker on one table.")
+        self.add("more.md", "# Thresholds\n\nTune autovacuum when more than ten million dead rows wait for a worker on one table.", kind="official")
         self.assertEqual(self.next(), "NEXT INGEST")
         self.ingest()
         self.assertEqual(self.next(), "NEXT PACKETS")
@@ -295,8 +307,11 @@ class Progress(ForgeCase):
         row = read_jsonl(self.ws.sources_db)[0]
         write_text(self.ws.sources_db, json.dumps({**row, "kind": "skill"}) + "\n")
         self.ingest()
+        self.assertIn("confirm what only community sources say", audit.status(self.ws))
+        self.assertIn("one official page per topic", audit.status(self.ws))
+        audit.bump(self.ws, "SOURCES")
         self.assertIn("vacuum 0: no official, standard, changelog, book or paper source", audit.status(self.ws))
-        with self.assertRaisesRegex(ForgeError, "has firm sources, or no knowledge"):
+        with self.assertRaisesRegex(ForgeError, "has nothing left to confirm"):
             digest.accept(self.ws, "indexes", 0, "x")
         digest.accept(self.ws, "vacuum", 0, "nobody documents it")
         self.assertEqual(self.next(), "NEXT DRAFT")

@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from .core import ForgeError, log_check, read_json, read_jsonl, read_map, write_json, write_text
-from .digest import OUT, check_atoms, check_merge, firm_ids, no_news, open_questions, pending, unconfirmed, unfounded, unpacked
+from .digest import OUT, check_atoms, check_merge, firm_ids, no_news, open_questions, pending, to_confirm, unconfirmed, unfounded, unpacked
 from .draft import check_draft, check_overlap
 from .exam import field_gaps, field_rows, no_field
 from .validate import validate
@@ -132,7 +132,13 @@ def stages(ws):
         ("TOPICS", any(ws.topics.glob("*.md")) and newest(ws.topics) >= max([newest(p) for p in ws.atom_files.glob("*.jsonl")] or [0]), "expert-forge topics"),
         ("MERGE", check(check_merge), "merge topics, then expert-forge check-merge"),
     ]
-    # Only a finished digest says what is missing. While a new source is on its way through the stages, they come first.
+    # Confirm before the merge: a merge is the expensive step, and an official page changes it. One round, then the labels tell.
+    if all(done for _, done, _ in rows[:6]) and not (read_json(ws.loops) if ws.loops.exists() else {}).get("SOURCES"):
+        open_topics = to_confirm(ws)
+        if open_topics:
+            rows[1] = ("SOURCES", False, f"confirm what only community sources say, listed in {ws.root / 'unconfirmed.md'}: find one official page per topic, then expert-forge bump SOURCES; or expert-forge accept TOPIC 0 REASON: "
+                       + ", ".join(f"{t} ({n})" for t, n in open_topics.items()))
+    # Only a finished digest says what is missing.
     if all(done for _, done, _ in rows):
         lacking = wanted(ws)
         if lacking:
