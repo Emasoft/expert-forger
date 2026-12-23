@@ -1,10 +1,10 @@
 ---
 trdd-id: BYSM1LOR
 title: Refresh the bundled authoring skills and cut standing token cost
-column: dev
+column: testing
 status: tasked
 created: 2026-12-23T00:35:01+0100
-updated: 2026-12-23T01:37:06+0100
+updated: 2026-12-23T03:02:43+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: refactor
@@ -36,3 +36,4 @@ Correct facts in place against the current docs, record every change in NOTICE. 
 
 - 2026-12-23T00:35:01+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-23T01:37:06+0100 — column → dev by user.
+- 2026-12-23T03:02:43+0100 — column → testing by main-agent@expert-forger. implemented; acceptance not yet checked

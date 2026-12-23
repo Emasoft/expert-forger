@@ -1,10 +1,10 @@
 ---
 trdd-id: DEYY0CXF
 title: Discover and collect local and GitHub skills, agents and books against a knowledge map
-column: dev
+column: testing
 status: tasked
 created: 2026-12-23T00:34:50+0100
-updated: 2026-12-23T01:36:52+0100
+updated: 2026-12-23T03:02:35+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -37,3 +37,4 @@ Nothing searched the local machine or GitHub for skills, agents and .md knowledg
 
 - 2026-12-23T00:34:50+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-23T01:36:52+0100 — column → dev by user.
+- 2026-12-23T03:02:35+0100 — column → testing by main-agent@expert-forger. implemented; acceptance not yet checked

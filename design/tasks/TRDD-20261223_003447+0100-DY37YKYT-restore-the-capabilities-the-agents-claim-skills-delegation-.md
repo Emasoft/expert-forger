@@ -4,7 +4,7 @@ title: Restore the capabilities the agents claim (skills, delegation, arguments)
 column: dev
 status: tasked
 created: 2026-12-23T00:34:47+0100
-updated: 2026-12-23T02:40:40+0100
+updated: 2026-12-23T03:02:34+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -29,6 +29,7 @@ implementation-commits: [2638cec, bdf82eb, 499870c]
 - Loading `command-development` runs 14 inline shell commands found in its examples (`claude plugin validate` lists them).
 - The orphaned summaries file has no validator test: it was resolved by removing the worker and by `check-atoms`, which reads what the digest workers write.
 - Live test 2 (started before the path fix): the hook refused a corpus script with its own text, and the agent started a subagent. The bare command was not on PATH; the router text had a fallback path, the commands had none.
+- Live test 3 (after the path fix): /forge-status ran the command by its full path. Open: skill loading and worker start.
 
 ## Design
 Give the orchestrator `Skill` and `Agent`; use `$ARGUMENTS`/`$0` in commands; replace the summarizer by digest workers whose output is checked and consumed; escape inline-shell examples; make the validator fail on each of these.
