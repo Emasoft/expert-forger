@@ -4,9 +4,9 @@ Complete reference for `plugin.json` configuration.
 
 ## File Location
 
-**Required path**: `.claude-plugin/plugin.json`
+**Path**: `.claude-plugin/plugin.json`
 
-The manifest MUST be in the `.claude-plugin/` directory at the plugin root. Claude Code will not recognize plugins without this file in the correct location.
+The manifest is optional: without it Claude Code loads the components in the standard layout and takes the name from the marketplace entry or the directory. When present, it must be in the `.claude-plugin/` directory at the plugin root.
 
 ## Complete Field Reference
 
@@ -21,16 +21,14 @@ The manifest MUST be in the `.claude-plugin/` directory at the plugin root. Clau
 The unique identifier for the plugin. Used for:
 - Plugin identification in Claude Code
 - Conflict detection with other plugins
-- Command namespacing (optional)
+- Namespacing every component (`plugin-name:component`)
 
 **Requirements**:
-- Must be unique across all installed plugins
-- Use only lowercase letters, numbers, and hyphens
-- No spaces or special characters
-- Start with a letter
-- End with a letter or number
+- Non-empty, with no spaces, `@`, `:`, path separators or control characters
+- Use kebab-case (`claude plugin validate` warns otherwise)
+- Names starting with `claude-`, `anthropic-`, `anthropics-` or `cc-plugin-`, or equal to `claude`, `anthropic`, `claude-code` or `claude-mods`, are rejected by `claude plugin validate`
 
-**Validation**:
+**Recommended pattern**:
 ```javascript
 /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
 ```
@@ -42,9 +40,9 @@ The unique identifier for the plugin. Used for:
 #### version
 
 **Type**: String
-**Format**: Semantic versioning (MAJOR.MINOR.PATCH)
+**Format**: String; semantic versioning (MAJOR.MINOR.PATCH) recommended, not checked
 **Example**: `"2.1.0"`
-**Default**: `"0.1.0"` if not specified
+**Default**: none. Setting it keeps users on that version until you change it
 
 Semantic versioning guidelines:
 - **MAJOR**: Incompatible API changes, breaking changes
@@ -99,12 +97,6 @@ Brief explanation of plugin purpose and functionality.
 }
 ```
 
-**Alternative format** (string only):
-```json
-{
-  "author": "Jane Developer <jane@example.com> (https://janedeveloper.com)"
-}
-```
 
 **Use cases**:
 - Credit and attribution
@@ -117,7 +109,7 @@ Brief explanation of plugin purpose and functionality.
 **Type**: String (URL)
 **Example**: `"https://docs.example.com/plugins/my-plugin"`
 
-Link to plugin documentation or landing page.
+Link to plugin documentation or landing page. Must parse as a URL, or the plugin fails to load.
 
 **Should point to**:
 - Plugin documentation site
@@ -132,26 +124,15 @@ Link to plugin documentation or landing page.
 
 #### repository
 
-**Type**: String (URL) or Object
+**Type**: String (URL), not validated
 **Example**: `"https://github.com/user/plugin-name"`
 
 Source code repository location.
 
-**String format**:
+**Format**:
 ```json
 {
   "repository": "https://github.com/user/plugin-name"
-}
-```
-
-**Object format** (detailed):
-```json
-{
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/user/plugin-name.git",
-    "directory": "packages/plugin-name"
-  }
 }
 ```
 
@@ -210,11 +191,11 @@ Tags for plugin discovery and categorization.
 
 #### commands
 
-**Type**: String or Array of strings
+**Type**: String, Array of strings, or object map
 **Default**: `["./commands"]`
 **Example**: `"./cli-commands"`
 
-Additional directories or files containing command definitions.
+Flat `.md` command files or directories of them. The object form maps a command name to a `source` file or inline `content`.
 
 **Single path**:
 ```json
@@ -234,7 +215,7 @@ Additional directories or files containing command definitions.
 }
 ```
 
-**Behavior**: Supplements default `commands/` directory (does not replace)
+**Behavior**: Replaces the default `commands/` scan; list `./commands` to keep it
 
 **Use cases**:
 - Organizing commands by category
@@ -245,11 +226,11 @@ Additional directories or files containing command definitions.
 
 **Type**: String or Array of strings
 **Default**: `["./agents"]`
-**Example**: `"./specialized-agents"`
+**Example**: `"./custom-agents/reviewer.md"`
 
-Additional directories or files containing agent definitions.
+Agent `.md` files. Directories are not accepted.
 
-**Format**: Same as `commands` field
+**Behavior**: Replaces the default `agents/` scan
 
 **Use cases**:
 - Grouping agents by specialization
@@ -258,10 +239,10 @@ Additional directories or files containing agent definitions.
 
 #### hooks
 
-**Type**: String (path to JSON file) or Object (inline configuration)
-**Default**: `"./hooks/hooks.json"`
+**Type**: String (path to JSON file), Object (inline configuration), or Array mixing both
+**Default**: `"./hooks/hooks.json"`, merged with what the manifest declares
 
-Hook configuration location or inline definition.
+Hook configuration location or inline definition. A hooks file wraps the event map in a top-level `"hooks"` key; an inline object is the event map itself.
 
 **File path**:
 ```json
@@ -280,7 +261,7 @@ Hook configuration location or inline definition.
         "hooks": [
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/scripts/validate.sh",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/validate.sh\"",
             "timeout": 30
           }
         ]
@@ -297,8 +278,8 @@ Hook configuration location or inline definition.
 
 #### mcpServers
 
-**Type**: String (path to JSON file) or Object (inline configuration)
-**Default**: `./.mcp.json`
+**Type**: String (path to JSON file, `.mcpb`/`.dxt` bundle or bundle URL), Object (inline configuration), or Array
+**Default**: `./.mcp.json`, merged with what the manifest declares (later server names replace earlier ones)
 
 MCP server configuration location or inline definition.
 
@@ -329,6 +310,26 @@ MCP server configuration location or inline definition.
 - Complex plugins: External `.mcp.json` file
 - Multiple servers: Always use external file
 
+### Other Fields
+
+| Field | Type | Purpose |
+|-------|------|---------|
+| `skills` | Path or array | Extra skill directories; adds to `skills/` |
+| `lspServers` | Path, object or array | LSP servers, merged with `.lsp.json` |
+| `outputStyles` | Path or array | Replaces `output-styles/` |
+| `workflows` | Path or array | Workflow `.js` files; replaces `workflows/` |
+| `experimental` | Object | `themes`, `monitors`, `evals` |
+| `userConfig` | Object | Values the user is asked for; each option needs `type` (`string`, `number`, `boolean`, `directory`, `file`), `title`, `description`; `sensitive: true` for secrets; reference as `${user_config.KEY}` |
+| `channels` | Array | Message channels bound to an MCP server |
+| `settings` | Object | Only `agent` and `subagentStatusLine` take effect |
+| `dependencies` | Array | Plugins that must be enabled for this one |
+| `displayName` | String | Name shown in the UI |
+| `defaultEnabled` | Boolean | Starts enabled unless the user chose otherwise (default `true`) |
+| `metadata` | Object | Free-form data; not read by Claude Code |
+| `types` | Path | `.d.ts` for a mod |
+| `icon`, `documentationUrl`, `supportUrl`, `privacyPolicyUrl`, `termsOfServiceUrl` | String | Read by Anthropic's directory, ignored at load |
+| `$schema` | String | Editor autocomplete |
+
 ## Path Resolution
 
 ### Relative Path Rules
@@ -339,6 +340,8 @@ All paths in component fields must follow these rules:
 2. **Must start with `./`**: Indicates relative to plugin root
 3. **Cannot use `../`**: No parent directory navigation
 4. **Forward slashes only**: Even on Windows
+
+`skills` also accepts `"."` (the plugin root), and `mcpServers` also accepts an `https://` bundle URL.
 
 **Examples**:
 - ✅ `"./commands"`
@@ -351,30 +354,17 @@ All paths in component fields must follow these rules:
 
 ### Resolution Order
 
-When Claude Code loads components:
+How each manifest key combines with its default location:
 
-1. **Default directories**: Scans standard locations first
-   - `./commands/`
-   - `./agents/`
-   - `./skills/`
-   - `./hooks/hooks.json`
-   - `./.mcp.json`
-
-2. **Custom paths**: Scans paths specified in manifest
-   - Paths from `commands` field
-   - Paths from `agents` field
-   - Files from `hooks` and `mcpServers` fields
-
-3. **Merge behavior**: Components from all locations load
-   - No overwriting
-   - All discovered components register
-   - Name conflicts cause errors
+1. **Replaces the default**: `commands`, `agents`, `outputStyles`, `workflows`, `experimental.themes`, `experimental.monitors`
+2. **Adds to the default**: `skills` (`skills/` is still scanned)
+3. **Merges**: `hooks`, `mcpServers`, `lspServers` (the default file loads first)
 
 ## Validation
 
 ### Manifest Validation
 
-Claude Code validates the manifest on plugin load:
+Claude Code validates the manifest on plugin load; run `claude plugin validate <dir>` to check it yourself. Unrecognized top-level fields are stripped with a warning; an unknown key inside a `userConfig`, `channels`, `lspServers` or `monitors` entry is an error.
 
 **Syntax validation**:
 - Valid JSON format
@@ -383,7 +373,7 @@ Claude Code validates the manifest on plugin load:
 
 **Field validation**:
 - `name` field present and valid format
-- `version` follows semantic versioning (if present)
+- `version`, `description` and `author` present (a warning if missing)
 - Paths are relative with `./` prefix
 - URLs are valid (if present)
 
@@ -430,19 +420,6 @@ Fix: Add ./ prefix
 ```json
 {
   "hooks": "./hooks/hooks.json"  // ✅
-}
-```
-
-**Invalid version**:
-```json
-{
-  "version": "1.0"  // ❌ Not semantic versioning
-}
-```
-Fix: Use MAJOR.MINOR.PATCH
-```json
-{
-  "version": "1.0.0"  // ✅
 }
 ```
 
@@ -495,10 +472,7 @@ Full configuration with all features:
     "url": "https://company.com/devops"
   },
   "homepage": "https://docs.company.com/plugins/devops",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/company/devops-plugin.git"
-  },
+  "repository": "https://github.com/company/devops-plugin",
   "license": "Apache-2.0",
   "keywords": [
     "devops",
@@ -512,7 +486,7 @@ Full configuration with all features:
     "./commands",
     "./admin-commands"
   ],
-  "agents": "./specialized-agents",
+  "agents": ["./custom-agents/reviewer.md"],
   "hooks": "./config/hooks.json",
   "mcpServers": "./.mcp.json"
 }

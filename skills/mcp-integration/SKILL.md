@@ -22,15 +22,17 @@ Plugins can bundle MCP servers in two ways:
 
 ### Method 1: Dedicated .mcp.json (Recommended)
 
-Create `.mcp.json` at plugin root:
+Create `.mcp.json` at plugin root (server entry snippets further down go under `mcpServers`):
 
 ```json
 {
-  "database-tools": {
-    "command": "${CLAUDE_PLUGIN_ROOT}/servers/db-server",
-    "args": ["--config", "${CLAUDE_PLUGIN_ROOT}/config.json"],
-    "env": {
-      "DB_URL": "${DB_URL}"
+  "mcpServers": {
+    "database-tools": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/servers/db-server",
+      "args": ["--config", "${CLAUDE_PLUGIN_ROOT}/config.json"],
+      "env": {
+        "DB_URL": "${DB_URL}"
+      }
     }
   }
 }
@@ -94,7 +96,7 @@ Execute local MCP servers as child processes. Best for local tools and custom se
 
 ### SSE (Server-Sent Events)
 
-Connect to hosted MCP servers with OAuth support. Best for cloud services.
+**Deprecated:** use HTTP where the service offers it. Connect to hosted MCP servers that only expose an SSE endpoint.
 
 **Configuration:**
 ```json
@@ -114,12 +116,12 @@ Connect to hosted MCP servers with OAuth support. Best for cloud services.
 
 **Authentication:**
 - OAuth flows handled automatically
-- User prompted on first use
+- Sign in from `/mcp` when the server asks for authentication
 - Tokens managed by Claude Code
 
 ### HTTP (REST API)
 
-Connect to RESTful MCP servers with token authentication.
+The recommended transport for remote MCP servers, with OAuth or header authentication. `"type": "streamable-http"` is an accepted alias.
 
 **Configuration:**
 ```json
@@ -185,6 +187,8 @@ All MCP configurations support environment variable substitution:
 }
 ```
 
+**Also available:** `${VAR:-default}` fallbacks, `${CLAUDE_PLUGIN_DATA}` (persistent data folder), `${CLAUDE_PROJECT_DIR}`, and `${user_config.KEY}` for values declared in `userConfig`. In a remote server's `url` and `headers`, Claude Code's own and cloud-provider credential variables (such as `ANTHROPIC_API_KEY`) read as empty.
+
 **Best practice:** Document all required environment variables in plugin README.
 
 ## MCP Tool Naming
@@ -196,12 +200,14 @@ When MCP servers provide tools, they're automatically prefixed:
 **Example:**
 - Plugin: `asana`
 - Server: `asana`
-- Tool: `create_task`
+- Tool: `asana_create_task`
 - **Full name:** `mcp__plugin_asana_asana__asana_create_task`
+
+The server itself is registered as `plugin:<plugin-name>:<server-name>` (use this name in `mcp_tool` hooks). Hook matchers must use the full `mcp__plugin_...` tool name.
 
 ### Using MCP Tools in Commands
 
-Pre-allow specific MCP tools in command frontmatter:
+Pre-allow specific MCP tools in command frontmatter (no permission prompt during the invoking turn; this does not restrict which tools are available):
 
 ```markdown
 ---
@@ -224,9 +230,9 @@ allowed-tools: ["mcp__plugin_asana_asana__*"]
 ## Lifecycle Management
 
 **Automatic startup:**
-- MCP servers start when plugin enables
-- Connection established before first tool use
-- Restart required for configuration changes
+- MCP servers connect at session startup for enabled plugins
+- Enabling or disabling a plugin mid-session connects or disconnects its servers when the change applies
+- After configuration changes run `/reload-plugins` (interactive sessions) or start a new session
 
 **Lifecycle:**
 1. Plugin loads
@@ -246,12 +252,12 @@ OAuth handled automatically by Claude Code:
 
 ```json
 {
-  "type": "sse",
-  "url": "https://mcp.example.com/sse"
+  "type": "http",
+  "url": "https://mcp.example.com/mcp"
 }
 ```
 
-User authenticates in browser on first use. No additional configuration needed.
+The user signs in from `/mcp` (or `claude mcp login <name>`). No additional configuration needed. OAuth does not apply to `ws` servers.
 
 ### Token-Based (Headers)
 
@@ -327,12 +333,12 @@ Integrate multiple MCP servers:
 ```json
 {
   "github": {
-    "type": "sse",
-    "url": "https://mcp.github.com/sse"
+    "type": "http",
+    "url": "https://github.example.com/mcp"
   },
   "jira": {
-    "type": "sse",
-    "url": "https://mcp.jira.com/sse"
+    "type": "http",
+    "url": "https://jira.example.com/mcp"
   }
 }
 ```
@@ -402,10 +408,10 @@ Validate MCP configuration:
 
 ### Lazy Loading
 
-MCP servers connect on-demand:
-- Not all servers connect at startup
-- First tool use triggers connection
-- Connection pooling managed automatically
+MCP servers connect automatically at session startup:
+- A remote server with a cached tool list shows `cached` and connects on first use
+- Tool definitions are deferred by default (MCP tool search) and loaded when Claude needs them
+- Dropped remote servers reconnect with backoff; stdio servers are not restarted automatically
 
 ### Batching
 
@@ -425,7 +431,7 @@ for id in task_ids:
 ### Local Testing
 
 1. Configure MCP server in `.mcp.json`
-2. Install plugin locally (`.claude-plugin/`)
+2. Load the plugin locally (`claude --plugin-dir <plugin-folder>`)
 3. Run `/mcp` to verify server appears
 4. Test tool calls in commands
 5. Check `claude --debug` logs for connection issues
@@ -466,7 +472,7 @@ Look for:
 - Verify server connected successfully
 - Check tool names match exactly
 - Run `/mcp` to see available tools
-- Restart Claude Code after config changes
+- Run `/reload-plugins` after config changes
 
 **Authentication failing:**
 - Clear cached auth tokens
@@ -481,8 +487,8 @@ Look for:
 | Type | Transport | Best For | Auth |
 |------|-----------|----------|------|
 | stdio | Process | Local tools, custom servers | Env vars |
-| SSE | HTTP | Hosted services, cloud APIs | OAuth |
-| HTTP | REST | API backends, token auth | Tokens |
+| SSE (deprecated) | HTTP | Older hosted services | OAuth/Headers |
+| HTTP (recommended) | HTTP | Remote services, API backends | OAuth/Tokens |
 | ws | WebSocket | Real-time, streaming | Tokens |
 
 ### Configuration Checklist
@@ -533,7 +539,7 @@ Working examples in `examples/`:
 ### External Resources
 
 - **Official MCP Docs**: https://modelcontextprotocol.io/
-- **Claude Code MCP Docs**: https://docs.claude.com/en/docs/claude-code/mcp
+- **Claude Code MCP Docs**: https://code.claude.com/docs/en/mcp
 - **MCP SDK**: @modelcontextprotocol/sdk
 - **Testing**: Use `claude --debug` and `/mcp` command
 
@@ -551,4 +557,4 @@ To add MCP integration to a plugin:
 8. Test error cases (connection failures, auth errors)
 9. Document MCP integration in plugin README
 
-Focus on stdio for custom/local servers, SSE for hosted services with OAuth.
+Focus on stdio for custom/local servers, HTTP for hosted services.

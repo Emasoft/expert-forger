@@ -2,6 +2,8 @@
 
 Complete reference for all MCP server types supported in Claude Code plugins.
 
+JSON snippets show server entries: in `.mcp.json`, put them under `mcpServers`.
+
 ## stdio (Standard Input/Output)
 
 ### Overview
@@ -40,7 +42,7 @@ Execute local MCP servers as child processes with communication via stdin/stdout
 1. **Startup**: Claude Code spawns process with `command` and `args`
 2. **Communication**: JSON-RPC messages via stdin/stdout
 3. **Lifecycle**: Process runs for entire Claude Code session
-4. **Shutdown**: Process terminated when Claude Code exits
+4. **Shutdown**: Process terminated when Claude Code exits (a stdio server that dies is not restarted automatically)
 
 ### Use Cases
 
@@ -102,7 +104,7 @@ Execute local MCP servers as child processes with communication via stdin/stdout
 
 ### Overview
 
-Connect to hosted MCP servers via HTTP with server-sent events for streaming. Best for cloud services and OAuth authentication.
+**Deprecated:** use HTTP where the service offers it. SSE connects to hosted MCP servers via HTTP with server-sent events for streaming.
 
 ### Configuration
 
@@ -151,7 +153,7 @@ Connect to hosted MCP servers via HTTP with server-sent events for streaming. Be
 ```
 
 Claude Code handles OAuth flow:
-1. User prompted to authenticate on first use
+1. Claude Code flags the server as needing authentication; sign in from `/mcp`
 2. Opens browser for OAuth flow
 3. Tokens stored securely
 4. Automatic token refresh
@@ -204,7 +206,7 @@ Deploy your own MCP server and expose via HTTPS + SSE.
 
 ### Overview
 
-Connect to RESTful MCP servers via standard HTTP requests. Best for token-based auth and stateless interactions.
+Connect to MCP servers over HTTP (streamable HTTP, `"type": "streamable-http"` is an alias). The recommended transport for remote servers, with OAuth or token headers.
 
 ### Configuration
 
@@ -235,7 +237,7 @@ Connect to RESTful MCP servers via standard HTTP requests. Best for token-based 
 
 ### Request/Response Flow
 
-1. **Tool Discovery**: GET to discover available tools
+1. **Tool Discovery**: JSON-RPC `tools/list` request
 2. **Tool Invocation**: POST with tool name and parameters
 3. **Response**: JSON response with results or errors
 4. **Stateless**: Each request independent
@@ -302,7 +304,7 @@ Connect to RESTful MCP servers via standard HTTP requests. Best for token-based 
 
 ### Overview
 
-Connect to MCP servers via WebSocket for real-time bidirectional communication. Best for streaming and low-latency applications.
+Connect to MCP servers via WebSocket for real-time bidirectional communication. Best for streaming and low-latency applications. No OAuth (header authentication only), and `claude mcp add --transport` does not accept `ws`.
 
 ### Configuration
 
@@ -374,11 +376,11 @@ Connect to MCP servers via WebSocket for real-time bidirectional communication. 
 | **Transport** | Process | HTTP/SSE | HTTP | WebSocket |
 | **Direction** | Bidirectional | Server→Client | Request/Response | Bidirectional |
 | **State** | Stateful | Stateful | Stateless | Stateful |
-| **Auth** | Env vars | OAuth/Headers | Headers | Headers |
+| **Auth** | Env vars | OAuth/Headers | OAuth/Headers | Headers |
 | **Use Case** | Local tools | Cloud services | REST APIs | Real-time |
 | **Latency** | Lowest | Medium | Medium | Low |
 | **Setup** | Easy | Medium | Easy | Medium |
-| **Reconnect** | Process respawn | Automatic | N/A | Automatic |
+| **Reconnect** | Not automatic | Automatic | Automatic | Automatic |
 
 ## Choosing the Right Type
 
@@ -389,16 +391,13 @@ Connect to MCP servers via WebSocket for real-time bidirectional communication. 
 - Distributing server with plugin
 
 **Use SSE when:**
-- Connecting to hosted services
-- Need OAuth authentication
-- Using official MCP servers (Asana, GitHub)
-- Want automatic reconnection
+- The service exposes only an SSE endpoint (the SSE transport is deprecated)
 
 **Use HTTP when:**
+- Connecting to hosted services (recommended remote transport)
+- Need OAuth authentication
 - Integrating with REST APIs
-- Need stateless interactions
 - Using token-based auth
-- Simple request/response pattern
 
 **Use WebSocket when:**
 - Need real-time updates
@@ -408,7 +407,7 @@ Connect to MCP servers via WebSocket for real-time bidirectional communication. 
 
 ## Migration Between Types
 
-### From stdio to SSE
+### From stdio to HTTP
 
 **Before (stdio):**
 ```json
@@ -420,12 +419,12 @@ Connect to MCP servers via WebSocket for real-time bidirectional communication. 
 }
 ```
 
-**After (SSE - deploy server):**
+**After (HTTP - deploy server):**
 ```json
 {
   "hosted-server": {
-    "type": "sse",
-    "url": "https://mcp.example.com/sse"
+    "type": "http",
+    "url": "https://mcp.example.com/mcp"
   }
 }
 ```
@@ -467,8 +466,8 @@ Combine different types:
     "args": ["${CLAUDE_PLUGIN_ROOT}/servers/local-db.js", "--db-path", "${CLAUDE_PLUGIN_DATA}/data.db"]
   },
   "cloud-api": {
-    "type": "sse",
-    "url": "https://mcp.example.com/sse"
+    "type": "http",
+    "url": "https://mcp.example.com/mcp"
   },
   "internal-service": {
     "type": "http",
@@ -530,8 +529,8 @@ Set different values for dev/prod:
 
 Choose the MCP server type based on your use case:
 - **stdio** for local, custom, or NPM-packaged servers
-- **SSE** for hosted services with OAuth
-- **HTTP** for REST APIs with token auth
+- **SSE** only for services without an HTTP endpoint (deprecated)
+- **HTTP** for hosted services and REST APIs (OAuth or tokens)
 - **WebSocket** for real-time bidirectional communication
 
 Test thoroughly and handle errors gracefully for robust MCP integration.
