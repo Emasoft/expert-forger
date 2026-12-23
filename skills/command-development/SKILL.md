@@ -6,6 +6,8 @@ version: 0.2.0
 
 # Command Development for Claude Code
 
+> **Paths in this guide:** on loading, Claude Code replaces the variable for the plugin folder with its value, here `${CLAUDE_PLUGIN_ROOT}`. No backslash prevents that. Wherever this value stands below, write the variable in your plugin: a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}`. The same holds for `{CLAUDE_PLUGIN_DATA}` and `{CLAUDE_PROJECT_DIR}`. Files under `references/` and `examples/` show the variables as they are.
+
 `\$0` and `\$ARGUMENTS` in this file carry a backslash so that loading the skill does not replace them. Leave the backslash out in a real command.
 
 > **Note:** The `.claude/commands/` directory is a legacy format. For new skills, use the `.claude/skills/<name>/SKILL.md` directory format. Commands and skills are one mechanism; a skill directory can also hold supporting files, and files in `.claude/commands/` do not accept the `name` and `paths` fields. See the `skill-development` skill for the preferred format.

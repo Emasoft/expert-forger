@@ -6,6 +6,8 @@ version: 0.1.0
 
 # Hook Development for Claude Code Plugins
 
+> **Paths in this guide:** on loading, Claude Code replaces the variable for the plugin folder with its value, here `${CLAUDE_PLUGIN_ROOT}`. No backslash prevents that. Wherever this value stands below, write the variable in your plugin: a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}`. The same holds for `{CLAUDE_PLUGIN_DATA}` and `{CLAUDE_PROJECT_DIR}`. Files under `references/` and `examples/` show the variables as they are.
+
 ## Overview
 
 Hooks are event-driven automation scripts that execute in response to Claude Code events. Use hooks to validate operations, enforce policies, add context, and integrate external tools into workflows.

@@ -179,8 +179,11 @@ def check_hooks(rep, root):
 
 
 def validate(root, strict=False, run_official=True):
-    root = Path(root).resolve()
+    root, given = Path(root).resolve(), str(Path(root).absolute())
     rep = Report(root)
+    forger = Path(__file__).resolve().parents[2]
+    # Skills are filled in on loading, so an author may copy a finished path. The forger's own notes may name its folder.
+    fixed = None if root == forger else re.compile("(?:" + "|".join(map(re.escape, {str(forger), str(root), given})) + r")(?![\w-])")
     if not (root / ".claude-plugin/plugin.json").exists():
         return f"FAIL {root.name}: .claude-plugin/plugin.json not found", False
     skills = {p.parent.name: p for p in sorted(root.glob("skills/*/SKILL.md"))}
@@ -216,6 +219,8 @@ def validate(root, strict=False, run_official=True):
                 rep.error(path, f"line {text.count(chr(10), 0, a) + 1}: possible secret ({rule})")
             if re.search(r"/(Users|home)/(?!(me|user|username|name|you|dev|alice)\b)[a-z][\w.-]+/", text):
                 rep.warn(path, "holds a home-folder path of a real machine")
+            if fixed and fixed.search(text):
+                rep.error(path, "holds the folder of the forger or of this plugin as it is on this machine; write ${CLAUDE_PLUGIN_ROOT}, which Claude Code fills in on loading")
     code, detail = official(root) if run_official else ("SKIPPED", "by request")
     if code not in (0, "UNAVAILABLE", "SKIPPED"):
         rep.errors.append(f"claude plugin validate: exit {code}: {detail}")

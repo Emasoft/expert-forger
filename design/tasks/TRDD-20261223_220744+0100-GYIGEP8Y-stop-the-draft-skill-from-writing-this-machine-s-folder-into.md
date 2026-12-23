@@ -1,10 +1,10 @@
 ---
 trdd-id: GYIGEP8Y
 title: Stop the draft skill from writing this machine's folder into the expert
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T22:07:44+0100
-updated: 2026-12-23T22:07:44+0100
+updated: 2026-12-23T22:15:10+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -37,3 +37,4 @@ Describe the variable in words or in a form that is not replaced on loading, and
 ## Approval log
 
 - 2026-12-23T22:07:44+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T22:15:10+0100 — column → dev by main-agent@expert-forger.

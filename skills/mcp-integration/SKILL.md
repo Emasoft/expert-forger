@@ -6,6 +6,8 @@ version: 0.1.0
 
 # MCP Integration for Claude Code Plugins
 
+> **Paths in this guide:** on loading, Claude Code replaces the variable for the plugin folder with its value, here `${CLAUDE_PLUGIN_ROOT}`. No backslash prevents that. Wherever this value stands below, write the variable in your plugin: a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}`. The same holds for `{CLAUDE_PLUGIN_DATA}` and `{CLAUDE_PROJECT_DIR}`. Files under `references/` and `examples/` show the variables as they are.
+
 ## Overview
 
 Model Context Protocol (MCP) enables Claude Code plugins to integrate with external services and APIs by providing structured tool access. Use MCP integration to expose external service capabilities as tools within Claude Code.

@@ -119,7 +119,7 @@ You are an expert plugin validator specializing in comprehensive validation of C
      - Valid event names (PreToolUse, PostToolUse, Stop, etc.)
      - Each hook group has a `hooks` array (`matcher` is optional)
      - Hook type is `command`, `http`, `mcp_tool`, `prompt` or `agent`
-     - Commands reference existing scripts with `"${CLAUDE_PLUGIN_ROOT}"` (quoted in shell-form commands)
+     - Commands reference existing scripts by the plugin folder variable (a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}`), quoted in shell-form commands
 
 8. **Validate MCP Configuration** (if `.mcp.json` or `mcpServers` in manifest):
    - Check JSON syntax
@@ -127,7 +127,7 @@ You are an expert plugin validator specializing in comprehensive validation of C
      - stdio: has `command` field
      - sse/http/ws: has `url` field
      - Type-specific fields present
-   - Check ${CLAUDE_PLUGIN_ROOT} usage for portability
+   - Check that paths use that variable and not a finished path of this machine
 
 9. **Check File Organization**:
    - README.md exists and is comprehensive

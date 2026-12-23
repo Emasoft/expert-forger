@@ -1,10 +1,10 @@
 ---
 trdd-id: XR85XWEQ
 title: Keep a rejected high-value statement open until it is corrected or given up
-column: todo
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T22:07:40+0100
-updated: 2026-12-23T22:07:40+0100
+updated: 2026-12-23T22:42:08+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T22:07:40+0100
 priority: 1
+implementation-commits: [f4769db]
 ---
 
 # Keep a rejected high-value statement open until it is corrected or given up
@@ -30,11 +31,13 @@ In the trial the sort order of columns in a multi-column index, a high-value sta
 Keep DIGEST open while a rejected line of high value has neither a corrected statement for the same chunk nor a recorded decision to give it up with a reason. Lines of lower value stay a notice. List given-up lines in the audit.
 
 ## Acceptance
-- [ ] A high-value line that was rejected once keeps the check open at the second run
-- [ ] A recorded decision with a reason closes it, and the audit lists it
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] A high-value line that was rejected once keeps the check open at the second run
+- [x] A recorded decision with a reason closes it, and the audit lists it
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T22:07:40+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T22:15:08+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-23T22:42:08+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column dev).

@@ -65,7 +65,7 @@ expert-forge assemble && expert-forge check-draft
 Fix the blocks it names. Then start one `forge-verifier` with `<ws>/draft-review.md` to read and `<ws>/draft-review.jsonl` to write; give it the word "draft review". Run `check-draft` again. A block you change afterwards is reviewed again, the others are not.
 
 ## 5. Extras, only when a task needs them
-Load the matching skill before writing one: `command-development`, `hook-development`, `mcp-integration`, `plugin-settings`. For questions of layout or frontmatter: `plugin-structure`, `agent-development`, `skill-development`. Write scripts yourself; never ship code copied from the corpus without reading it line by line. Have the expert call its scripts by `${CLAUDE_PLUGIN_ROOT}/...`, quoted: a plugin's `bin/` folder is not reliably on PATH.
+Load the matching skill before writing one: `command-development`, `hook-development`, `mcp-integration`, `plugin-settings`. For questions of layout or frontmatter: `plugin-structure`, `agent-development`, `skill-development`. Write scripts yourself; never ship code copied from the corpus without reading it line by line. Have the expert call its scripts by the variable for its own folder, quoted: a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}/...`. Claude Code fills it in when a skill loads, so skills like this one show you the forger's folder, `${CLAUDE_PLUGIN_ROOT}`: never write that path into the expert, `validate` refuses it. A plugin's `bin/` folder is not reliably on PATH.
 
 Add a `LICENSE` that fits SOURCES.md: share-alike sources quoted in the output bind it.
 

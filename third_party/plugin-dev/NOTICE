@@ -25,3 +25,6 @@ MODIFICATIONS:
   - skills/plugin-structure: the Stop hook example blocks with exit code 2. skills/hook-development:
     load-context.sh tests a folder as a folder. skills/plugin-settings: validate-settings.sh prints one
     marker count. skills/agent-development: validate-agent.sh applies Claude Code's own rule for names.
+  - skills/plugin-structure, skills/hook-development, skills/mcp-integration, skills/command-development:
+    a note says that Claude Code fills in the plugin folder variable when it loads the guide.
+    agents/plugin-validator.md: the variable is described in words for the same reason.

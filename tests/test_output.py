@@ -14,7 +14,7 @@ from pathlib import Path
 from helper import ROOT, ForgeCase
 
 from forgekit import audit, cli, digest, draft, exam, practice, sources, validate
-from forgekit.core import ForgeError, log_check, read_jsonl, write_json, write_text
+from forgekit.core import ForgeError, append_jsonl, frontmatter, log_check, read_jsonl, write_json, write_text
 
 BOOK = ("# Vacuum\n\nDead rows accumulate quietly until the visibility map is stale and every index scan has to visit the heap again, "
         "which is why the scale factor of 0.01 matters so much for tables that change all day long.")
@@ -263,6 +263,16 @@ class DraftEvidence(Built):
         self.assertIn("## Not covered\nThe sources do not answer:\n- When must autovacuum", (self.out / "skills/tune-vacuum/references/vacuum.md").read_text())
         audit.audit(self.ws, self.out)
         self.assertIn("Question without an answer (core): When must autovacuum be tuned? Missing: no threshold for small tables", (self.out / "AUDIT.md").read_text())
+
+    def test_the_audit_names_a_statement_that_was_given_up(self):
+        self.finish()
+        append_jsonl(self.ws.root / "rejected.jsonl", {"packet": "p001", "id": "r1b2c3d4", "why": "quote is not in the cited chunk", "line": '{"value": "high", "text": "Never vacuum by hand."}'})
+        rid = next(iter(digest.unsettled(self.ws, set())["p001"]))
+        digest.give_up(self.ws, rid, "the source does not say it")
+        audit.audit(self.ws, self.out)
+        text = (self.out / "AUDIT.md").read_text()
+        self.assertIn("High-value statement refused (quote is not in the cited chunk) and given up: the source does not say it", text)
+        self.assertNotIn("Never vacuum by hand", text, "it may be false or copied")
 
     def test_names_without_backticks_need_evidence(self):
         self.assertIn("`work_mem` is not in the cited", self.write(f"Set work_mem for busy tables. <!-- a:{self.atom} -->")[0])
@@ -1143,6 +1153,23 @@ class Platform(ForgeCase):
                 self.assertIn(why, text)
                 for name in files:
                     (self.tmp / "plug" / name).unlink()
+
+    def test_a_finished_path_of_this_machine_is_refused(self):
+        """Loading a skill fills in the plugin folder, so an author sees the forger's path and may copy it (TRDD-GYIGEP8Y)."""
+        for folder in (ROOT, self.tmp / "plug"):
+            with self.subTest(folder):
+                text, ok = self.plugin({"agents/a.md": self.agent()["agents/a.md"] + f"\nRun `python3 \"{folder}/scripts/plan.py\"`.\n"})
+                self.assertFalse(ok)
+                self.assertIn("agents/a.md: holds the folder", text)
+        text, ok = self.plugin({"agents/a.md": self.agent()["agents/a.md"] + f"\nRun `python3 \"${{CLAUDE_PLUGIN_ROOT}}/scripts/plan.py\"` and see {ROOT}-notes.\n"})
+        self.assertNotIn("holds the folder", text)
+
+    def test_a_guide_says_what_loading_does_to_its_paths(self):
+        for path in [*ROOT.glob("skills/*/SKILL.md"), *ROOT.glob("agents/*.md")]:
+            body = frontmatter(path.read_text(encoding="utf-8"))[1]
+            uses = [line for line in body.split("\n") if "${CLAUDE_PLUGIN_ROOT}" in line and "in this file stands for" not in line]
+            if uses:
+                self.assertIn("a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}", body, path)
 
     def test_this_plugin_passes(self):
         text, ok = validate.validate(ROOT, strict=True, run_official=False)
