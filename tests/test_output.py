@@ -70,9 +70,23 @@ class Built(ForgeCase):
             done = self.ws.exam / "key-review.jsonl"  # a reader keeps the lines of earlier rounds
             write_text(done, (done.read_text() if done.exists() else "") + "".join(json.dumps({"block": b, "verdict": verdict, "reason": "says more"}) + "\n" for b in re.findall(r"(?m)^=== (k\w+)", packet.read_text())))
 
-    def answers(self, text="An answer."):
-        for arm in "ab":
-            write_text(self.ws.exam / f"answers-{arm}.md", "".join(f"## {q['id']}\n{text}\n\n" for q in exam.load(self.ws)))
+    def marked(self, **passes):
+        """Answer files for each arm, from {question: right?}. A question left out gets no answer. Then two graders read the sheets."""
+        for old in self.ws.exam.glob("answers-*.md"):
+            old.unlink()
+        for arm, marks in passes.items():
+            write_text(self.ws.exam / f"answers-{arm}.md", "".join(f"## {i}\nA {'right' if ok else 'wrong'} answer by {arm}.\n\n" for i, ok in marks.items()))
+        self.graders()
+
+    def graders(self, readers="12", err=lambda reader, text, right: False):
+        """Stand in for the graders; `err` tells where one gives the opposite verdict."""
+        layout, _, texts = exam.sheets(self.ws)
+        for name, blocks in layout.items():
+            sheet = (self.ws.exam / f"grading/{name}.md").read_text()
+            for reader in readers:
+                right = {b: "A right answer" in texts[b] if known is None else known for b, known in blocks.items()}
+                write_text(self.ws.exam / f"grading/{name}.{reader}.jsonl", "".join(
+                    json.dumps({"block": b, "pass": ok != err(reader, sheet.split(f"=== {b}\n")[1].split("\n=== ")[0], blocks[b])}) + "\n" for b, ok in right.items()))
 
     def finish(self):
         self.write("You are a PostgreSQL expert for version 17. <!-- method -->")
@@ -316,7 +330,7 @@ class Exam(Built):
     def setUp(self):
         super().setUp()
         self.qs = [{"id": f"q{i}", "topic": "vacuum", "question": f"Which setting do you change for bloat, case {i}?", "must": ["scale factor of 0.01"],
-                    "evidence": [self.atom]} for i in (1, 2)]
+                    "must_not": ["run VACUUM FULL every night"], "evidence": [self.atom]} for i in (1, 2)]
         self.put(self.qs)
         self.kind("official")
         write_text(self.ws.exam / "no-field.txt", "fixture\n")
@@ -332,9 +346,7 @@ class Exam(Built):
     def graded(self, expert, baseline):
         self.keys()
         exam.sheet(self.ws)
-        self.answers()
-        rows = [{"id": f"q{i + 1}", "arm": arm, "pass": p} for arm, ps in (("a", expert), ("b", baseline)) for i, p in enumerate(ps)]
-        write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
+        self.marked(**{arm: {f"q{i}": p for i, p in enumerate(ps, 1)} for arm, ps in (("a", expert), ("b", baseline)) if ps})
 
     def grade(self, expert, baseline):
         self.graded(expert, baseline)
@@ -358,7 +370,7 @@ class Exam(Built):
         self.assertFalse(ok)
         self.assertIn("NO GAIN", text)
         self.assertIn("weak topic vacuum", self.grade([True, False], [False, False])[0])
-        self.assertIn("counted as failed: q2", self.grade([True], [False])[0])
+        self.assertIn("failed questions: q2", self.grade([True], [False])[0], "no answer is a failed answer")
 
     def test_answers_must_fit_the_exam_that_was_handed_out(self):
         self.assertTrue(self.grade([True, True], [True, False])[1])
@@ -369,7 +381,7 @@ class Exam(Built):
                     exam.score(self.ws, None)
         self.put(self.qs)
         exam.sheet(self.ws)
-        for name in ("grades.jsonl", "answers-a.md", "answers-b.md"):
+        for name in ("answers-a.md", "answers-b.md"):
             os.utime(self.ws.exam / name, (1, 1))
         with self.assertRaisesRegex(ForgeError, "older"):
             exam.score(self.ws, None)
@@ -435,41 +447,87 @@ class Exam(Built):
                 self.put([{**self.qs[0], **change}, self.qs[1]])
                 self.assertIn("q1: question must be a text", exam.check(self.ws)[0])
 
-    def test_no_pass_without_a_full_baseline(self):
-        for baseline in ([], [False]):
-            self.graded([True, True], baseline)
-            if not baseline:
-                with self.assertRaisesRegex(ForgeError, "never graded: answers-b.md"):
-                    exam.score(self.ws, None)
-                (self.ws.exam / "answers-b.md").unlink()
-            text, ok = exam.score(self.ws, None)
-            self.assertFalse(ok)
-            self.assertIn("NOT COMPARED: no baseline grade for", text)
+    def test_no_pass_without_a_baseline(self):
+        self.graded([True, True], [])
+        text, ok = exam.score(self.ws, None)
+        self.assertFalse(ok)
+        self.assertIn("NOT COMPARED: no baseline grade for", text)
 
     def test_grades_need_answers(self):
-        self.grade([True, True], [True, False])
-        good = read_jsonl(self.ws.exam / "grades.jsonl")
+        self.keys()
+        exam.sheet(self.ws)
+        with self.assertRaisesRegex(ForgeError, "grades without answers prove nothing"):
+            exam.grading(self.ws)
+        self.marked(a={"q1": True}, b={"q1": True, "q2": True})
+        text, ok = exam.score(self.ws, None)
+        self.assertIn("expert 50% of 2 questions", text, "a question without an answer is failed")
+        self.marked(a={"q1": True, "q2": True}, b={"q1": True}, c={"q1": True})
+        with self.assertRaisesRegex(ForgeError, "3 arms"):
+            exam.score(self.ws, None)
+        write_text(self.ws.exam / "answers-a.md", "## q1\nOne.\n\n## Fix\nTwo.\n\n## q2\nThree.\n")
+        self.assertEqual(exam.answered(self.ws, "a"), {"q1": "One.\n\n## Fix\nTwo.", "q2": "Three."}, "headings inside an answer belong to it")
 
-        def refused(why, rows=good):
-            write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
+    def test_graders_cannot_tell_who_wrote_an_answer(self):
+        self.graded([True, False], [True, False])
+        for f in (self.ws.exam / "grading").glob("*.md"):
+            text = f.read_text()
+            self.assertNotRegex(text, r"answers-|\barm\b|control|\bq1\b")
+            self.assertEqual(len(re.findall(r"(?m)^=== g\w{10}$", text)), 4 + 3)
+        before = sorted(p.name for p in (self.ws.exam / "grading").iterdir())
+        exam.sheets(self.ws)
+        self.assertEqual(before, sorted(p.name for p in (self.ws.exam / "grading").iterdir()), "a second look must not take a sheet from its grader")
+
+    def test_controls_have_a_verdict_that_the_key_gives(self):
+        q = {"id": "q", "question": "Why?", "must": ["first point", "second point"], "must_not": ["a mistake"]}
+        (_, full, yes), (_, part, no), (_, bad, never) = (exam.control(q, kind) for kind in range(3))
+        self.assertEqual((yes, no, never), (True, False, False))
+        said = [t.split("--- answer\n")[1] for t in (full, part, bad)]
+        self.assertEqual(said[0], "First point. Second point.\n")
+        self.assertIn(said[1], ("First point.\n", "Second point.\n"))
+        self.assertEqual(said[2], "First point. Second point. A mistake.\n")
+        self.assertEqual(exam.control({**q, "must": ["only"], "must_not": []}, 1)[2], False)
+        self.assertEqual(exam.control({**q, "must_not": []}, 2)[2], True)
+
+    def test_a_failed_control_voids_the_sheet_of_that_grader(self):
+        draft.assemble(self.ws, False)
+        self.graded([True, True], [True, False])
+        self.graders("2", err=lambda reader, text, right: right is False)
+        text, marks, _ = exam.grading(self.ws)
+        self.assertIsNone(marks)
+        self.assertIn("1 gradings wait", text)
+        self.assertIn(".2.jsonl (the last grader failed a control answer: take a new one)", text)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(cli.main(["-w", str(self.ws.root), "exam-score", *BY]), 2)
+        self.assertNotIn("a score was refused", self.audited(), "unfinished grading is no refused score")
+        self.graders("2")
+        self.score_again()
+        self.assertIn("Two graders read each answer and agreed on 4 of 4. They also graded 6 control answers; 1 sheet graded again after a wrong one.", self.audited())
+
+    def test_a_third_grader_decides_what_two_disagree_on(self):
+        draft.assemble(self.ws, False)
+        self.graded([True, True], [True, False])
+        self.graders("1", err=lambda reader, text, right: right is None and "wrong answer" in text)
+        text, marks, _ = exam.grading(self.ws)
+        self.assertIsNone(marks)
+        self.assertIn("disagree on 1 answers: start one forge-grader with model sonnet", text)
+        sheet, = (self.ws.exam / "grading").glob("split-*.md")
+        self.assertIn("A wrong answer by b.", sheet.read_text())
+        self.assertNotIn("A right answer", sheet.read_text())
+        block = re.search(r"=== (g\w+)", sheet.read_text()).group(1)
+        write_text(sheet.with_suffix(".jsonl"), json.dumps({"block": block, "pass": False}) + "\n")
+        self.score_again()
+        self.assertIn("agreed on 3 of 4; a third decided the rest.", self.audited())
+        self.assertIn("| 2 | 2 | 1 of 2 |", self.audited())
+
+    def test_a_grader_file_must_be_complete(self):
+        self.graded([True, True], [True, False])
+        path = next((self.ws.exam / "grading").glob("g*.1.jsonl"))
+        rows = path.read_text().splitlines(True)
+        for text, why in (("".join(rows[1:]), "no verdict for g"), ("".join([*rows, rows[0]]), "bad row"), ("".join([*rows, '["g"]\n']), "bad row"),
+                          ("".join([*rows, '{"block":"g0","pass":true}\n']), "bad row"), (rows[0].replace("true", '"yes"').replace("false", '"no"') + "".join(rows[1:]), "bad row")):
+            write_text(path, text)
             with self.assertRaisesRegex(ForgeError, why):
-                exam.score(self.ws, None)
-
-        self.answers("## Diagnosis\nToo many dead rows.\n\n## Fix\nLower the factor.")
-        write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps(r) + "\n" for r in good))
-        self.assertTrue(exam.score(self.ws, None)[1], "headings inside an answer belong to it")
-        refused("twice for arm b", [*good, {"id": "q2", "arm": "b", "pass": True}])
-        refused("bad row", [*good, {"id": "q9", "arm": "a", "pass": True}])
-        refused("bad row", [*good, ["q1"]])
-        refused("3 arms", [*good, {"id": "q1", "arm": "c", "pass": True}])
-        write_text(self.ws.exam / "answers-a.md", "## q1\nAn answer.\n\n## q2\n\n")
-        refused("passes q2 for arm a, which gave no answer")
-        (self.ws.exam / "answers-b.md").unlink()
-        refused("grades without answers prove nothing")
-        self.answers("I do not know.")
-        later = time.time() + 9
-        os.utime(self.ws.exam / "answers-a.md", (later, later))
-        refused("answers-a.md changed after it was graded")
+                exam.grading(self.ws)
 
     def test_a_corpus_error_cannot_be_its_own_key(self):
         self.keys()
@@ -587,32 +645,19 @@ class Exam(Built):
             self.assertIn("a gain shows from 5 more right answers than without the plugin (62%)", exam.check(self.ws)[0])
         self.assertRegex(self.audited(), r"gain \+75% on 8 questions \(95% interval \+\d+% to \+100%\): gain shown")
 
-    def runs(self, **passes):
-        self.keys()
-        exam.sheet(self.ws)
-        for arm in passes:
-            write_text(self.ws.exam / f"answers-{arm}.md", "".join(f"## {q['id']}\nAn answer.\n\n" for q in exam.load(self.ws)))
-        for n in "123":  # one grader for each run
-            write_text(self.ws.exam / f"grades-{n}.jsonl", "".join(json.dumps({"id": f"q{i}", "arm": arm, "pass": bool(p)}) + "\n" for arm, ps in passes.items() if arm[1:] == n for i, p in enumerate(ps, 1)))
-
     def test_several_runs_by_subagents(self):
         draft.assemble(self.ws, False)
-        self.runs(a1=(1, 1), a2=(1, 0), a3=(1, 1), b1=(1, 0), b2=(0, 0), b3=(0, 0))
+        self.keys()
+        exam.sheet(self.ws)
+        self.marked(**{arm: {"q1": bool(one), "q2": bool(two)} for arm, (one, two) in {"a1": (1, 1), "a2": (1, 0), "a3": (1, 1), "b1": (1, 0), "b2": (0, 0), "b3": (0, 0)}.items()})
         text, ok = exam.score(self.ws, None)
         self.assertIn("expert 83% of 2 questions", text)
         self.assertIn("baseline without the plugin 17%; gain +67% on 2 questions", text)
         self.assertIn("By subagents: 3 runs per question and arm;", self.audited())
         self.assertIn("| 2 | 1.7 | 0.3 of 2 |", self.audited())
-        (self.ws.exam / "grades-3.jsonl").unlink()
-        with self.assertRaisesRegex(ForgeError, "never graded: answers-a3.md, answers-b3.md; grade every run"):
+        write_text(self.ws.exam / "answers-b4.md", "## q1\nOne more run.\n")
+        with self.assertRaisesRegex(ForgeError, "gradings wait"):  # a run cannot be left out quietly
             exam.score(self.ws, None)
-
-    def test_a_question_missing_in_one_run_does_not_count_as_graded(self):
-        self.runs(a1=(1, 1), a2=(1,), b1=(0, 0), b2=(0,))
-        text, ok = exam.score(self.ws, None)
-        self.assertFalse(ok)
-        self.assertIn("counted as failed: q2", text)
-        self.assertIn("no baseline grade for q2", text)
 
     def test_an_official_result_belongs_to_the_exported_cases(self):
         draft.assemble(self.ws, False)
@@ -818,9 +863,8 @@ class FieldExam(Built):
         def score(**passed):
             self.keys()
             exam.sheet(self.ws)
-            self.answers()
-            rows = [{"id": q, "arm": arm, "pass": p} for q, both in {"q1": (1, 0), "q2": (1, 0), "f1": (1, 0), "f2": (1, 0), **passed}.items() for arm, p in zip("ab", map(bool, both))]
-            write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
+            rows = {"q1": (1, 0), "q2": (1, 0), "f1": (1, 0), "f2": (1, 0), **passed}
+            self.marked(a={q: bool(p) for q, (p, _) in rows.items()}, b={q: bool(p) for q, (_, p) in rows.items()})
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 return cli.main(run), out.getvalue()
 
@@ -881,8 +925,7 @@ class FieldExam(Built):
         text, ok = self.field()
         self.assertTrue(ok, text)
         exam.sheet(self.ws)
-        self.answers()
-        write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps({"id": q, "arm": a, "pass": a == "a"}) + "\n" for q in ("f1", "f2") for a in "ab"))
+        self.marked(a={"f1": True, "f2": True}, b={"f1": False, "f2": False})
         text, ok = exam.score(self.ws, None)
         self.assertTrue(ok, text)
         self.assertIn("uses its corpus: not examined (only community sources", text)
@@ -900,8 +943,7 @@ class FieldExam(Built):
         self.keys()
         self.assertTrue(exam.check(self.ws)[1])
         exam.sheet(self.ws)
-        self.answers()
-        write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps({"id": q, "arm": a, "pass": a == "a"}) + "\n" for q in ("q1", "q2") for a in "ab"))
+        self.marked(a={"q1": True, "q2": True}, b={"q1": False, "q2": False})
         with contextlib.redirect_stdout(io.StringIO()):
             cli.main(["-w", str(self.ws.root), "exam-score", *BY])
         audit.audit(self.ws, self.out)

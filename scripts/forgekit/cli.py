@@ -52,6 +52,7 @@ def build():
     cmd("exam-source", "store an official page that holds keys for the exam and is not in the corpus", ("target", {}), meta=True)
     cmd("exam-check", "verify the exam questions", ("--no-field", {"metavar": "REASON", "help": "examine without questions from the map alone; the audit says why"}))
     cmd("exam-sheet", "write the questions without the answers")
+    cmd("exam-grade", "write the sheets for the graders of an exam by subagents, and check what they wrote")
     cmd("exam-export", "write official eval cases", ("plugin", {"nargs": "?"}))
     cmd("exam-score", "score the exam", ("--result", {"help": "aggregate-result.json of claude plugin eval; default: exam/grades.jsonl"}), ("--expert", {"default": "a", "help": "arm of the plugin in grades.jsonl"}),
         ("--model", {"help": "without --result: the model that both examinees ran on"}), ("--grader", {"help": "without --result: the agent and model that graded"}))
@@ -85,6 +86,14 @@ def run(a):
         by = {"model": a.model, "grader": a.grader}
         if not a.result and not all(by.values()):  # before anything is logged: a forgotten option voids no score
             raise ForgeError("say who took and graded the exam, as it really was: exam-score --model MODEL --grader \"AGENT, MODEL\"; the audit names both")
+        if not a.result:
+            try:
+                text, marks, _ = exam.grading(ws)
+            except ForgeError:
+                pass  # score() meets it again, and there it is recorded
+            else:
+                if marks is None:  # unfinished work is no refused score
+                    raise ForgeError(text)
         try:
             return logged("exam-score", exam.score(ws, a.result and Path(a.result), a.expert, by))
         except ForgeError as e:
@@ -116,6 +125,7 @@ def run(a):
         "exam-check": lambda: logged("exam-check (questions and keys)", exam.check(ws, a.no_field)),
         "exam-sheet": lambda: (exam.sheet(ws), True),
         "exam-export": lambda: (exam.export(ws, audit.output(ws, a.plugin)), True),
+        "exam-grade": lambda: (lambda text, marks, _: (text, marks is not None))(*exam.grading(ws)),
         "exam-score": scored,
         "status": lambda: (audit.status(ws), True),
         "bump": lambda: audit.bump(ws, a.stage),
