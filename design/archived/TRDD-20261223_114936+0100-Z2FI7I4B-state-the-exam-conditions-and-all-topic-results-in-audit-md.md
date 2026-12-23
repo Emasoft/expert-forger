@@ -1,10 +1,10 @@
 ---
 trdd-id: Z2FI7I4B
 title: State the exam conditions and all topic results in AUDIT.md
-column: todo
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T11:49:36+0100
-updated: 2026-12-23T11:49:36+0100
+updated: 2026-12-23T18:56:47+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T11:49:36+0100
 priority: 1
+implementation-commits: [e0fad7c]
 ---
 
 # State the exam conditions and all topic results in AUDIT.md
@@ -27,10 +28,12 @@ priority: 1
 Record with each score: way, models of both arms and grader, runs, hand-outs so far, keys changed between hand-outs. Log a summary line for `check-merge`: topics ok of all, statements cited, dropped, high-value dropped. List high-value drops with their reasons under Gaps.
 
 ## Acceptance
-- [ ] AUDIT.md names way, models, runs, voided runs and changed keys
-- [ ] The check-merge row covers all topics
-- [ ] Tests assert both
+- [x] AUDIT.md names way, models, runs, voided runs and changed keys
+- [x] The check-merge row covers all topics
+- [x] Tests assert both
 
 ## Approval log
 
 - 2026-12-23T11:49:36+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T18:56:29+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-23T18:56:47+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column dev).
