@@ -282,7 +282,7 @@ class DraftEvidence(Built):
             text, ok = audit.check_plugin(self.ws, self.out)
         self.assertFalse(ok)
         self.assertIn("could not run", text)
-        self.assertEqual((audit.last(self.ws, "check-draft")["exit"], audit.last(self.ws, "validate")["exit"]), (1, 0))
+        self.assertEqual((audit.last(self.ws, "check-draft")["exit"], audit.last(self.ws, "validate")["exit"]), (2, 0))
 
     def test_status_waits_for_the_draft_check(self):
         done = lambda: dict((n, d) for n, d, _ in audit.stages(self.ws))["DRAFT"]  # noqa: E731
@@ -397,6 +397,30 @@ class Exam(Built):
             self.put([{**self.qs[0], "question": "Something else?"}, self.qs[1]])
             self.assertEqual(cli.main(run), 2)
         self.assertEqual(audit.last(self.ws, "exam-score")["exit"], 2)
+
+    def test_a_crashed_check_replaces_the_pass_on_record(self):
+        draft.assemble(self.ws, False)
+        self.scored()
+        run = lambda *a: cli.main(["-w", str(self.ws.root), *a])  # noqa: E731
+        with contextlib.redirect_stdout(io.StringIO()):
+            run("check-atoms")
+        for command, name, module, function in (("exam-score", "exam-score", exam, "score"), ("check-atoms", "check-atoms", digest, "check_atoms")):
+            with self.subTest(command):
+                self.assertEqual(audit.last(self.ws, name)["exit"], 0)
+                with unittest.mock.patch.object(module, function, side_effect=KeyError("id")), self.assertRaises(KeyError):
+                    run(command, *(BY if command == "exam-score" else ()))
+                row = audit.last(self.ws, name)
+                self.assertEqual((row["exit"], row["detail"]), (2, "could not run: KeyError: 'id'"))
+        self.assertIn("a score was refused", self.audited())
+
+    def test_a_crash_in_one_output_check_does_not_hide_the_others(self):
+        draft.assemble(self.ws, False)
+        with unittest.mock.patch.object(audit, "scan_skills", return_value=(0, "no findings")), unittest.mock.patch.object(audit, "check_overlap", side_effect=ValueError("bad")), \
+                unittest.mock.patch.object(audit, "validate", return_value=("PASS", True)):
+            text, ok = audit.check_plugin(self.ws, self.out)
+        self.assertFalse(ok)
+        self.assertIn("check-overlap (licences) could not run: ValueError: bad", text)
+        self.assertEqual((audit.last(self.ws, "check-overlap")["exit"], audit.last(self.ws, "skill-scanner")["exit"]), (2, 0))
 
     def test_an_exam_does_not_cover_later_edits(self):
         draft.assemble(self.ws, False)

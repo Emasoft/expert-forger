@@ -262,6 +262,17 @@ def read_map(ws):
     return rows
 
 
+def checked(ws, name, check, lines=1):
+    """Run a check and log its first lines. One that could not run is logged too: an earlier pass must not stay on record."""
+    try:
+        text, ok = check()
+    except Exception as e:
+        reason = str(e) if isinstance(e, ForgeError) else f"{type(e).__name__}: {e}"
+        log_check(ws, name, 2, f"could not run: {reason}".replace(f"{ws.root}/", "").split("\n")[0])
+        raise
+    log_check(ws, name, 0 if ok else 1, "; ".join(text.split("\n")[:lines]))
+    return text, ok
+
 def log_check(ws, name, code, detail):
     """AUDIT.md is generated from this log, so no result can be claimed that was not measured."""
     append_jsonl(ws.checks, {"check": name, "exit": code, "detail": detail, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})

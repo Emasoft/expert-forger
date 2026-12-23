@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from . import audit, digest, draft, exam, ingest, practice, sources, validate
-from .core import ForgeError, find_workspace, log_check
+from .core import ForgeError, checked, find_workspace
 
 
 def meta_of(a):
@@ -78,11 +78,8 @@ def run(a):
         return validate.validate(a.plugin, a.strict)
     ws = find_workspace(a.workspace)
 
-    def logged(name, result):
-        # Two lines for the exam: what the expert makes of its corpus, and what it knows of the field.
-        lines = result[0].split("\n")[:2 if name == "exam-score" else 1]
-        log_check(ws, name, 0 if result[1] else 1, "; ".join(lines))
-        return result
+    def logged(name, check):
+        return checked(ws, name, check)
 
     def scored():
         by = {"model": a.model, "grader": a.grader}
@@ -91,15 +88,14 @@ def run(a):
         if not a.result:
             try:
                 text, marks, _ = exam.grading(ws)
-            except ForgeError:
+            except Exception:
                 pass  # score() meets it again, and there it is recorded
             else:
                 if marks is None:  # unfinished work is no refused score
                     raise ForgeError(text)
-        try:
-            return logged("exam-score", exam.score(ws, a.result and Path(a.result), a.expert, by, a.sources))
-        except ForgeError as e:
-            log_check(ws, "exam-score", 2, "no valid score: " + str(e).replace(f"{ws.root}/", ""))  # an earlier pass must not stay on record
+        try:  # two lines: what the expert makes of its corpus, and what it knows of the field
+            return checked(ws, "exam-score", lambda: exam.score(ws, a.result and Path(a.result), a.expert, by, a.sources), lines=2)
+        except Exception:
             exam.record(ws, "refused")
             raise
 
@@ -114,22 +110,22 @@ def run(a):
         "outline": lambda: (digest.outline(ws, a.depth, a.source), True),
         "scope": lambda: (digest.scope(ws, a.pattern, a.reason, a.source), True),
         "packets": lambda: (digest.packets(ws, a.size), True),
-        "check-atoms": lambda: logged("check-atoms (evidence)", digest.check_atoms(ws)),
+        "check-atoms": lambda: logged("check-atoms (evidence)", lambda: digest.check_atoms(ws)),
         "audit-list": lambda: (digest.audit_list(ws, a.share), True),
         "alias": lambda: (digest.alias(ws, a.new, a.topic), True),
         "topics": lambda: digest.topic_packets(ws, a.size),
-        "check-merge": lambda: logged("check-merge (nothing lost)", digest.check_merge(ws)),
+        "check-merge": lambda: logged("check-merge (nothing lost)", lambda: digest.check_merge(ws)),
         "accept": lambda: (digest.accept(ws, a.topic, a.number, a.reason), True),
         "assemble": lambda: (draft.assemble(ws, a.force), True),
-        "check-draft": lambda: logged("check-draft (agent and skill text)", draft.check_draft(ws)),
+        "check-draft": lambda: logged("check-draft (agent and skill text)", lambda: draft.check_draft(ws)),
         "check-plugin": lambda: audit.check_plugin(ws, audit.output(ws, a.plugin)),
         "exam-source": lambda: (exam.add_key(ws, a.target, meta_of(a)), True),
-        "exam-check": lambda: logged("exam-check (questions and keys)", exam.check(ws, a.no_field)),
+        "exam-check": lambda: logged("exam-check (questions and keys)", lambda: exam.check(ws, a.no_field)),
         "exam-sheet": lambda: (exam.sheet(ws), True),
         "exam-export": lambda: (exam.export(ws, audit.output(ws, a.plugin)), True),
         "exam-grade": lambda: (lambda text, marks, _: (text, marks is not None))(*exam.grading(ws)),
         "exam-score": scored,
-        "exam-practice": lambda: logged("exam-practice (skills start, tasks done)", practice.score(ws, a.result)) if a.result else practice.export(ws, audit.output(ws, a.plugin)),
+        "exam-practice": lambda: logged("exam-practice (skills start, tasks done)", lambda: practice.score(ws, a.result)) if a.result else practice.export(ws, audit.output(ws, a.plugin)),
         "status": lambda: (audit.status(ws), True),
         "bump": lambda: audit.bump(ws, a.stage),
         "audit": lambda: (audit.audit(ws, audit.output(ws, a.plugin)), True),

@@ -7,7 +7,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from .core import ForgeError, log_check, read_json, read_jsonl, read_map, write_json, write_text
+from .core import ForgeError, checked, log_check, read_json, read_jsonl, read_map, write_json, write_text
 from .digest import OUT, check_atoms, check_merge, compared, firm_ids, high_drops, no_news, open_questions, pending, to_confirm, unconfirmed, unfounded, unpacked
 from .draft import check_draft, check_overlap
 from .exam import field_gaps, field_rows, no_field, report as exam_report, ship_cases
@@ -58,24 +58,22 @@ def output(ws, given=None):
 
 
 def check_plugin(ws, plugin):
-    """The output checks. AUDIT.md quotes these results and nothing else."""
+    """The output checks. AUDIT.md quotes these results and nothing else. One that cannot run does not stop the others."""
     lines, good = [], True
-    if plugin.resolve().is_relative_to(ws.out.resolve()):  # a plugin from elsewhere has no drafts here
+
+    def run(name, check):
+        nonlocal good
         try:
-            text, ok = check_draft(ws)
-        except ForgeError as e:
-            text, ok = f"check-draft could not run: {e}", False
-        log_check(ws, "check-draft (agent and skill text)", 0 if ok else 1, text.split("\n")[0])
+            text, ok = checked(ws, name, check)
+        except Exception as e:
+            text, ok = f"{name} could not run: {e if isinstance(e, ForgeError) else f'{type(e).__name__}: {e}'}", False
         lines.append(text)
         good &= ok
-    text, ok = validate(plugin, strict=True)
-    log_check(ws, "validate --strict", 0 if ok else 1, text.split("\n")[0])
-    lines.append(text)
-    good &= ok
-    text, ok = check_overlap(ws, plugin)
-    log_check(ws, "check-overlap (licences)", 0 if ok else 1, text.split("\n")[0])
-    lines.append(text)
-    good &= ok
+
+    if plugin.resolve().is_relative_to(ws.out.resolve()):  # a plugin from elsewhere has no drafts here
+        run("check-draft (agent and skill text)", lambda: check_draft(ws))
+    run("validate --strict", lambda: validate(plugin, strict=True))
+    run("check-overlap (licences)", lambda: check_overlap(ws, plugin))
     code, detail = scan_skills(plugin)
     log_check(ws, "skill-scanner (Cisco, local)", code, detail)
     lines.append(f"skill-scanner: {code}: {detail}")
