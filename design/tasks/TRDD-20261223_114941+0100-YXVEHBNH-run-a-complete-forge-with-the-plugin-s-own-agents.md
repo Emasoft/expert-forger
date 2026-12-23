@@ -4,7 +4,7 @@ title: Run a complete forge with the plugin's own agents
 column: todo
 status: tasked
 created: 2026-12-23T11:49:41+0100
-updated: 2026-12-23T11:49:41+0100
+updated: 2026-12-23T17:27:04+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: spike
@@ -22,6 +22,7 @@ priority: 1
 
 ## Problem
 The trial used stand-in agents. The plugin's own agents were only started in small live tests. Worker behaviour, retries, cost, the hand-over between stages and the way of working of `expert-forger-agent` as a whole are unproven. No audit covers this.
+Goal in the user's words (2026-12-23): "the plugin must read and digest books or any other source material as input, but the output must be an agent with skills packed in a plugin."
 
 ## Design
 Forge one small field end to end through `/expert-forger:forge` with the plugin loaded, with a token ceiling agreed with the user first. Record per stage: workers, tokens, retries, manual interventions. Open a card for each defect.
