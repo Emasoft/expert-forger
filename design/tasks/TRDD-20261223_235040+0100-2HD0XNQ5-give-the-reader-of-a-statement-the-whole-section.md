@@ -4,7 +4,7 @@ title: Give the reader of a statement the whole section
 column: todo
 status: tasked
 created: 2026-12-23T23:50:40+0100
-updated: 2026-12-24T00:05:35+0100
+updated: 2026-12-24T00:12:50+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -23,7 +23,7 @@ priority: 1
 ## Problem
 Found in the trial forge of TRDD-YXVEHBNH on 2026-12-23 (SQLite performance, plugin's own agents).
 
-A sheet shows the paragraph of the quote and its neighbours. A statement that rests on a list needs the sentence before the list ("all of the following are true") and all its items. In the second session one sheet lacked the lead-in and the next the inner list, so two readers called a correct statement wrong, and the forger withdrew it. An expert now lacks a condition that its source states.
+A sheet shows the paragraph of the quote and its neighbours. A statement that rests on a list needs the sentence before the list ("all of the following are true") and all its items. In the second session one sheet lacked the lead-in and the next the inner list, so the second reader called a correct statement wrong, and the forger withdrew it. The first reader had refused an incomplete version, and was right. An expert now lacks a condition that its source states.
 
 ## Design
 Print the whole chunk, once for all statements of that chunk, and sort the statements by chunk. A chunk has at most about 800 tokens. Measure the size of the sheets before and after on the two trials.
@@ -41,3 +41,4 @@ Print the whole chunk, once for all statements of that chunk, and sort the state
 ## Notes
 
 - Size of the sheets if every high-value or doubtful statement stood on them, in estimated tokens: PostgreSQL trial 54,015 with the paragraphs around the quote, 46,569 with whole chunks; SQLite trial 39,355 and 35,747. With only a few waiting statements a sheet can be longer than before, at most about 800 tokens for each chunk.
+- The comparison above is a full load that normal use does not reach: sheets hold only what the packet reader left, 17 and then 1 statement in the first session of the SQLite trial. Small sheets get longer. To measure: the real sheets of the next run.
