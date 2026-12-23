@@ -7,3 +7,9 @@ __pycache__/
 # forge workspaces can hold copyrighted corpora
 /forge/
 .env
+# >>> ai-maestro-janitor: credential ignore rules (TRDD-V4DQJ1NV) >>>
+.env.*
+id_rsa*
+*.pem
+*.key
+# <<< ai-maestro-janitor: credential ignore rules (TRDD-V4DQJ1NV) <<<
