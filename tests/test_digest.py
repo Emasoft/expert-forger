@@ -215,6 +215,24 @@ class Atoms(ForgeCase):
                 for f in (self.ws.root / "second-reading").iterdir():
                     f.unlink()
 
+    def test_a_statement_added_on_a_sheet_is_not_lost_unseen(self):
+        """The first reader of the trial wrote a verdict and a new statement: only the verdict can count there."""
+        sheet, aid = self.waiting_sheet()
+        write_text(sheet.with_suffix(".jsonl"), json.dumps({"block": aid, "verdict": "ok"}) + '\n{"chunk": "p003", "text": "one more"}\n')
+        text, ok = digest.check_atoms(self.ws)
+        self.assertTrue(ok)
+        self.assertIn(f'{sheet.stem}.jsonl answers its sheet; 1 lines of {sheet.stem}.jsonl do not count, the first: {{"chunk": "p003"', text)
+
+    def test_a_packet_review_may_use_the_form_of_a_sheet(self):
+        self.write(self.atom(), {"chunk": self.chunk["id"], "none": "nothing else"})
+        digest.check_atoms(self.ws)
+        aid = read_jsonl(self.ws.atoms)[0]["id"]
+        self.write({"block": aid, "verdict": "ok"}, kind=".verify")
+        self.assertTrue(digest.check_atoms(self.ws)[1])
+        self.write({"block": aid, "verdict": "wrong", "reason": "misread"}, kind=".verify")
+        digest.check_atoms(self.ws)
+        self.assertEqual(read_jsonl(self.ws.atoms), [])
+
     def test_an_answer_that_does_not_count_is_named_and_put_aside(self):
         sheet, aid = self.waiting_sheet()
         write_text(sheet.with_suffix(".jsonl"), '{"chunk": "p003", "text": "one more"}\n{"block": "' + aid + '", "verd')
@@ -222,7 +240,7 @@ class Atoms(ForgeCase):
         digest.check_atoms(self.ws, save=False)
         self.assertTrue(sheet.with_suffix(".jsonl").exists(), "status changes nothing")
         text = digest.check_atoms(self.ws)[0]
-        self.assertIn(f"{sheet.stem}.jsonl gives no verdict for {aid}; 2 lines of {sheet.stem}.jsonl do not count, the first: {{\"chunk\": \"p003\"", text)
+        self.assertIn(f"{sheet.stem}.jsonl gives no verdict for {aid}; they wait for another reader; 2 lines of {sheet.stem}.jsonl do not count, the first: {{\"chunk\": \"p003\"", text)
         self.assertFalse(sheet.with_suffix(".jsonl").exists(), "or nobody would be asked again")
         self.assertTrue(sheet.exists())
         write_text(sheet.with_suffix(".jsonl"), json.dumps({"block": aid, "verdict": "ok"}) + "\n")

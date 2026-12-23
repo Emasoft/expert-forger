@@ -119,7 +119,7 @@ def add_key(ws, target, meta):
         raise ForgeError(f"{target} is in the corpus: the expert was built from it, so it cannot test the corpus; take another page")
     digest.packets(key, 10000)
     return (f"{said}\nkey pages: {len(read_jsonl(key.sources_db))}, in {key.packets}\n"
-            f"start forge-examiner with the words \"field exam\": read {ws.map}, {ws.brief} and then {key.packets}/*.md, write {ws.exam / 'field.jsonl'}")
+            f"start forge-examiner with the words \"field exam\", then \"Read: {ws.map}, {ws.brief}, {key.packets}/*.md\" and \"Write (does not exist yet): {ws.exam / 'field.jsonl'}\"")
 
 
 def shared(ws):
@@ -404,7 +404,7 @@ def grading(ws):
                 got = None
             said.append(got)
             if not got:
-                todo.append(f"read {folder / name}.md, write {path}" + (" (the last grader failed a control answer: take a new one)" if missed else ""))
+                todo.append(f"Read: {folder / name}.md   Write (does not exist yet): {path}" + (" (the last grader failed a control answer: take a new one)" if missed else ""))
         if all(said):
             for bid in (b for b, right in blocks.items() if right is None):
                 seen += 1
@@ -418,7 +418,7 @@ def grading(ws):
         write_sheet(folder / f"{name}.md", [(bid, texts[bid]) for bid in split])
         ruled = verdicts(folder / f"{name}.jsonl", set(split))
         if not ruled:
-            return f"the graders disagree on {len(split)} answers: start one forge-grader with model sonnet: read {folder / name}.md, write {folder / name}.jsonl", None, ""
+            return f"the graders disagree on {len(split)} answers: start one forge-grader with model sonnet: \"Read: {folder / name}.md\", \"Write (does not exist yet): {folder / name}.jsonl\"", None, ""
         marks.update(ruled)
     controls = 2 * sum(right is not None for blocks in layout.values() for right in blocks.values())
     voided = sum(p.name.split(".")[0] in layout for p in folder.glob("*.void-*"))

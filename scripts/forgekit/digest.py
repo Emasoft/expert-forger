@@ -228,7 +228,7 @@ def second_reading(ws, rows, chunks, doubt, save):
         packet_of.update({c: f.stem for c in read_json(f)["chunks"]})
     for path in ws.atom_files.glob("*.verify.jsonl"):
         done.add(path.name.split(".")[0])
-        ok |= {v.get("atom") for v in read_jsonl(path) if isinstance(v, dict) and v.get("verdict") == "ok"}
+        ok |= {k for k, v in review_verdicts(path)[0].items() if v["verdict"] == "ok"}
     packets, sheet = set(), []
     for a in rows:
         why = doubt[a["id"]]
@@ -267,8 +267,8 @@ def write_sheets(ws, blocks, size=8000):
         answer = old.with_suffix(".jsonl")
         said, odd = review_verdicts(answer)
         left = [i for i in re.findall(r"(?m)^=== (a[0-9a-f]{8}) \| ", old.read_text(encoding="utf-8")) if i not in said] if answer.exists() else []
-        if left:
-            notes.append(f"{answer.name} gives no verdict for {' '.join(left)}{odd_lines(answer, odd)}; they wait for another reader")
+        if left or odd:  # also beside complete verdicts: a statement that a reader added there would be lost unseen
+            notes.append(f"{answer.name} " + (f"gives no verdict for {' '.join(left)}; they wait for another reader" if left else "answers its sheet") + odd_lines(answer, odd))
         if old.name not in sheets:
             old.unlink()
         elif answer.exists():
@@ -338,8 +338,8 @@ def check_atoms(ws, save=True):
                     rejects.append(refusal(f"invalid JSON: {e}", raw))
                     continue
                 if "verdict" in a:
-                    if a.get("verdict") == "drop" and a.get("reason"):
-                        dropped[a.get("atom")] = a["reason"]
+                    if a["verdict"] in ("drop", "wrong") and a.get("reason"):  # "wrong" and "block" are the form of the other reviews
+                        dropped[a.get("atom") or a.get("block")] = a["reason"]
                     good.append(raw)
                     continue
                 cid = a.get("chunk")

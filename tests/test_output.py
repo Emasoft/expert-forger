@@ -1195,9 +1195,10 @@ class Platform(ForgeCase):
                     found += 1
                     self.assertRegex(sentence, r"`Read: .*`Write \(", path)
         self.assertGreaterEqual(found, 9)
-        for name in ("digest", "draft", "exam"):
+        for name in ("digest", "draft", "exam", "practice"):
             for line in (ROOT / f"scripts/forgekit/{name}.py").read_text(encoding="utf-8").split("\n"):
-                if "start forge-verifier" in line or "start one forge-verifier" in line:
+                self.assertNotRegex(line, r"[ \"]read \{.*write \{")
+                if re.search(r"start (one )?forge-(verifier|examiner)", line):
                     self.assertIn('\\"Read: ', line)
 
     def test_this_plugin_passes(self):
