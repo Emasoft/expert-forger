@@ -1,10 +1,10 @@
 ---
 trdd-id: Z5DA2MQU
 title: Refuse answers changed after grading
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T12:35:08+0100
-updated: 2026-12-23T12:35:08+0100
+updated: 2026-12-23T14:28:19+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -37,3 +37,4 @@ grades.jsonl must be newer than every answers file.
 ## Approval log
 
 - 2026-12-23T12:35:08+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T14:28:19+0100 — column → dev by main-agent@expert-forger.

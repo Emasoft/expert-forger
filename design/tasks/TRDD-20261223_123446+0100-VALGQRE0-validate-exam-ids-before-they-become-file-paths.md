@@ -1,10 +1,10 @@
 ---
 trdd-id: VALGQRE0
 title: Validate exam ids before they become file paths
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T12:34:46+0100
-updated: 2026-12-23T12:34:46+0100
+updated: 2026-12-23T14:29:20+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -38,3 +38,4 @@ validate id with NAME in load().
 ## Approval log
 
 - 2026-12-23T12:34:46+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T14:29:20+0100 — column → dev by main-agent@expert-forger.

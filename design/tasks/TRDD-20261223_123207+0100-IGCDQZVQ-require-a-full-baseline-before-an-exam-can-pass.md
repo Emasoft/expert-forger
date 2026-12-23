@@ -1,10 +1,10 @@
 ---
 trdd-id: IGCDQZVQ
 title: Require a full baseline before an exam can pass
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T12:32:07+0100
-updated: 2026-12-23T12:32:07+0100
+updated: 2026-12-23T14:28:09+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -39,3 +39,4 @@ fail unless every in-field question has both arms.
 ## Approval log
 
 - 2026-12-23T12:32:07+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T14:28:09+0100 — column → dev by main-agent@expert-forger.
