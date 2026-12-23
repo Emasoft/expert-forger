@@ -19,7 +19,14 @@ It runs the draft check, the validator (with `claude plugin validate` inside), t
 For a second opinion on wording and triggers, start the `skill-reviewer` agent on one skill at a time.
 
 ## 2. Examine
-Start `forge-examiner`: read `<ws>/map.tsv` and `<ws>/topics/`, write `<ws>/exam/questions.jsonl`. Wait until it has finished, then `expert-forge exam-check`. From the hand-out (`exam-sheet` or `exam-export`) on, the questions and the key are frozen: any later edit voids the answers.
+The exam has two parts, scored apart. **Uses its corpus**: questions from verified statements. **Knows the field**: questions from the map alone, whose keys come from official pages the expert was not built from. Only the second can show missing or wrong knowledge.
+
+1. Start `forge-examiner`: read `<ws>/map.tsv`, `<ws>/atoms.jsonl` and `<ws>/topics/`, write `<ws>/exam/questions.jsonl`.
+2. For each core topic, and each common topic that rests on skills or tutorials only, search the web for one official page that is not in the corpus: `expert-forge exam-source <url> --kind official --version 17`. Books, papers and standards count too. The command refuses a page the corpus holds. Do not read these pages, and never add them to the corpus afterwards: they would stop testing it.
+3. Start another `forge-examiner` with the words "field exam": read `<ws>/map.tsv`, `<ws>/brief.json` and `<ws>/exam/key/packets/`, write `<ws>/exam/field.jsonl`.
+4. `expert-forge exam-check`. A `note: no key found` asks for another page, if one exists. If a field has no official source at all: `exam-check --no-field "reason"`; the audit says so.
+
+From the hand-out (`exam-sheet` or `exam-export`) on, the questions and the keys are frozen: any later edit voids the answers.
 
 Choose one way to run it:
 
@@ -35,18 +42,19 @@ expert-forge exam-score --result <ws>/exam/result.json
 2. Start two `general-purpose` agents with the same model, neither told about the other:
    - expert: "Read <ws>/out/pg-expert/agents/pg-expert.md and act as that agent. Its skills are the folders in <ws>/out/pg-expert/skills: open them with Read as it directs. Read nothing else in <ws> except exam/sheet.md. Answer every question in <ws>/exam/sheet.md; write the answers under the same headings to <ws>/exam/answers-a.md."
    - baseline: "Answer every question in <ws>/exam/sheet.md from what you know. Open no other file and use no web tool. Write the answers under the same headings to <ws>/exam/answers-b.md."
-3. Start `forge-grader` with `questions.jsonl`, both answer files as arms `a` and `b`, output `<ws>/exam/grades.jsonl`. Do not say which is which.
+3. Start `forge-grader` with `questions.jsonl` and `field.jsonl` as the key, both answer files as arms `a` and `b`, output `<ws>/exam/grades.jsonl`. Do not say which is which.
 4. `expert-forge exam-score --expert a`.
 
 ## 3. Repair
 The score names weak topics and failed questions. Find where the answer was lost:
 - not in `merged/<topic>.md`: a digest or source problem; go back to `forge-digest` or `forge-source`;
 - in the reference but not used: routing or skill body; fix the skill, `forge-draft`;
-- used but wrong decision: the agent's way of working is too vague; sharpen it.
+- used but wrong decision: the agent's way of working is too vague; sharpen it;
+- a failed field question: the corpus is thin or wrong there. Find a source on that map question, not the key page itself, and digest it. If a statement of the corpus contradicts the official answer, that statement is wrong: overrule it.
 
 Fix the cause for the whole topic. Never write the expected answer into the plugin because a question asked for it: that games the exam. Repeat only after `expert-forge bump EXAM`; after 3 loops report the score as it is.
 
-`NO GAIN` means the plugin adds nothing on these questions. If they were fair, the honest result is that the model already knew this field, or that the corpus was too basic. Tell the user.
+`NO GAIN` means the plugin adds nothing on these questions. If they were fair, the honest result is that the model already knew this field, or that the corpus was too basic. `HARM` means the model knows the field better without the plugin: do not hand it over as an expert. Tell the user.
 
 ## 4. Audit
 ```bash

@@ -21,7 +21,7 @@ Other commands: `/expert-forger:forge-status`, `/expert-forger:forge-audit [plug
 3. **Digest.** Workers turn the text into single statements, each with an exact quote. A script rejects any statement whose quote or numbers are not in the source.
 4. **Merge.** All statements on a topic, from all sources, become one reference. Conflicts are decided by rank and version. A script proves that each statement is used or dropped with a reason, and that each paragraph cites statements. Questions of the map without an answer send the run back for sources, or are named in the expert and the audit.
 5. **Draft.** An agent with a way of working, skills per task, references for the facts. Each block names the statements it rests on; a script checks numbers and names, a second reader the meaning.
-6. **Verify.** Validator, licence check, security scan, then an exam against the same model without the plugin.
+6. **Verify.** Validator, licence check, security scan, then an exam against the same model without the plugin. One part tests what the expert makes of its corpus; the other asks what the field demands, with answers from official pages the expert was not built from.
 7. **Audit.** `AUDIT.md`, generated from what was measured: score, gain, gaps, tools that did not run.
 
 Everything happens in `./forge/<name>/`, which ignores itself in git. The result is in `./forge/<name>/out/<name>/`.

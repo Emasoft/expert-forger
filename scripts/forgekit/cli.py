@@ -49,7 +49,8 @@ def build():
     cmd("check-draft", "tie the text of the agent and the skills to statements")
     cmd("check-plugin", "run every check on the plugin", ("plugin", {"nargs": "?"}))
     cmd("validate", "validate any plugin, no workspace needed", ("plugin", {}), ("--strict", {"action": "store_true"}))
-    cmd("exam-check", "verify the exam questions")
+    cmd("exam-source", "store an official page that holds keys for the exam and is not in the corpus", ("target", {}), meta=True)
+    cmd("exam-check", "verify the exam questions", ("--no-field", {"metavar": "REASON", "help": "examine without questions from the map alone; the audit says why"}))
     cmd("exam-sheet", "write the questions without the answers")
     cmd("exam-export", "write official eval cases", ("plugin", {"nargs": "?"}))
     cmd("exam-score", "score the exam", ("--result", {"help": "aggregate-result.json of claude plugin eval; default: exam/grades.jsonl"}), ("--expert", {"default": "a", "help": "arm of the plugin in grades.jsonl"}))
@@ -74,7 +75,7 @@ def run(a):
     ws = find_workspace(a.workspace)
 
     def logged(name, result):
-        # The exam line is worth little without the gain over no plugin, which stands on its second line.
+        # Two lines for the exam: what the expert makes of its corpus, and what it knows of the field.
         lines = result[0].split("\n")[:2 if name == "exam-score" else 1]
         log_check(ws, name, 0 if result[1] else 1, "; ".join(lines))
         return result
@@ -106,7 +107,8 @@ def run(a):
         "assemble": lambda: (draft.assemble(ws, a.force), True),
         "check-draft": lambda: logged("check-draft (agent and skill text)", draft.check_draft(ws)),
         "check-plugin": lambda: audit.check_plugin(ws, audit.output(ws, a.plugin)),
-        "exam-check": lambda: exam.check(ws),
+        "exam-source": lambda: (exam.add_key(ws, a.target, meta_of(a)), True),
+        "exam-check": lambda: exam.check(ws, a.no_field),
         "exam-sheet": lambda: (exam.sheet(ws), True),
         "exam-export": lambda: (exam.export(ws, audit.output(ws, a.plugin)), True),
         "exam-score": lambda: scored(lambda: exam.score(ws, a.result and Path(a.result), a.expert)),

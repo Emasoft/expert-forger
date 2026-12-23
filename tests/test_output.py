@@ -10,7 +10,7 @@ import unittest.mock
 
 from helper import ROOT, ForgeCase
 
-from forgekit import audit, cli, digest, draft, exam, validate
+from forgekit import audit, cli, digest, draft, exam, sources, validate
 from forgekit.core import ForgeError, read_jsonl, write_json, write_text
 
 BOOK = ("# Vacuum\n\nDead rows accumulate quietly until the visibility map is stale and every index scan has to visit the heap again, "
@@ -218,6 +218,7 @@ class Exam(Built):
                     "evidence": [self.atom]} for i in (1, 2)]
         self.put(self.qs)
         self.kind("official")
+        write_text(self.ws.exam / "no-field.txt", "fixture\n")
 
     def kind(self, kind):
         """Set how much authority the one source of the fixture has."""
@@ -296,11 +297,18 @@ class Exam(Built):
         self.put([{**self.qs[0], "must": ["wait 45 minutes"]}, self.qs[1]])
         self.assertIn("45, which no cited statement contains", exam.check(self.ws)[0])
 
-    def test_community_numbers_cannot_be_demanded(self):
+    def test_a_corpus_error_cannot_be_its_own_key(self):
         self.assertTrue(exam.check(self.ws)[1])
         self.kind("skill")
-        self.assertIn("only community sources give", exam.check(self.ws)[0])
+        self.assertIn("q1: only community sources support this key", exam.check(self.ws)[0])
 
+    def test_community_numbers_cannot_be_demanded(self):
+        """A firm statement beside it does not lend its authority to the number of a forum."""
+        write_text(self.ws.sources_db, self.ws.sources_db.read_text() + json.dumps({"sid": "sqa", "origin": "x", "kind": "qa"}) + "\n")
+        write_text(self.ws.chunks, self.ws.chunks.read_text() + json.dumps({"id": "cqa", "sid": "sqa", "text": "Vacuum every 45 minutes."}) + "\n")
+        write_text(self.ws.atoms, self.ws.atoms.read_text() + json.dumps({"id": "aqa", "chunk": "cqa", "topic": "vacuum", "text": "Vacuum every 45 minutes."}) + "\n")
+        self.put([{**self.qs[0], "must": ["wait 45 minutes"], "evidence": [self.atom, "aqa"]}, self.qs[1]])
+        self.assertIn("demands 45, which only community sources give", exam.check(self.ws)[0])
     def test_official_result_file(self):
         exam.sheet(self.ws)
         path = self.tmp / "result.json"
@@ -337,6 +345,111 @@ class Exam(Built):
         self.assertIn("no valid passed exam", text)
         self.assertIn("Topic without knowledge: Index choice", text)
         self.assertNotIn(str(self.tmp), text)
+
+
+class FieldExam(Built):
+    """Questions from the map alone, with keys the expert was not built from (TRDD-6M9H6YAR)."""
+
+    PAGE = "# Routine vacuuming\n\nAutovacuum needs tuning when dead rows grow faster than the workers remove them.\n\n# Index types\n\nA partial index fits a sparse predicate."
+
+    def setUp(self):
+        super().setUp()
+        row = read_jsonl(self.ws.sources_db)[0]
+        write_text(self.ws.sources_db, json.dumps({**row, "kind": "official"}) + "\n")
+        write_text(self.ws.exam / "questions.jsonl", "".join(json.dumps(
+            {"id": f"q{i}", "topic": "vacuum", "question": f"What do you change, case {i}?", "must": ["scale factor of 0.01"], "evidence": [self.atom]}) + "\n" for i in (1, 2)))
+
+    def page(self, text=PAGE, name="official.md", **meta):
+        write_text(self.tmp / name, text)
+        return exam.add_key(self.ws, str(self.tmp / name), {"license": "MIT", **meta})
+
+    def field(self, *rows):
+        chunk = read_jsonl(exam.key_space(self.ws).chunks)[0]["id"]
+        base = [{"id": "f1", "topic": "vacuum", "map": 1, "question": "Tables grow every night. When do you act?", "must": ["when dead rows grow faster than workers remove them"],
+                 "key": [{"chunk": chunk, "quote": "dead rows grow faster than the workers remove them"}]},
+                {"id": "f2", "topic": "indexes", "map": 1, "question": "Few rows match. Which index?", "must": ["a partial index"], "key": [{"chunk": chunk, "quote": "A partial index fits a sparse predicate"}]}]
+        for i, change in enumerate(rows):
+            base[i] = {**base[i], **change}
+        write_text(self.ws.exam / "field.jsonl", "".join(json.dumps(r) + "\n" for r in base))
+        return exam.check(self.ws)
+
+    def test_topics_need_questions_from_the_map_alone(self):
+        text = exam.check(self.ws)[0]
+        self.assertIn("topic vacuum has no field question", text)
+        self.assertIn("topic indexes has no field question", text, "a topic without any knowledge must be asked too")
+        self.page()
+        text, ok = self.field()
+        self.assertTrue(ok, text)
+        self.assertIn("of which from the map alone 2", text)
+
+    def test_keys_are_quoted_from_key_pages(self):
+        self.page()
+        chunk = read_jsonl(exam.key_space(self.ws).chunks)[0]["id"]
+        for change, why in (({"key": []}, "needs exact quotes"), ({"key": [{"chunk": chunk, "quote": "vacuum every night at three"}]}, "not found"),
+                            ({"key": [{"chunk": "c0", "quote": "dead rows grow faster than the workers"}]}, "not found"), ({"must": ["after 45 minutes"]}, "demands 45, which its key pages do not contain"),
+                            ({"map": 2}, "must name a question of the map"), ({"topic": "x"}, "must name a question of the map"), ({"id": "q1"}, "repeated")):
+            with self.subTest(why):
+                text, ok = self.field(change)
+                self.assertFalse(ok)
+                self.assertIn(why, text)
+
+    def test_the_corpus_cannot_supply_the_key(self):
+        with self.assertRaisesRegex(ForgeError, "is in the corpus"):
+            self.page(BOOK, "copy.md")
+        self.assertEqual(read_jsonl(exam.key_space(self.ws).sources_db), [])
+        with self.assertRaisesRegex(ForgeError, "not skill"):
+            self.page(kind="skill")
+        self.page()
+        self.assertTrue(self.field()[1])
+        sources.add(self.ws, str(self.tmp / "official.md"), {"license": "MIT"})
+        self.assertIn("is in the corpus too", exam.check(self.ws)[0])
+        self.assertEqual(exam.place("https://www.a.org/B/#x"), exam.place("http://a.org/b?y=1"))
+
+    def test_both_scores_reach_the_audit(self):
+        draft.assemble(self.ws, False)
+        self.page()
+        self.field()
+        run = ["-w", str(self.ws.root), "exam-score"]
+
+        def score(**passed):
+            exam.sheet(self.ws)
+            rows = [{"id": q, "arm": arm, "pass": p} for q, both in {"q1": (1, 0), "q2": (1, 0), "f1": (1, 0), "f2": (1, 0), **passed}.items() for arm, p in zip("ab", map(bool, both))]
+            write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                return cli.main(run), out.getvalue()
+
+        self.assertEqual(score()[0], 0)
+        audit.audit(self.ws, self.out)
+        text = (self.out / "AUDIT.md").read_text()
+        self.assertIn("uses its corpus: expert 100% of 2 questions", text)
+        self.assertIn("knows the field: expert 100% of 2 questions", text)
+        code, text = score(f1=(0, 0))
+        self.assertEqual(code, 1)
+        self.assertIn("knows the field: expert 50% of 2 questions (needs 60%)", text)
+        self.assertIn("uses its corpus: expert 100%", text)
+        self.assertIn("failed field questions, where the corpus is thin or wrong: f1", text)
+        write_text(self.ws.exam / "field.jsonl", self.ws.exam.joinpath("field.jsonl").read_text() + "".join(
+            json.dumps({**json.loads(self.ws.exam.joinpath("field.jsonl").read_text().split("\n")[0]), "id": i}) + "\n" for i in ("f3", "f4")))
+        code, text = score(f1=(0, 1), f2=(1, 1), f3=(1, 1), f4=(1, 1))
+        self.assertEqual(code, 1)
+        self.assertIn("HARM", text)
+
+    def test_what_was_not_examined_is_a_gap(self):
+        self.page()
+        self.field()
+        write_text(self.ws.exam / "field.jsonl", self.ws.exam.joinpath("field.jsonl").read_text() + json.dumps({"topic": "vacuum", "map": 1, "missing": "a page on thresholds"}) + "\n")
+        self.assertIn("no key found for 'When must autovacuum be tuned?': a page on thresholds", exam.check(self.ws)[0])
+        draft.assemble(self.ws, False)
+        audit.audit(self.ws, self.out)
+        self.assertIn("no key in the official pages used: When must autovacuum be tuned? (a page on thresholds)", (self.out / "AUDIT.md").read_text())
+        (self.ws.exam / "field.jsonl").unlink()
+        self.assertTrue(exam.check(self.ws, "the field has no official source")[1])
+        exam.sheet(self.ws)
+        write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps({"id": q, "arm": a, "pass": a == "a"}) + "\n" for q in ("q1", "q2") for a in "ab"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli.main(["-w", str(self.ws.root), "exam-score"])
+        audit.audit(self.ws, self.out)
+        self.assertIn("beyond the corpus was not examined: the field has no official source", (self.out / "AUDIT.md").read_text())
 
 
 class Platform(ForgeCase):
