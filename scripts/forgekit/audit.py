@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .core import ForgeError, log_check, read_json, read_jsonl, read_map, write_json, write_text
 from .digest import OUT, check_atoms, check_merge, pending
-from .draft import check_overlap
+from .draft import check_draft, check_overlap
 from .validate import validate
 
 MAX_LOOPS = 3
@@ -56,8 +56,13 @@ def output(ws, given=None):
 
 
 def check_plugin(ws, plugin):
-    """The four output checks. AUDIT.md quotes these results and nothing else."""
+    """The output checks. AUDIT.md quotes these results and nothing else."""
     lines, good = [], True
+    if plugin.resolve().is_relative_to(ws.out.resolve()):  # a plugin from elsewhere has no drafts here
+        text, ok = check_draft(ws)
+        log_check(ws, "check-draft (agent and skill text)", 0 if ok else 1, text.split("\n")[0])
+        lines.append(text)
+        good &= ok
     text, ok = validate(plugin, strict=True)
     log_check(ws, "validate --strict", 0 if ok else 1, text.split("\n")[0])
     lines.append(text)
@@ -121,7 +126,7 @@ def stages(ws):
         ("DIGEST", packs and not pending(ws) and check(lambda w: check_atoms(w, save=False)), "digest packets, then expert-forge check-atoms"),
         ("TOPICS", any(ws.topics.glob("*.md")) and newest(ws.topics) >= max([newest(p) for p in ws.atom_files.glob("*.jsonl")] or [0]), "expert-forge topics"),
         ("MERGE", check(check_merge), "merge topics, then expert-forge check-merge"),
-        ("DRAFT", bool(outs) and drafted >= newest(ws.merged), "plan.json, expert-forge assemble (skill forge-draft)"),
+        ("DRAFT", bool(outs) and drafted >= newest(ws.merged) and check(check_draft), "plan.json, expert-forge assemble, then expert-forge check-draft (skill forge-draft)"),
         ("CHECK", good["validate"] and good["check-overlap"] and checked + 1 >= drafted, "expert-forge check-plugin (skill forge-verify)"),
         ("EXAM", bool(outs) and examined(ws, outs[0].parent.parent), "examine the expert (skill forge-verify)"),
         ("AUDIT", bool(outs) and (outs[0].parent.parent / "AUDIT.md").exists(), "expert-forge audit"),

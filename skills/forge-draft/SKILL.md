@@ -35,24 +35,36 @@ Write `plan.json` in the workspace:
 ```bash
 expert-forge assemble
 ```
-It writes references, manifest, README, SOURCES.md and skeletons. Run it again after any merge change: files you edited are kept.
+It writes the agent and skill skeletons to `<ws>/draft/` and renders the plugin into `<ws>/out/`: references, manifest, README, SOURCES.md, and the drafts without their marks. Write only in `draft/`. Run it again after every change in `draft/` or `merged/`.
+
+**Every block you write ends with a mark**, one per paragraph, list item, table or code block:
+- `<!-- a:a1b2c3d4,a5b6c7d8 -->`: the statements it rests on. Copy the ids from `merged/<topic>.md`. Numbers and names in backticks must occur in those statements.
+- `<!-- method -->`: it says how to work and states no fact of the field ("Ask for the plan before you advise").
+
+If no statement says it, you know it from memory: leave it out, or find a source.
 
 ## 2. Write the agent
-Replace each `TODO-FORGE` in `agents/<name>.md`, from the merged files only.
+Replace each `TODO-FORGE` in `draft/agents/<name>.md`, from the merged files only.
 
 - **How you work** is the most valuable part. Write the path a senior follows: what to establish before advising (version, size, constraints), which question splits the cases, what to try first and why, how to confirm the result, when to stop and ask. Concrete to this field; "analyse the problem carefully" teaches nothing.
-- **Rules that always hold**: the few whose violation causes damage, each with its reason.
+- **Rules that always hold**: the few whose violation causes damage, each with its reason and its statements; `method` is not accepted here.
 - Values, limits and tables stay in references. The agent file is paid on every run; keep it under 2,500 tokens.
 - Leave the `Limits` section in place.
 
 ## 3. Write the skills
-Replace each `TODO-FORGE` in the SKILL.md files.
+Replace each `TODO-FORGE` in `draft/skills/*/SKILL.md`.
 
 - The body is the procedure for that task: entry check, branches ("if X, read `references/<topic>.md` and do Y"), steps, the sign of success, the most frequent mistakes.
 - Do not repeat what a reference says; say when to open it.
 - Under 200 lines. There is no minimum: 20 good lines are enough.
 
-## 4. Extras, only when a task needs them
+## 4. Check the draft
+```bash
+expert-forge assemble && expert-forge check-draft
+```
+Fix the blocks it names. Then start one `forge-verifier` with `<ws>/draft-review.md` to read and `<ws>/draft-review.jsonl` to write; give it the word "draft review". Run `check-draft` again. A block you change afterwards is reviewed again, the others are not.
+
+## 5. Extras, only when a task needs them
 Load the matching skill before writing one: `command-development`, `hook-development`, `mcp-integration`, `plugin-settings`. For questions of layout or frontmatter: `plugin-structure`, `agent-development`, `skill-development`. Write scripts yourself; never ship code copied from the corpus without reading it line by line. Have the expert call its scripts by `${CLAUDE_PLUGIN_ROOT}/...`, quoted: a plugin's `bin/` folder is not reliably on PATH.
 
 Add a `LICENSE` that fits SOURCES.md: share-alike sources quoted in the output bind it.

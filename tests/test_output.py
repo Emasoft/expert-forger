@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import unittest
 
 from helper import ROOT, ForgeCase
@@ -32,10 +33,25 @@ class Built(ForgeCase):
                      "skills": [{"name": "tune-vacuum", "description": "Tune autovacuum. Use when tables bloat or \"autovacuum is slow\".", "topics": ["vacuum"]}]}
         write_json(self.ws.plan, self.plan)
         self.out = self.ws.out / "pg-expert"
+        self.blank = {}
+
+    def write(self, line, rule=None):
+        """Replace the open parts of the drafts, render the plugin again and return the result of the draft check."""
+        for f in (self.ws.root / "draft/agents/pg-expert.md", self.ws.root / "draft/skills/tune-vacuum/SKILL.md"):
+            text = self.blank.setdefault(f, f.read_text())
+            head, sep, tail = text.partition("## " + draft.RULES)
+            fill = lambda part, new: "\n".join(new if draft.TODO in l else l for l in part.split("\n"))  # noqa: E731
+            write_text(f, fill(head, line) + sep + fill(tail, rule or f"- On busy tables use a scale factor of 0.01. <!-- a:{self.atom} -->"))
+        draft.assemble(self.ws, False)
+        return draft.check_draft(self.ws)
+
+    def review(self, verdict="ok", **more):
+        ids = re.findall(r"(?m)^=== (b\w+)", (self.ws.root / "draft-review.md").read_text())
+        write_text(self.ws.root / "draft-review.jsonl", "".join(json.dumps({"block": b, "verdict": verdict, **more}) + "\n" for b in ids))
 
     def finish(self):
-        for f in (self.out / "agents/pg-expert.md", self.out / "skills/tune-vacuum/SKILL.md"):
-            write_text(f, "\n".join("You are a PostgreSQL expert for version 17." if draft.TODO in l else l for l in f.read_text().split("\n")))
+        self.write("You are a PostgreSQL expert for version 17. <!-- method -->")
+        self.review()
         write_text(self.out / "LICENSE", "MIT License\n")
 
 
@@ -54,9 +70,14 @@ class Assembly(Built):
         draft.assemble(self.ws, False)
         self.finish()
         write_text(self.ws.merged / "vacuum.md", f"# Vacuum tuning\n\nUse 0.01 on busy tables, then watch the result. <!-- a:{self.atom} -->\n")
-        self.assertIn("kept your edits", draft.assemble(self.ws, False))
+        draft.assemble(self.ws, False)
         self.assertNotIn(draft.TODO, (self.out / "agents/pg-expert.md").read_text())
         self.assertIn("watch the result", (self.out / "skills/tune-vacuum/references/vacuum.md").read_text())
+        draft.assemble(self.ws, True)
+        self.assertNotIn(draft.TODO, (self.out / "agents/pg-expert.md").read_text(), "--force must not delete written drafts")
+        write_text(self.out / "README.md", "mine")
+        self.assertIn("left alone: README.md", draft.assemble(self.ws, False))
+        self.assertEqual((self.out / "README.md").read_text(), "mine")
 
     def test_assembling_again_without_changes_touches_nothing(self):
         draft.assemble(self.ws, False)
@@ -81,6 +102,61 @@ class Assembly(Built):
         self.assertTrue(draft.check_overlap(self.ws, self.out)[1])
         write_text(self.out / "skills/tune-vacuum/SKILL.md", "Intro. " + BOOK.split("\n\n")[1])
         self.assertFalse(draft.check_overlap(self.ws, self.out)[1])
+
+
+class DraftEvidence(Built):
+    """What the forging model writes itself must rest on statements too (TRDD-T2WHA1LA)."""
+
+    def setUp(self):
+        super().setUp()
+        draft.assemble(self.ws, False)
+
+    def test_written_marked_and_reviewed_text_passes(self):
+        self.assertIn("not written yet", draft.check_draft(self.ws)[0])
+        text, ok = self.write("Ask which tables bloat. <!-- method -->")
+        self.assertFalse(ok)
+        self.assertIn("without evidence or wrong 0; waiting for review 4", text)
+        self.review()
+        text, ok = draft.check_draft(self.ws)
+        self.assertTrue(ok, text)
+        for f in self.out.rglob("*.md"):
+            self.assertNotIn("<!--", f.read_text(), f)
+
+    def test_unsupported_text_fails(self):
+        a = f"<!-- a:{self.atom} -->"
+        for line, why in (("`work_mem` applies per connection.", "no mark"), ("Wait 45 minutes. <!-- method -->", "numbers without evidence: 45"),
+                          (f"Wait 45 minutes. {a}", "numbers without evidence: 45"), (f"Set `work_mem` for busy tables. {a}", "`work_mem` is not in the cited"),
+                          ("Tune it. <!-- a:a00000000 -->", "unknown statements a00000000"), (f"- Use 0.01. {a}\n- Restart often.", "no mark")):
+            with self.subTest(line):
+                text, ok = self.write(line)
+                self.assertFalse(ok)
+                self.assertIn(why, text)
+        self.assertIn("needs statements", self.write("Ask first. <!-- method -->", "- Never restart. <!-- method -->")[0])
+
+    def test_the_second_reader_decides_and_changed_text_is_read_again(self):
+        self.write("Ask which tables bloat. <!-- method -->")
+        self.review("wrong", reason="states a fact")
+        self.assertIn("the reviewer says: states a fact", draft.check_draft(self.ws)[0])
+        (self.ws.root / "draft-review.jsonl").unlink()
+        self.write("Ask which tables grow. <!-- method -->")
+        self.review()
+        self.assertTrue(draft.check_draft(self.ws)[1])
+        self.assertIn("waiting for review 3", self.write("Ask which tables shrink. <!-- method -->")[0])
+
+    def test_generated_parts_must_stay_current(self):
+        self.finish()
+        self.assertTrue(draft.check_draft(self.ws)[1])
+        write_json(self.ws.plan, {**self.plan, "version_covered": "18"})
+        self.assertIn("put back", draft.check_draft(self.ws)[0])
+
+    def test_topics_inside_the_agent_stay_current(self):
+        write_json(self.ws.plan, {**self.plan, "skills": [], "agent_topics": ["vacuum"]})
+        draft.assemble(self.ws, False)
+        agent = self.out / "agents/pg-expert.md"
+        self.assertIn("On busy tables use a scale factor", agent.read_text())
+        write_text(self.ws.merged / "vacuum.md", f"# Vacuum tuning\n\nWatch it after the change to 0.01. <!-- a:{self.atom} -->\n")
+        draft.assemble(self.ws, False)
+        self.assertIn("Watch it after the change", agent.read_text())
 
 
 class Exam(Built):

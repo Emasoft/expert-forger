@@ -44,6 +44,7 @@ def build():
     cmd("topics", "write one packet per topic", ("--size", {"type": int, "default": 18000}))
     cmd("check-merge", "verify that no knowledge was lost or invented")
     cmd("assemble", "build the plugin from plan.json", ("--force", {"action": "store_true"}))
+    cmd("check-draft", "tie the text of the agent and the skills to statements")
     cmd("check-plugin", "run every check on the plugin", ("plugin", {"nargs": "?"}))
     cmd("validate", "validate any plugin, no workspace needed", ("plugin", {}), ("--strict", {"action": "store_true"}))
     cmd("exam-check", "verify the exam questions")
@@ -99,6 +100,7 @@ def run(a):
         "topics": lambda: digest.topic_packets(ws, a.size),
         "check-merge": lambda: logged("check-merge (nothing lost)", digest.check_merge(ws)),
         "assemble": lambda: (draft.assemble(ws, a.force), True),
+        "check-draft": lambda: logged("check-draft (agent and skill text)", draft.check_draft(ws)),
         "check-plugin": lambda: audit.check_plugin(ws, audit.output(ws, a.plugin)),
         "exam-check": lambda: exam.check(ws),
         "exam-sheet": lambda: (exam.sheet(ws), True),

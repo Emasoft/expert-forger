@@ -20,7 +20,7 @@ Other commands: `/expert-forger:forge-status`, `/expert-forger:forge-audit [plug
 2. **Collect.** Local skills and agents, GitHub, books, official docs. Each source keeps its date, version and licence.
 3. **Digest.** Workers turn the text into single statements, each with an exact quote. A script rejects any statement whose quote or numbers are not in the source.
 4. **Merge.** All statements on a topic, from all sources, become one reference. Conflicts are decided by rank and version. A script proves that each statement is used or dropped with a reason.
-5. **Draft.** An agent with a way of working, skills per task, references for the facts.
+5. **Draft.** An agent with a way of working, skills per task, references for the facts. Each block names the statements it rests on; a script checks numbers and names, a second reader the meaning.
 6. **Verify.** Validator, licence check, security scan, then an exam against the same model without the plugin.
 7. **Audit.** `AUDIT.md`, generated from what was measured: score, gain, gaps, tools that did not run.
 

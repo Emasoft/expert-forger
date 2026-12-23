@@ -11,8 +11,8 @@ description: Check a forged plugin, examine its expert against a baseline, and w
 ```bash
 expert-forge check-plugin
 ```
-It runs the validator (with `claude plugin validate` inside), the licence check against copied text, and the Cisco skill scanner when installed. Fix every error and warning, then run it again.
-- `copied passages`: reword them in `merged/`, not only in the output, or the next `assemble` brings them back.
+It runs the draft check, the validator (with `claude plugin validate` inside), the licence check against copied text, and the Cisco skill scanner when installed. Fix every error and warning, then run it again.
+- `copied passages`: reword them in `merged/` or `draft/`, never in the output, then run `assemble`.
 - Scanner findings in a plugin about security can be the subject itself. Read the line, decide, and record false alarms in the final report.
 - `UNAVAILABLE` is not a pass. Say so.
 
