@@ -416,20 +416,20 @@ def counterparts(atoms, firm):
     worth = {w: math.log(1 + len(named) / n) for w, n in uses.items()}
     parts = {one: [{w for w in norm(n.replace("_", " ")).split() if len(w) > 3} for n in names if "_" in n] for one, names, _ in named}
 
-    def weight(words):
-        return sum(worth[w] for w in words)
-
+    total = {one: sum(worth[w] for w in words) for one, _, words in named}
+    sure = [(one, names, words, [p for p in parts[one] if len(p) >= 2]) for one, names, words in named if one in firm]
     out = []
     for one, names, words in named:
         if one in firm:
             continue
         near = []
-        for other, names2, words2 in named:
-            if other in firm:
-                # A setting can be meant without being named: "prepared statements" against max_prepared_statements.
-                meant = sum(len(p) >= 2 and p <= words for p in parts[other])
-                same, alike = len(names & names2) + meant, weight(words & words2) / (min(weight(words), weight(words2)) or 1)
-                if same or alike >= 0.25 and len(words & words2) >= 3:
+        for other, names2, words2, meant in sure:
+            shared = words & words2
+            # A setting can be meant without being named: "prepared statements" against max_prepared_statements.
+            same = len(names & names2) + sum(p <= words for p in meant)
+            if same or len(shared) >= 3:
+                alike = sum(worth[w] for w in shared) / (min(total[one], total[other]) or 1)
+                if same or alike >= 0.25:
                     near.append((same, alike, other))
         if near:
             out.append((one, [i for _, _, i in sorted(near, reverse=True)[:8]]))
@@ -451,7 +451,7 @@ def comparison_problems(ws, topic, atoms, firm, cited, dropped, marks):
     given, problems, notes = compared(ws, topic), [], []
     for one, others in counterparts([a for a in atoms.values() if a["topic"] == topic], firm):
         verdict, other, reason = given.get(one, ("", "", ""))
-        if verdict not in ("same", "overruled", "apart") or other not in others:
+        if verdict not in ("same", "overruled", "apart") or other not in firm or atoms[other]["topic"] != topic:  # any firm one may decide
             problems.append(f"{one} has no verdict in {topic}.compared.tsv against {' '.join(others)}")
         elif verdict == "same" and one not in dropped and not any(one in m and other in m for m in marks):
             problems.append(f"{one} says the same as {other}: cite both in one mark")

@@ -348,7 +348,11 @@ class Progress(ForgeCase):
         self.assertIn("confirm what only community sources say", audit.status(self.ws))
         self.assertIn("one official page per topic", audit.status(self.ws))
         audit.bump(self.ws, "SOURCES")
-        self.assertIn("confirm what only", audit.status(self.ws), "counting a round confirms nothing")
+        self.assertIn("confirm what only", audit.status(self.ws), "a round for open questions confirms nothing")
+        for _ in range(3):
+            audit.bump(self.ws, "CONFIRM")
+        self.assertNotIn("confirm what only", audit.status(self.ws))
+        self.ws.loops.unlink()
         with self.assertRaisesRegex(ForgeError, "has nothing left to confirm"):
             digest.accept(self.ws, "indexes", 0, "x")
         digest.accept(self.ws, "vacuum", 0, "nobody documents it")
@@ -356,7 +360,8 @@ class Progress(ForgeCase):
         write_text(self.ws.out / "x/.claude-plugin/plugin.json", "{}")
         audit.audit(self.ws, self.ws.out / "x")
         text = (self.ws.out / "x/AUDIT.md").read_text()
-        self.assertIn("community knowledge only: Vacuum tuning (core) Accepted: nobody documents it", text)
+        self.assertIn("community knowledge only: Vacuum tuning (core)", text)
+        self.assertIn("official confirmation of Vacuum tuning was given up: nobody documents it", text)
         self.assertIn("## Not confirmed", text)
         self.assertIn("- Vacuum tuning: Set the scale factor to 0.01 on large tables.", text)
 

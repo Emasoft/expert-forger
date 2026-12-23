@@ -133,7 +133,7 @@ def stages(ws):
         ("MERGE", check(check_merge), "merge topics, then expert-forge check-merge"),
     ]
     # Confirm before the merge: a merge is the expensive step, and an official page changes it.
-    if all(done for _, done, _ in rows[:6]):
+    if all(done for _, done, _ in rows[:6]) and (read_json(ws.loops) if ws.loops.exists() else {}).get("CONFIRM", 0) < MAX_LOOPS:
         open_topics = to_confirm(ws)
         if open_topics:
             rows[1] = ("SOURCES", False, f"confirm what only community sources say, listed in {ws.root / 'unconfirmed.md'}: add and digest one official page per topic, or expert-forge accept TOPIC 0 REASON: "
@@ -171,7 +171,7 @@ def status(ws):
 
 def bump(ws, stage):
     names = [s[0] for s in stages(ws)]
-    if stage not in names:
+    if stage not in names and stage != "CONFIRM":  # not a stage: the search for official pages before the merge has its own count
         raise ForgeError(f"stage must be one of {', '.join(names)}")
     loops = read_json(ws.loops) if ws.loops.exists() else {}
     loops[stage] = loops.get(stage, 0) + 1
@@ -207,7 +207,9 @@ def audit(ws, plugin):
     if left:
         files = sorted({f"{c['sid']}/{c['file']}" for c in chunks if c["id"] in left})
         gaps.append(f"- Never digested: {len(left)} of {len(chunks)} chunks, from {', '.join(files)}")
-    gaps += [f"- Topic without a firm source, community knowledge only: {t['title']} ({t['priority']})" + (f" Accepted: {t['accepted']}" if t["accepted"] else "") for t in unfounded(ws)]
+    accepted = {r["topic"]: r["reason"] for r in read_jsonl(ws.root / "accepted.jsonl") if r["n"] == 0}
+    gaps += [f"- Topic without a firm source, community knowledge only: {t['title']} ({t['priority']})" for t in unfounded(ws)]
+    gaps += [f"- The search for official confirmation of {t['title']} was given up: {accepted[t['topic']]}" for t in topics if t["topic"] in accepted]
     if no_news(ws):
         gaps.append("- No changelog or release notes among the sources: what changed after their versions is unknown.")
     gaps += [f"- Question without an answer ({q['priority']}): {q['question']} Missing: {q['missing']}" + (f" Accepted: {q['accepted']}" if q["accepted"] else "") for q in open_questions(ws)]
