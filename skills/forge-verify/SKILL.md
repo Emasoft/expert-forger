@@ -39,7 +39,7 @@ expert-forge exam-score --result <ws>/exam/result.json
 ```
 
 **B. Subagents in this session.** Cheaper, less isolated.
-1. `expert-forge exam-sheet` writes the questions without answers.
+1. `expert-forge exam-sheet` writes the questions without answers, and takes older exam cases with their keys out of the plugin.
 2. Start two `general-purpose` agents with the same model, neither told about the other:
    - expert: "Read <ws>/out/pg-expert/agents/pg-expert.md and act as that agent. Its skills are the folders in <ws>/out/pg-expert/skills: open them with Read as it directs. Read nothing else in <ws> except exam/sheet.md. Answer every question in <ws>/exam/sheet.md; write the answers under the same headings to <ws>/exam/answers-a.md."
    - baseline: "Answer every question in <ws>/exam/sheet.md from what you know. Open no other file and use no web tool. Write the answers under the same headings to <ws>/exam/answers-b.md."
@@ -62,4 +62,4 @@ Fix the cause for the whole topic. Never write the expected answer into the plug
 expert-forge audit
 expert-forge check-plugin
 ```
-`AUDIT.md` is generated from recorded results; do not edit its numbers. Report to the user: path, how to load it, score and gain, gaps, unavailable tools, and what would improve it most.
+`AUDIT.md` is generated from recorded results; do not edit its numbers. After a scored exam `audit` also puts its questions and keys into `evals/` of the plugin and names the command that repeats the exam. Report to the user: path, how to load it, score and gain, gaps, unavailable tools, and what would improve it most.

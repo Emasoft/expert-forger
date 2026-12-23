@@ -71,6 +71,7 @@ Expert agent on {subject}.
 - Skills: {skills}
 - Knowledge date: {date}. Default version: {version}.
 - Sources: see `SOURCES.md`.
+- Checks, exam and known gaps: see `AUDIT.md`.
 
 ## Use
 
@@ -79,12 +80,6 @@ claude --plugin-dir ./{name}
 ```
 
 Then ask in the field, or name the agent: `@agent-{name}:{name}`.
-
-## Test
-
-```bash
-claude plugin eval ./{name} --max-cost-usd 5
-```
 """
 
 

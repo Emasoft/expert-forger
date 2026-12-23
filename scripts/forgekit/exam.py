@@ -212,18 +212,36 @@ def rubric(q):
     return "\n".join(lines) + "\n\nIgnore style and length. A vague hint at a point does not count.\n"
 
 
-def export(ws, plugin):
-    """Write the official eval cases. The baseline arm answers the same question without the plugin."""
-    lock(ws)  # first: it checks the ids that become folder names
-    root = plugin / "evals"
-    for old in root.glob("exam-*"):
+def remove_cases(evals):
+    for old in evals.glob("exam-*"):
         shutil.rmtree(old)
+
+
+def write_cases(ws, plugin):
+    """Put the questions and their keys into the plugin as official eval cases. The lock stays as it is, so a score stays valid."""
+    root = plugin / "evals"
+    remove_cases(root)
     for q in load(ws):
         case = root / f"exam-{q['id']}"
         write_text(case / "prompt.md", f"---\ntags: [{q['topic']}]\nmax_turns: 20\nallowed_tools: [Read, Glob, Grep, Skill, Agent]\n---\n\n{q['question']}\n")
         write_text(case / "graders/answer.md", f"---\ntype: llm\n---\n\n{rubric(q)}")
     write_text(root / ".gitignore", "results/\n")
-    return f"{len(load(ws))} cases in {root}; run: claude plugin eval {plugin} --trust-plugin --max-cost-usd 5 --runs 1"
+
+
+def ship_cases(ws, plugin):
+    """Add the exam that subagents took, once it is scored and nobody may still be answering it. Returns how many cases the plugin holds."""
+    held, scored = list(plugin.glob("evals/exam-*/prompt.md")), ws.exam / "scored.json"
+    if not held and scored.exists() and read_json(scored) == fingerprints(ws):
+        write_cases(ws, plugin)
+        held = list(plugin.glob("evals/exam-*/prompt.md"))
+    return len(held)
+
+
+def export(ws, plugin):
+    """Hand the exam out as official eval cases. The baseline arm answers the same question without the plugin."""
+    lock(ws)  # first: it checks the ids that become folder names
+    write_cases(ws, plugin)
+    return f"{len(load(ws))} cases in {plugin / 'evals'}; run: claude plugin eval {plugin} --trust-plugin --max-cost-usd 5 --runs 1"
 
 
 def from_eval(path):
@@ -290,12 +308,17 @@ def fingerprint(q):
     return short_hash(json.dumps([q["question"], q["must"], q.get("must_not", [])], ensure_ascii=False), 16)
 
 
+def fingerprints(ws):
+    return {q["id"]: fingerprint(q) for q in load(ws)}
+
+
 def lock(ws):
     """Freeze the exam at the moment it is handed out. An exam that fails its check is not handed out."""
     text, ok = check(ws)
     if not ok:
         raise ForgeError(f"the exam may not be handed out yet:\n{text}")
-    write_json(ws.exam / "locked.json", {q["id"]: fingerprint(q) for q in load(ws)})
+    (ws.exam / "scored.json").unlink(missing_ok=True)
+    write_json(ws.exam / "locked.json", fingerprints(ws))
 
 
 def check_lock(ws, qs, answered):
@@ -367,11 +390,17 @@ def score(ws, result, expert="a"):
         failed = [q["id"] for q in qs.values() if q["set"] == kind and grades.get(q["id"], {}).get("expert", 0) < 1]
         if failed:
             notes.append(f"{label}: {' '.join(failed)}")
+    write_json(ws.exam / "scored.json", fingerprints(ws))
     return "\n".join(lines + notes), ok and not weak and not missing
 
 
 def sheet(ws):
-    """The questions alone, for an examinee that must not see the answer key."""
+    """The questions alone, for an examinee that must not see the answer key: it reads the plugin folder, so no key may lie there."""
+    results = next(ws.out.glob("*/evals/results"), None)
+    if results:
+        raise ForgeError(f"move {results} out of the plugin first: its files hold the answer keys, and the expert reads the plugin folder")
     lock(ws)
+    for evals in ws.out.glob("*/evals"):
+        remove_cases(evals)
     write_text(ws.exam / "sheet.md", "".join(f"## {q['id']}\n" + " ".join(q["question"].split()) + "\n\n" for q in load(ws)))
     return f"{ws.exam / 'sheet.md'}: {len(load(ws))} questions without answers"

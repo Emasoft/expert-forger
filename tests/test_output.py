@@ -457,6 +457,61 @@ class Exam(Built):
         exam.sheet(self.ws)
         self.assertNotIn("0.01", (self.ws.exam / "sheet.md").read_text())
 
+    def scored(self):
+        """An exam run by subagents, scored through the command line."""
+        self.grade([True, True], [True, False])
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["-w", str(self.ws.root), "exam-score"]), 0)
+
+    def cases(self):
+        return sorted(p.parent.name for p in self.out.glob("evals/*/prompt.md"))
+
+    def test_a_scored_exam_ships_its_cases_and_stays_valid(self):
+        draft.assemble(self.ws, False)
+        self.scored()
+        self.assertEqual(self.cases(), [], "an examinee reads the plugin folder")
+        audit.audit(self.ws, self.out)
+        self.assertEqual(self.cases(), ["exam-q1", "exam-q2"])
+        self.assertIn("0.01", (self.out / "evals/exam-q1/graders/answer.md").read_text())
+        self.assertIn("claude plugin eval ./pg-expert ", (self.out / "AUDIT.md").read_text())
+        self.assertTrue(exam.score(self.ws, None)[1], "the answers must still fit the exam")
+        self.assertTrue(audit.examined(self.ws, self.out))
+
+    def test_exported_cases_are_named_and_left_as_they_are(self):
+        draft.assemble(self.ws, False)
+        self.keys()
+        exam.export(self.ws, self.out)
+        grader = self.out / "evals/exam-q1/graders/answer.md"
+        os.utime(grader, (1000, 1000))
+        audit.audit(self.ws, self.out)
+        self.assertIn("claude plugin eval ./pg-expert ", (self.out / "AUDIT.md").read_text())
+        self.assertEqual(grader.stat().st_mtime, 1000)
+
+    def test_no_eval_command_without_cases(self):
+        draft.assemble(self.ws, False)
+        self.assertNotIn("plugin eval", (self.out / "README.md").read_text())
+        audit.audit(self.ws, self.out)
+        self.assertNotIn("plugin eval", (self.out / "AUDIT.md").read_text())
+        self.scored()
+        exam.sheet(self.ws)  # handed out again: the new examinees may be at work
+        audit.audit(self.ws, self.out)
+        self.assertEqual(self.cases(), [])
+        self.scored()
+        self.put([{**self.qs[0], "question": "Something else?"}, self.qs[1]])
+        audit.audit(self.ws, self.out)
+        self.assertEqual(self.cases(), [], "these are not the questions that were scored")
+
+    def test_the_plugin_holds_no_key_while_subagents_answer(self):
+        draft.assemble(self.ws, False)
+        self.keys()
+        exam.export(self.ws, self.out)
+        write_text(self.out / "evals/mine/prompt.md", "my own case")
+        exam.sheet(self.ws)
+        self.assertEqual(self.cases(), ["mine"])
+        write_text(self.out / "evals/results/1/aggregate-result.json", "{}")
+        with self.assertRaisesRegex(ForgeError, "hold the answer keys"):
+            exam.sheet(self.ws)
+
     def test_audit_reports_only_what_ran(self):
         draft.assemble(self.ws, False)
         audit.audit(self.ws, self.out)
