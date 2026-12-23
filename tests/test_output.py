@@ -31,6 +31,7 @@ class Built(ForgeCase):
         self.assertTrue(digest.check_atoms(self.ws)[1])
         self.atom = read_jsonl(self.ws.atoms)[0]["id"]
         write_text(self.ws.merged / "vacuum.md", f"# Vacuum tuning\n\nOn busy tables use a scale factor of 0.01. <!-- a:{self.atom} -->\n")
+        write_text(self.ws.merged / "vacuum.questions.tsv", f"1\tanswered\t{self.atom}\n")
         self.plan = {"name": "pg-expert", "description": "Use this agent for PostgreSQL vacuum tuning: bloat, autovacuum settings.", "version_covered": "17",
                      "skills": [{"name": "tune-vacuum", "description": "Tune autovacuum. Use when tables bloat or \"autovacuum is slow\".", "topics": ["vacuum"]}]}
         write_json(self.ws.plan, self.plan)
@@ -171,6 +172,16 @@ class DraftEvidence(Built):
                 self.assertIn(rel, draft.check_draft(self.ws)[0])
                 write_text(self.out / rel, was)
         self.assertTrue(draft.check_draft(self.ws)[1])
+
+    def test_the_expert_and_the_audit_name_open_questions(self):
+        self.finish()
+        write_text(self.ws.merged / "vacuum.questions.tsv", "1\topen\tno threshold for small tables\n")
+        draft.assemble(self.ws, False)
+        self.assertTrue(draft.check_draft(self.ws)[1], "open questions are generated and need no new review")
+        self.assertIn("do not answer these questions. Say so instead of guessing: When must autovacuum be tuned?", (self.out / "agents/pg-expert.md").read_text())
+        self.assertIn("## Not covered\nThe sources do not answer:\n- When must autovacuum", (self.out / "skills/tune-vacuum/references/vacuum.md").read_text())
+        audit.audit(self.ws, self.out)
+        self.assertIn("Question without an answer (core): When must autovacuum be tuned? Missing: no threshold for small tables", (self.out / "AUDIT.md").read_text())
 
     def test_names_without_backticks_need_evidence(self):
         self.assertIn("`work_mem` is not in the cited", self.write(f"Set work_mem for busy tables. <!-- a:{self.atom} -->")[0])

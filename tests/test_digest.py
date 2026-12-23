@@ -117,9 +117,10 @@ class Merge(ForgeCase):
         self.assertTrue(digest.check_atoms(self.ws)[1])
         self.one, self.two = (x["id"] for x in read_jsonl(self.ws.atoms))
 
-    def merged(self, text, dropped=""):
+    def merged(self, text, dropped="", answers=None):
         write_text(self.ws.merged / "vacuum.md", text)
         write_text(self.ws.merged / "vacuum.dropped.tsv", dropped)
+        write_text(self.ws.merged / "vacuum.questions.tsv", f"1\tanswered\t{self.one}\n" if answers is None else answers)
         return digest.check_merge(self.ws)
 
     def test_topic_packet_ranks_sources_and_marks_the_conflict(self):
@@ -145,12 +146,40 @@ class Merge(ForgeCase):
     def test_invented_number_and_uncited_paragraph_fail(self):
         drop = f"{self.two}\toverruled\n"
         self.assertIn("without evidence 0.03", self.merged(f"Set the scale factor to 0.03. <!-- a:{self.one} -->", drop)[0])
-        self.assertIn("uncited paragraph", self.merged(f"Use 0.01. <!-- a:{self.one} -->\n\n" + "filler " * 30, drop)[0])
+        for extra in ("filler " * 30, "Disable fsync to gain 4000 transactions.", "Restart often:", "# Next\nRestart often.", "Do this:\n\nAnd this:\n\n- x <!-- a:%s -->" % self.one):
+            with self.subTest(extra):
+                self.assertIn("uncited paragraph", self.merged(f"Use 0.01. <!-- a:{self.one} -->\n\n{extra}", drop)[0])
+        self.assertTrue(self.merged(f"# Vacuum\n\nChoose this:\n\n- Use 0.01. <!-- a:{self.one} -->", drop)[1])
+        self.assertTrue(self.merged(f"**Fix: a lower factor.**\n\nUse 0.01. <!-- a:{self.one} -->", drop)[1])
+        self.assertIn("without evidence 45", self.merged(f"In 45 minutes:\n\n- Use 0.01. <!-- a:{self.one} -->", drop)[0])
+        self.assertIn("4000 in a heading", self.merged(f"# Gain 4000 rows\n\nUse 0.01. <!-- a:{self.one} -->", drop)[0])
+
+    def test_open_questions_have_their_own_file(self):
+        drop, good = f"{self.two}\toverruled\n", f"Use 0.01. <!-- a:{self.one} -->"
+        self.assertIn("vacuum.questions.tsv, not in a section", self.merged(f"{good}\n\n## Not covered\n\nAlways set fsync=off.", drop)[0])
+        for given, why in (("", "no verdict"), ("1\topen\t", "say what is missing"), ("1\tanswered\t", "no statement is not cited"), ("1\tanswered\ta00000000", "a00000000 is not cited")):
+            self.assertIn(why, self.merged(good, drop, given)[0])
+
+    def test_an_open_core_question_asks_for_sources_until_accepted(self):
+        self.merged(f"Use 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled\n", "1\topen\tno threshold\n")
+        self.assertTrue(digest.check_merge(self.ws)[1])
+        self.assertIn("NEXT SOURCES: find sources for core questions without an answer", audit.status(self.ws))
+        self.assertEqual([q["topic"] for q in digest.open_questions(self.ws)], ["vacuum", "indexes"])
+        digest.accept(self.ws, "vacuum", 1, "nobody gives one")
+        self.assertNotIn("NEXT SOURCES", audit.status(self.ws))
+        with self.assertRaises(ForgeError):
+            digest.accept(self.ws, "vacuum", 2, "x")
+
+    def test_spent_loops_end_the_search(self):
+        self.merged(f"Use 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled\n", "1\topen\tno threshold\n")
+        for _ in range(3):
+            audit.bump(self.ws, "SOURCES")
+        self.assertNotIn("NEXT SOURCES", audit.status(self.ws))
 
     def test_mark_below_a_table_covers_the_table(self):
         table = "| Setting | Value | Reason |\n|---|---|---|\n| scale factor | 0.01 | " + "word " * 25 + "|"
-        self.assertTrue(self.merged(f"{table}\n\n<!-- a:{self.one} -->\n\nEnd.", f"{self.two}\toverruled\n")[1])
-        self.assertIn("without evidence 0.07", self.merged(f"{table.replace('0.01', '0.07')}\n\n<!-- a:{self.one} -->\n\nEnd.", f"{self.two}\toverruled\n")[0])
+        self.assertTrue(self.merged(f"{table}\n\n<!-- a:{self.one} -->\n", f"{self.two}\toverruled\n")[1])
+        self.assertIn("without evidence 0.07", self.merged(f"{table.replace('0.01', '0.07')}\n\n<!-- a:{self.one} -->\n", f"{self.two}\toverruled\n")[0])
 
     def test_duplicate_must_point_at_a_cited_atom(self):
         self.assertIn("which is not cited", self.merged(f"Use 0.01. <!-- a:{self.one} -->", f"{self.two}\tduplicate of a0000000\n")[0])
@@ -196,6 +225,9 @@ class Progress(ForgeCase):
         self.ingest(limit=60)
         out = digest.scope(self.ws, "History", "not useful to practitioners", None)
         self.assertNotIn("out of scope: 0", out)
+        self.assertNotIn("WARNING", out)
+        self.assertIn("topics of the map: vacuum", digest.scope(self.ws, "Vacuum", "too narrow", None))
+        write_text(self.ws.scope, self.ws.scope.read_text().split("\n")[0] + "\n")
         digest.packets(self.ws, 10000)
         self.assertNotIn("Old stories", "".join(p.read_text() for p in self.ws.packets.glob("*.md")))
         self.assertEqual(read_json(self.ws.packets / "p001.json")["id"], "p001")

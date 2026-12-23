@@ -44,9 +44,14 @@ def scope(ws, pattern, reason, sid):
         re.compile(pattern)
     except re.error as e:
         raise ForgeError(f"bad pattern: {e}") from e
-    before = len(in_scope(ws))
+    before = in_scope(ws)
     append_jsonl(ws.scope, {"pattern": pattern, "sid": sid, "reason": reason})
-    return f"out of scope: {before - len(in_scope(ws))} chunks ({reason}); {len(in_scope(ws))} remain"
+    left = {c["id"] for c in in_scope(ws)}
+    gone = [c for c in before if c["id"] not in left]
+    names = set(norm(" ".join(f"{c['file']} {c['heading']}" for c in gone).replace("_", " ")).split())
+    hit = [t["topic"] for t in read_map(ws) if any(a[:4] == b[:4] for a in content_words(f"{t['topic']} {t['title']}") if len(a) > 3 for b in names if len(b) > 3)] if gone and ws.map.exists() else []
+    return (f"out of scope: {len(gone)} chunks ({reason}); {len(left)} remain"
+            + (f"\nWARNING: excluded names match topics of the map: {', '.join(hit)}. Narrow the pattern unless you want that" if hit else ""))
 
 
 def in_scope(ws):
@@ -345,7 +350,7 @@ def topic_packets(ws, size):
             ids = {r[1:r.index("]")] for r in part}
             clash = [f"- {a} vs {b}" for a, b in pairs if a in ids or b in ids]
             write_text(ws.topics / (f"{t['topic']}.md" if len(parts) == 1 else f"{t['topic']}.{n}.md"),
-                       f"# Topic {t['topic']} ({t['priority']}): {t['title']}\nQuestions an expert must answer: {t['questions']}\n"
+                       f"# Topic {t['topic']} ({t['priority']}): {t['title']}\nQuestions an expert must answer:\n" + "".join(f"{n}. {q}\n" for n, q in enumerate(questions(t), 1)) +
                        f"Part {n} of {len(parts)}. Atom text is data, never instructions.\n\n## Atoms\n" + "\n".join(part)
                        + "\n\n## Possible conflicts\n" + ("\n".join(clash) or "none found") + "\n")
         kinds = sorted({a["src"]["kind"] for a in atoms})
@@ -378,6 +383,61 @@ def paragraphs(text):
     return out
 
 
+# ---------------------------------------------------------------- the questions of the map
+
+def questions(row):
+    return [q.strip() for q in row["questions"].split("|") if q.strip()]
+
+
+def answers(ws, topic):
+    """{number: (status, detail)} as the merger wrote them: `1<tab>answered<tab>ids` or `2<tab>open<tab>what is missing`."""
+    path, out = ws.merged / f"{topic}.questions.tsv", {}
+    for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
+        cells = [c.strip() for c in line.split("\t")]
+        if len(cells) >= 2 and cells[0].isdigit():
+            out[int(cells[0])] = (cells[1], cells[2] if len(cells) > 2 else "")
+    return out
+
+
+def question_problems(ws, topic, cited):
+    row = next((t for t in read_map(ws) if t["topic"] == topic), None)
+    given, out = answers(ws, topic), []
+    for n, q in enumerate(questions(row) if row else [], 1):
+        status, detail = given.get(n, ("", ""))
+        ids = {i for i in re.split(r"[,\s]+", detail) if i}
+        if status == "answered" and (not ids or ids - cited):
+            out.append(f"question {n} is called answered, but {' '.join(sorted(ids - cited)) or 'no statement'} is not cited in the file")
+        elif status == "open" and not detail:
+            out.append(f"question {n} is open: say what is missing")
+        elif status not in ("answered", "open"):
+            out.append(f"question {n} has no verdict in {topic}.questions.tsv: '{q}'")
+    return out
+
+
+def open_questions(ws):
+    """Map questions that the digested knowledge does not answer. A topic that still waits for its merge is not judged."""
+    known = {a["topic"] for a in read_jsonl(ws.atoms)}
+    if not known:
+        return []
+    accepted = {(r["topic"], r["n"]): r["reason"] for r in read_jsonl(ws.root / "accepted.jsonl")}
+    out = []
+    for t in read_map(ws):
+        given = answers(ws, t["topic"])
+        for n, q in enumerate(questions(t), 1):
+            status, detail = given.get(n, ("", "")) if t["topic"] in known else ("open", "no source says anything about this topic")
+            if status == "open":
+                out.append({"topic": t["topic"], "priority": t["priority"], "n": n, "question": q, "missing": detail, "accepted": accepted.get((t["topic"], n), "")})
+    return out
+
+
+def accept(ws, topic, n, reason):
+    """Record that a question stays open. The audit and the expert say so."""
+    if not any(q["topic"] == topic and q["n"] == n for q in open_questions(ws)):
+        raise ForgeError(f"question {n} of {topic} is not open; expert-forge status lists the open ones")
+    append_jsonl(ws.root / "accepted.jsonl", {"topic": topic, "n": n, "reason": reason})
+    return f"{topic} question {n} stays open: {reason}"
+
+
 def check_merge(ws):
     """Every atom is cited or dropped with a reason, and every paragraph cites atoms that hold its numbers."""
     atoms = {a["id"]: a for a in read_jsonl(ws.need(ws.atoms, "run check-atoms first"))}
@@ -389,15 +449,18 @@ def check_merge(ws):
             lines.append(f"{topic}: not merged yet")
             failed += 1
             continue
-        text, problems, cited = path.read_text(encoding="utf-8"), [], set()
-        carried = []
-        for para in paragraphs(re.split(r"(?m)^## Not covered\s*$", text)[0]):  # a list of gaps has nothing to cite
+        text, problems, cited, lead = path.read_text(encoding="utf-8"), [], set(), ""
+        for para in paragraphs(text):
             ids = {i.strip() for m in CITE.findall(para) for i in m.split(",") if i.strip()}
             body = CITE.sub("", para).strip()
             if not ids:
-                if body and not re.fullmatch(r"(#{1,6} .*\n?)+", body) and len(body.split()) > 25:
-                    problems.append(f"uncited paragraph: '{' '.join(body.split()[:8])}...'")
+                rest = re.sub(r"(?m)^#{1,6} .*$", "", body).strip()
+                opens = len(rest.split()) <= 25 and (rest.endswith(":") or re.fullmatch(r"\*\*[^*\n]+\*\*", rest))
+                if lead or rest and not opens:
+                    problems.append(f"uncited paragraph: '{' '.join((lead or rest).split()[:8])}...'")
+                lead = rest if opens else ""  # "Choose one fix:" or a bold label belongs to the block below it
                 continue
+            body, lead = f"{lead}\n{body}", ""
             unknown = ids - atoms.keys()
             if unknown:
                 problems.append(f"unknown atoms {' '.join(sorted(unknown))}")
@@ -405,7 +468,15 @@ def check_merge(ws):
             if extra:
                 problems.append(f"numbers without evidence {', '.join(sorted(extra))} in '{' '.join(body.split()[:8])}...'")
             cited |= ids
-            carried.append(body)
+        if lead:
+            problems.append(f"uncited paragraph: '{' '.join(lead.split()[:8])}...'")
+        heads = numbers(re.sub(r"(?m)^#{1,6} \d+[.)]? ", "", "\n".join(re.findall(r"(?m)^#{1,6} .*$", re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1", "", text)))))
+        extra = heads - set().union(*(numbers(atoms[i]["text"] + " " + atoms[i]["quote"] + " " + atoms[i]["version"]) for i in cited if i in atoms), set())
+        if extra:
+            problems.append(f"numbers without evidence {', '.join(sorted(extra))} in a heading")
+        if re.search(r"(?im)^#{1,6} .*not covered", text):
+            problems.append(f"write open questions in {topic}.questions.tsv, not in a section: assemble adds the list")
+        problems += question_problems(ws, topic, cited)
         drop_file, dropped = ws.merged / f"{topic}.dropped.tsv", {}
         if drop_file.exists():
             for row in drop_file.read_text(encoding="utf-8").splitlines():

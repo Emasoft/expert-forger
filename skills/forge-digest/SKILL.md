@@ -18,7 +18,7 @@ expert-forge scope "Chapter 1[89]|Acknowledg|^index" "not about tuning" --source
 - `GAP` lines are files nobody could read. Fix what you can (an OCR language, another edition), and leave the rest: the audit lists them.
 - `NOTE` lines say how a file was read. `no outline: headings guessed` means that section names are uncertain: look at `outline` before you scope that file by heading.
 - `GATE withheld` lines are passages that tried to steer the reader. Look at `gate-report.jsonl` if a source has many. Do not restore them.
-- Exclude by heading what cannot serve any topic. Scope is recorded with its reason.
+- Exclude by heading what cannot serve any topic. Scope is recorded with its reason. A `WARNING` names topics of the map that the pattern touches: narrow it.
 
 ## 2. Digest
 ```bash
@@ -46,12 +46,14 @@ expert-forge topics
 Read the table. A core topic without knowledge stops the run: find a source (skill `forge-source`), or change the map with the user. A core topic fed by one source or by qa only is weak; say so or find another. Split a topic with more than 3 packets in the map.
 
 ## 5. Merge
-Start one `forge-merger` per topic: read `<ws>/topics/vacuum.md` (all parts), write `<ws>/merged/vacuum.md` and `<ws>/merged/vacuum.dropped.tsv`. Then:
+Start one `forge-merger` per topic: read `<ws>/topics/vacuum.md` (all parts), write `<ws>/merged/vacuum.md`, `<ws>/merged/vacuum.dropped.tsv` and `<ws>/merged/vacuum.questions.tsv`. Then:
 
 ```bash
 expert-forge check-merge
 ```
 Send the complaints of a failed topic back to a merger with the same paths. High-value statements dropped for a reason other than duplication deserve your look: grep their ids in `atoms.jsonl`.
+
+The mergers also say which questions of the map stay open. `status` goes back to SOURCES while a core question is open: search for exactly what is missing (skill `forge-source`), digest it, merge that topic again. Count each round with `expert-forge bump SOURCES`. If no source exists, `expert-forge accept vacuum 2 "no source gives a threshold"`. Open questions go into the expert's limits and into the audit.
 
 The mergers see one topic each, so contradictions between topics are yours to find: the same command, lock, limit or default described differently in two files. Fix the lower-ranked passage, or drop its id with `overruled by <id>`.
 

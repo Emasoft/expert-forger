@@ -4,12 +4,13 @@ import time
 from collections import defaultdict
 
 from .core import (NAME, ForgeError, frontmatter, norm, numbers, read_json, read_jsonl, read_map, short_hash, write_json, write_text)
-from .digest import CITE, IDENTIFIER, paragraphs
+from .digest import CITE, IDENTIFIER, open_questions, paragraphs
 
 TODO = "TODO-FORGE"
 MIN_COPY = 20  # words in a row that count as copying from a summarize-only source
 METHOD = re.compile(r"<!--\s*method\s*-->")  # marks a block that says how to work and states no fact of the field
 KNOWLEDGE = "<!-- knowledge -->"  # stands in the draft of a small expert for its merged topics, so that they stay current
+OPEN = "<!-- open questions -->"  # replaced by the map questions that no source answers
 RULES = "Rules that always hold"
 
 AGENT = """---
@@ -39,6 +40,7 @@ Load the skill before you answer in its area. Its references hold the exact valu
 - Knowledge date: {date}. Default version: {version}. For anything newer, say so and check the official source.
 - Outside this field, or when no skill covers the question, say that it is outside your knowledge. Do not guess.
 - When sources disagreed, the reference says so. Give both positions and the reason for the preferred one.
+<!-- open questions -->
 """
 
 SKILL = """---
@@ -146,13 +148,18 @@ def skeletons(ws, plan, topics):
 
 def rendered(ws, plan):
     """The knowledge files as they must ship: references from `merged/`, agent and skills from `draft/`, without marks."""
+    lacking = open_questions(ws)
+
     def merged(topic):
-        return strip_marks((ws.merged / f"{topic}.md").read_text(encoding="utf-8"))
+        gaps = [q["question"] for q in lacking if q["topic"] == topic]
+        return strip_marks((ws.merged / f"{topic}.md").read_text(encoding="utf-8")) + ("\n## Not covered\nThe sources do not answer:\n" + "".join(f"- {q}\n" for q in gaps) if gaps else "")
 
     out = {f"skills/{s['name']}/references/{t}.md": merged(t) for s in plan.get("skills", []) for t in s["topics"]}
     inline = "\n".join(merged(t) for t in plan.get("agent_topics", []))
+    limits = "- Its sources do not answer these questions. Say so instead of guessing: " + " ".join(q["question"] for q in lacking) if lacking else ""
     for rel in [f"agents/{plan['name']}.md", *(f"skills/{s['name']}/SKILL.md" for s in plan.get("skills", []))]:
-        out[rel] = strip_marks((ws.root / "draft" / rel).read_text(encoding="utf-8").replace(KNOWLEDGE, inline))
+        text = (ws.root / "draft" / rel).read_text(encoding="utf-8")
+        out[rel] = strip_marks(text.replace(KNOWLEDGE, inline).replace(OPEN, limits))
     return out
 
 

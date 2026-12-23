@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from .core import ForgeError, log_check, read_json, read_jsonl, read_map, write_json, write_text
-from .digest import OUT, check_atoms, check_merge, pending
+from .digest import OUT, check_atoms, check_merge, open_questions, pending
 from .draft import check_draft, check_overlap
 from .validate import validate
 
@@ -116,6 +116,8 @@ def stages(ws):
         mapped = bool(read_map(ws))
     except ForgeError:
         mapped = False
+    tries = (read_json(ws.loops) if ws.loops.exists() else {}).get("SOURCES", 0)
+    lacking = [q for q in open_questions(ws) if q["priority"] == "core" and not q["accepted"]] if mapped and tries < MAX_LOOPS else []
     outs = sorted(ws.out.glob("*/.claude-plugin/plugin.json"))
     packs = any(ws.packets.glob("p*.json"))
     good = {n: (last(ws, n) or {}).get("exit") == 0 for n in ("validate", "check-overlap")}
@@ -123,7 +125,8 @@ def stages(ws):
     drafted = edited(outs[0].parent.parent) if outs else 0
     return [
         ("MAP", mapped, "write map.tsv (skill forge-source)"),
-        ("SOURCES", any(not r.get("skip") for r in read_jsonl(ws.sources_db)), "add sources (skill forge-source)"),
+        ("SOURCES", any(not r.get("skip") for r in read_jsonl(ws.sources_db)) and not lacking,
+         "find sources for core questions without an answer, or expert-forge accept TOPIC NUMBER REASON: " + "; ".join(f"{q['topic']} {q['n']}: {q['question']}" for q in lacking) if lacking else "add sources (skill forge-source)"),
         ("INGEST", ws.chunks.exists() and newest(ws.chunks) >= newest(ws.sources_db), "expert-forge ingest"),
         ("PACKETS", packs and newest(ws.packets) >= newest(ws.scope), "expert-forge packets (skill forge-digest)"),
         ("DIGEST", packs and not pending(ws) and check(lambda w: check_atoms(w, save=False)), "digest packets, then expert-forge check-atoms"),
@@ -178,6 +181,7 @@ def audit(ws, plugin):
             "| Topic | Priority | Statements |", "|---|---|---|"]
     out += [f"| {t['title']} | {t['priority']} | {count[t['topic']] or 'NONE'} |" for t in topics]
     gaps = [f"- Topic without knowledge: {t['title']} ({t['priority']})" for t in topics if not count[t["topic"]]]
+    gaps += [f"- Question without an answer ({q['priority']}): {q['question']} Missing: {q['missing']}" + (f" Accepted: {q['accepted']}" if q["accepted"] else "") for q in open_questions(ws)]
     gaps += [f"- File not used ({r['status']}): {r['file']}: {'; '.join(r['notes'])}" for r in report if r["status"] != "read"]
     gaps += [f"- How a file was read: {r['file']}: {'; '.join(r['notes'])}" for r in report if r["status"] == "read" and r["notes"]]
     gaps += [f"- Source skipped: {r['origin'] if r['origin'].startswith('http') else 'local file'}: {r['skip']}" for r in src if r.get("skip")]
