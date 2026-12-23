@@ -6,7 +6,7 @@ import unittest
 
 from helper import ForgeCase
 
-from forgekit import audit, cli, digest
+from forgekit import audit, cli, digest, sources
 from forgekit.core import ForgeError, read_json, read_jsonl, write_text
 
 TEXT = ("# Vacuum\n\nThe autovacuum scale factor of 0.2 is too high for tables over 100M rows; set it to 0.01 on each large table.\n\n"
@@ -163,7 +163,8 @@ class Merge(ForgeCase):
     def test_an_open_core_question_asks_for_sources_until_accepted(self):
         self.merged(f"Use 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled\n", "1\topen\tno threshold\n")
         self.assertTrue(digest.check_merge(self.ws)[1])
-        self.assertIn("NEXT SOURCES: find sources for core questions without an answer", audit.status(self.ws))
+        digest.topic_packets(self.ws, 18000)
+        self.assertIn("NEXT SOURCES: find sources for what is missing, or expert-forge accept TOPIC NUMBER REASON: vacuum 1: When must", audit.status(self.ws).replace(cli.runnable("expert-forge x", None)[:-1], "expert-forge "))
         self.assertEqual([q["topic"] for q in digest.open_questions(self.ws)], ["vacuum", "indexes"])
         digest.accept(self.ws, "vacuum", 1, "nobody gives one")
         self.assertNotIn("NEXT SOURCES", audit.status(self.ws))
@@ -172,6 +173,8 @@ class Merge(ForgeCase):
 
     def test_spent_loops_end_the_search(self):
         self.merged(f"Use 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled\n", "1\topen\tno threshold\n")
+        digest.topic_packets(self.ws, 18000)
+        self.assertIn("NEXT SOURCES", audit.status(self.ws))
         for _ in range(3):
             audit.bump(self.ws, "SOURCES")
         self.assertNotIn("NEXT SOURCES", audit.status(self.ws))
@@ -214,6 +217,81 @@ class Progress(ForgeCase):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             cli.main(["-w", str(self.ws.root), "status"])
         self.assertIn(f"scripts/expert-forge\" -w \"{self.ws.root}\" ingest", out.getvalue())
+
+    def digested(self):
+        """A run whose digest is finished and whose core question is open."""
+        self.add("pg.md", TEXT)
+        self.ingest()
+        self.packets()
+        self.work("p001", "set it to 0.01 on each large table", "Set the scale factor to 0.01 on large tables.")
+        self.merge("1\topen\tno threshold\n")
+
+    def work(self, packet, quote, text):
+        chunk = read_json(self.ws.packets / f"{packet}.json")["chunks"][0]
+        write_text(self.ws.atom_files / f"{packet}.jsonl", json.dumps({"chunk": chunk, "topic": "vacuum", "type": "rule", "value": "high", "text": text, "quote": quote}) + "\n")
+        self.assertTrue(digest.check_atoms(self.ws)[1])
+        digest.topic_packets(self.ws, 18000)
+
+    def merge(self, answer=None):
+        ids = ",".join(a["id"] for a in read_jsonl(self.ws.atoms))
+        write_text(self.ws.merged / "vacuum.md", f"Use 0.01. <!-- a:{ids} -->\n")
+        write_text(self.ws.merged / "vacuum.questions.tsv", answer or f"1\tanswered\t{ids}\n")
+        self.assertTrue(digest.check_merge(self.ws)[1])
+
+    def next(self):
+        return audit.status(self.ws).split("\n")[1].split(":")[0]
+
+    def test_a_new_source_leads_through_every_stage_back_to_the_question(self):
+        self.digested()
+        self.assertEqual(self.next(), "NEXT SOURCES")
+        self.add("more.md", "# Thresholds\n\nTune autovacuum when more than ten million dead rows wait for a worker on one table.")
+        self.assertEqual(self.next(), "NEXT INGEST")
+        self.ingest()
+        self.assertEqual(self.next(), "NEXT PACKETS")
+        self.packets()
+        self.assertEqual(self.next(), "NEXT DIGEST")
+        self.work("p002", "when more than ten million dead rows wait", "Tune autovacuum when many dead rows wait.")
+        self.assertEqual(self.next(), "NEXT MERGE")
+        self.merge("1\topen\tstill none\n")
+        self.assertEqual(self.next(), "NEXT SOURCES")
+        self.merge()
+        self.assertEqual(self.next(), "NEXT DRAFT")
+
+    def test_a_late_source_is_never_reported_as_used(self):
+        self.digested()
+        self.merge()
+        self.add("late.md", "# Late\n\nA late book about checkpoints and their distance.")
+        self.ingest()
+        self.assertEqual(self.next(), "NEXT PACKETS")
+        text, ok = digest.check_atoms(self.ws)
+        self.assertFalse(ok)
+        self.assertIn("1 chunks are in no packet yet", text)
+        write_text(self.ws.out / "x/.claude-plugin/plugin.json", "{}")
+        audit.audit(self.ws, self.ws.out / "x")
+        self.assertRegex((self.ws.out / "x/AUDIT.md").read_text(), r"Never digested: 1 of \d chunks, from s\w+/late.md")
+
+    def test_a_removed_source_does_not_break_status_or_checks(self):
+        self.digested()
+        sources.remove(self.ws, read_jsonl(self.ws.sources_db)[0]["sid"])
+        self.add("other.md", "# Other\n\nPartial indexes suit sparse predicates and stay small in memory.")
+        self.ingest()
+        self.assertEqual(self.next(), "NEXT PACKETS")
+        for step in (digest.check_atoms, lambda ws: digest.topic_packets(ws, 9000)):
+            with self.assertRaisesRegex(ForgeError, "run expert-forge packets"):
+                step(self.ws)
+        self.packets()
+        self.assertEqual(self.next(), "NEXT DIGEST")
+
+    def test_a_drop_that_was_not_applied_keeps_the_digest_open(self):
+        self.digested()
+        self.merge()
+        first = read_jsonl(self.ws.atoms)[0]["id"]
+        write_text(self.ws.atom_files / "p001.verify.jsonl", json.dumps({"atom": first, "verdict": "drop", "reason": "misread"}) + "\n")
+        digest.topic_packets(self.ws, 18000)
+        self.assertEqual(self.next(), "NEXT DIGEST")
+        self.assertIn("not up to date", digest.check_atoms(self.ws, save=False)[0])
+        digest.check_atoms(self.ws)
+        self.assertNotEqual(self.next(), "NEXT DIGEST")
 
     def test_loop_limit(self):
         self.assertEqual([audit.bump(self.ws, "MERGE")[1] for _ in range(4)], [True, True, True, False])

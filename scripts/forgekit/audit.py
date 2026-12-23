@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from .core import ForgeError, log_check, read_json, read_jsonl, read_map, write_json, write_text
-from .digest import OUT, check_atoms, check_merge, open_questions, pending
+from .digest import OUT, check_atoms, check_merge, open_questions, pending, unpacked
 from .draft import check_draft, check_overlap
 from .exam import field_gaps, field_rows, no_field
 from .validate import validate
@@ -117,27 +117,39 @@ def stages(ws):
         mapped = bool(read_map(ws))
     except ForgeError:
         mapped = False
-    tries = (read_json(ws.loops) if ws.loops.exists() else {}).get("SOURCES", 0)
-    lacking = [q for q in open_questions(ws) if q["priority"] == "core" and not q["accepted"]] if mapped and tries < MAX_LOOPS else []
     outs = sorted(ws.out.glob("*/.claude-plugin/plugin.json"))
     packs = any(ws.packets.glob("p*.json"))
     good = {n: (last(ws, n) or {}).get("exit") == 0 for n in ("validate", "check-overlap")}
     checked = max([time.mktime(time.strptime(c["at"][:19], "%Y-%m-%dT%H:%M:%S")) for c in read_jsonl(ws.checks) if c["check"].startswith("validate")] or [0])
     drafted = edited(outs[0].parent.parent) if outs else 0
-    return [
+    sourced = any(not r.get("skip") for r in read_jsonl(ws.sources_db))
+    rows = [
         ("MAP", mapped, "write map.tsv (skill forge-source)"),
-        ("SOURCES", any(not r.get("skip") for r in read_jsonl(ws.sources_db)) and not lacking,
-         "find sources for core questions without an answer, or expert-forge accept TOPIC NUMBER REASON: " + "; ".join(f"{q['topic']} {q['n']}: {q['question']}" for q in lacking) if lacking else "add sources (skill forge-source)"),
+        ("SOURCES", sourced, "add sources (skill forge-source)"),
         ("INGEST", ws.chunks.exists() and newest(ws.chunks) >= newest(ws.sources_db), "expert-forge ingest"),
-        ("PACKETS", packs and newest(ws.packets) >= newest(ws.scope), "expert-forge packets (skill forge-digest)"),
+        ("PACKETS", packs and check(lambda w: ("", not any(unpacked(w)))), "expert-forge packets (skill forge-digest)"),
         ("DIGEST", packs and not pending(ws) and check(lambda w: check_atoms(w, save=False)), "digest packets, then expert-forge check-atoms"),
         ("TOPICS", any(ws.topics.glob("*.md")) and newest(ws.topics) >= max([newest(p) for p in ws.atom_files.glob("*.jsonl")] or [0]), "expert-forge topics"),
         ("MERGE", check(check_merge), "merge topics, then expert-forge check-merge"),
+    ]
+    # Only a finished digest says what is missing. While a new source is on its way through the stages, they come first.
+    if all(done for _, done, _ in rows):
+        lacking = wanted(ws)
+        if lacking:
+            rows[1] = ("SOURCES", False, "find sources for what is missing, or expert-forge accept TOPIC NUMBER REASON: " + "; ".join(lacking))
+    return rows + [
         ("DRAFT", bool(outs) and drafted >= newest(ws.merged) and check(check_draft), "plan.json, expert-forge assemble, then expert-forge check-draft (skill forge-draft)"),
         ("CHECK", good["validate"] and good["check-overlap"] and checked + 1 >= drafted, "expert-forge check-plugin (skill forge-verify)"),
         ("EXAM", bool(outs) and examined(ws, outs[0].parent.parent), "examine the expert (skill forge-verify)"),
         ("AUDIT", bool(outs) and (outs[0].parent.parent / "AUDIT.md").exists(), "expert-forge audit"),
     ]
+
+
+def wanted(ws):
+    """What the forger should look for once more: core questions without an answer, until three rounds are spent."""
+    if (read_json(ws.loops) if ws.loops.exists() else {}).get("SOURCES", 0) >= MAX_LOOPS:
+        return []
+    return [f"{q['topic']} {q['n']}: {q['question']}" for q in open_questions(ws) if q["priority"] == "core" and not q["accepted"]]
 
 
 def status(ws):
@@ -182,6 +194,10 @@ def audit(ws, plugin):
             "| Topic | Priority | Statements |", "|---|---|---|"]
     out += [f"| {t['title']} | {t['priority']} | {count[t['topic']] or 'NONE'} |" for t in topics]
     gaps = [f"- Topic without knowledge: {t['title']} ({t['priority']})" for t in topics if not count[t["topic"]]]
+    left = unpacked(ws)[0] if ws.chunks.exists() else ()
+    if left:
+        files = sorted({f"{c['sid']}/{c['file']}" for c in chunks if c["id"] in left})
+        gaps.append(f"- Never digested: {len(left)} of {len(chunks)} chunks, from {', '.join(files)}")
     gaps += [f"- Question without an answer ({q['priority']}): {q['question']} Missing: {q['missing']}" + (f" Accepted: {q['accepted']}" if q["accepted"] else "") for q in open_questions(ws)]
     gaps += [f"- File not used ({r['status']}): {r['file']}: {'; '.join(r['notes'])}" for r in report if r["status"] != "read"]
     gaps += [f"- How a file was read: {r['file']}: {'; '.join(r['notes'])}" for r in report if r["status"] == "read" and r["notes"]]

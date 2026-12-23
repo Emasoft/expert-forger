@@ -128,6 +128,13 @@ def pending(ws):
     return [p.stem for p in sorted(ws.packets.glob("p*.json")) if not (ws.atom_files / f"{p.stem}.jsonl").exists()]
 
 
+def unpacked(ws):
+    """(chunks in scope that no packet holds, chunks in packets that are gone): both must be empty before the digest counts."""
+    live = {c["id"] for c in in_scope(ws)}
+    held = {c for p in ws.packets.glob("p*.json") for c in read_json(p)["chunks"]}
+    return live - held, held - live
+
+
 def next_number(ws):
     """Never reuse the number of a removed packet: its old atoms file would pass for the result of the new one."""
     used = [*ws.packets.glob("p*.json"), *ws.atom_files.glob("p*.jsonl")]
@@ -175,6 +182,8 @@ def check_atoms(ws, save=True):
     """Accept or reject each line the workers wrote. A chunk must yield atoms or a stated reason for none."""
     topics, alias = resolve(ws)
     chunks = {c["id"]: c for c in read_jsonl(ws.chunks)}
+    if any(set(read_json(f)["chunks"]) - chunks.keys() for f in ws.packets.glob("p*.json")):
+        raise ForgeError("a source was removed or changed after its packets were written; run expert-forge packets")
     kept, dropped, lines, bad = {}, {}, [], 0
     if not any(ws.atom_files.glob("p*.jsonl")):
         raise ForgeError(f"no atoms yet; workers write {ws.atom_files}/<packet>.jsonl")
@@ -242,6 +251,10 @@ def check_atoms(ws, save=True):
             why = Counter(r["why"].split(":")[0] for r in rejects)
             lines.append(f"{packet['id']}: rejected {len(rejects)} ({'; '.join(f'{k} x{n}' for k, n in why.most_common(3))}); "
                          f"chunks without a result: {' '.join(missing) or 'none'}")
+    waiting = unpacked(ws)[0]
+    if waiting:
+        bad += 1
+        lines.append(f"{len(waiting)} chunks are in no packet yet; run expert-forge packets")
     for aid in dropped:
         kept.pop(aid, None)
     rows = list(kept.values())
@@ -251,6 +264,9 @@ def check_atoms(ws, save=True):
         for f in ws.packets.glob("p*.json"):
             mine = set(read_json(f)["chunks"])
             write_jsonl(ws.root / "kept" / f"{f.stem}.jsonl", [a for a in rows if a["chunk"] in mine])
+    elif not bad and rows != read_jsonl(ws.atoms):  # a verifier or an alias changed the result since it was saved
+        bad += 1
+        lines.append("the saved statements are not up to date; run expert-forge check-atoms")
     count = Counter(a["topic"] for a in rows)
     fresh = sorted(t for t in count if t.startswith("new:"))
     lines.insert(0, f"atoms {len(rows)}; dropped by verifiers {len(dropped)}; packets needing work {bad}")
@@ -321,6 +337,8 @@ def topic_packets(ws, size):
     chunks = {c["id"]: c for c in read_jsonl(ws.chunks)}
     by_topic = defaultdict(list)
     for a in read_jsonl(ws.need(ws.atoms, "run check-atoms first")):
+        if a["chunk"] not in chunks:
+            raise ForgeError("a source was removed or changed since the digest; run expert-forge packets, then check-atoms")
         by_topic[a["topic"]].append(a)
     lines = ["topic\tpriority\tatoms\tsources\tkinds\tconflicts\tpackets"]
     gaps = []
