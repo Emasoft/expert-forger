@@ -1,0 +1,34 @@
+---
+trdd-id: RCZG2VPV
+title: Make forge-audit work for a plugin that was not forged here
+column: todo
+status: tasked
+created: 2026-12-23T11:49:47+0100
+updated: 2026-12-23T11:49:47+0100
+current-owner: main-agent@expert-forger
+created-by: main-agent@expert-forger
+task-type: bugfix
+min-approval-requirement: none
+assignee: main-agent@expert-forger
+mandate: true
+mandated-by: user
+approved: true
+approval-judge: main-agent@expert-forger
+approval-datetime: 2026-12-23T11:49:47+0100
+---
+
+# Make forge-audit work for a plugin that was not forged here
+
+## Problem
+`/forge-audit [plugin]` promises to examine any forged expert. The exam needs map, statements and sources of a workspace (exam.py:23-26). For a plugin without its workspace no step after the validator can run, and forge-router only says "`forge-verify` for the exam idea".
+
+## Design
+Either let the exam run without a workspace, with questions from the plugin's stated tasks and official sources, or have the command say at once what it can do for a foreign plugin.
+
+## Acceptance
+- [ ] `/forge-audit` on a plugin without workspace gives an exam or a clear statement of what is missing
+- [ ] Command, router and README say the same
+
+## Approval log
+
+- 2026-12-23T11:49:47+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

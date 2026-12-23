@@ -1,0 +1,36 @@
+---
+trdd-id: 6I0QCQYO
+title: Close the holes in the evidence check for meaning and small numbers
+column: todo
+status: tasked
+created: 2026-12-23T11:49:43+0100
+updated: 2026-12-23T11:49:43+0100
+current-owner: main-agent@expert-forger
+created-by: main-agent@expert-forger
+task-type: bugfix
+min-approval-requirement: none
+assignee: main-agent@expert-forger
+mandate: true
+mandated-by: user
+approved: true
+approval-judge: main-agent@expert-forger
+approval-datetime: 2026-12-23T11:49:43+0100
+---
+
+# Close the holes in the evidence check for meaning and small numbers
+
+## Problem
+`numbers()` ignores integers up to 10, so "keep 3 replicas" passes for a source that says 5. Quote and numbers can both be right while the statement reverses the source. Only verifiers look at meaning, on about a third of the packets. The README claims more than the script does: "rejects any statement whose quote or numbers are not in the source".
+
+## Design
+Check small integers when they stand next to a unit or an identifier. Flag statements whose polarity or strength differs from the quote (not, never, only, always, must, can) for the verifier instead of rejecting them. Let verifiers read every high-value statement, not only sampled packets. Correct the README sentence.
+
+## Acceptance
+- [ ] A changed small number beside a unit or identifier is refused
+- [ ] Polarity and strength mismatches reach a verifier
+- [ ] Every high-value statement was read by a second worker
+- [ ] README states the real scope of the check
+
+## Approval log
+
+- 2026-12-23T11:49:43+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
