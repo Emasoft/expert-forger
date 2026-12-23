@@ -1,10 +1,10 @@
 ---
 trdd-id: T2WHA1LA
 title: Check the agent and skill text against the digested statements
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T11:49:31+0100
-updated: 2026-12-23T11:49:31+0100
+updated: 2026-12-23T13:25:57+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T11:49:31+0100
 priority: 0
+implementation-commits: [d58128b]
 ---
 
 # Check the agent and skill text against the digested statements
@@ -28,10 +29,10 @@ Evidence (trial pg-tuning-expert, 2026-12-23): `skills/size-connections/SKILL.md
 Drafted sentences carry the same `<!-- a:... -->` marks as merged text, or name the reference section they rest on. `assemble` or a new `check-draft` step verifies marks, numbers and identifiers, then strips the marks from the output. Unmarked factual sentences fail; pure routing and method steps are marked as such. A verifier worker compares each drafted rule with its cited statements for meaning.
 
 ## Acceptance
-- [ ] A drafted sentence with a number, a setting name or an absolute rule and no evidence fails the check
-- [ ] The work_mem sentence of the trial is reported by the check and corrected
-- [ ] Marks never reach the finished plugin
-- [ ] Tests cover pass, missing mark and wrong mark
+- [x] A drafted sentence with a number, a setting name or an absolute rule and no evidence fails the check
+- [x] The work_mem sentence of the trial is reported by the check and corrected
+- [x] Marks never reach the finished plugin
+- [x] Tests cover pass, missing mark and wrong mark
 
 ## Approval log
 
