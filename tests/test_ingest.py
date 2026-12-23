@@ -170,7 +170,8 @@ class Formats(ForgeCase):
         pages = [f"SQL Keywords\nword{n} reserved\nmiddle\nReserved" for n in range(1, 21)]
         pages[19] = "SQL Keywords\n## Notes\ntext\nReserved"
         removed = Counter()
-        text = "\n".join(convert.drop_running_lines(["Other book page one two", *pages[1:]] + [f"filler {n}" * 3 for n in range(60)], titles, removed))
+        rest = [chr(97 + n % 26) * 5 + chr(97 + n // 26) * 7 for n in range(60)]
+        text = "\n".join(convert.drop_running_lines(["Other book page one two", *pages[1:], *rest], titles, removed))
         self.assertEqual(text.count("\nReserved"), 19)
         self.assertIn("## Notes", text)
         self.assertEqual(dict(removed), {"sql keywords": 19})
