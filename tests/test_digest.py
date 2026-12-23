@@ -82,6 +82,17 @@ class Atoms(ForgeCase):
         text, ok = self.read_twice()
         self.assertTrue(ok, text)
 
+    def test_a_correction_that_is_dropped_corrects_nothing(self):
+        self.write(self.atom(text="Set the autovacuum scale factor to 0.05 on large tables."))
+        digest.check_atoms(self.ws)
+        rid = read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")[0]["id"]
+        self.write(self.atom(fixes=rid))
+        self.read_twice()
+        self.write({"atom": read_jsonl(self.ws.atoms)[0]["id"], "verdict": "drop", "reason": "misread"}, kind=".verify")
+        text, ok = digest.check_atoms(self.ws)
+        self.assertFalse(ok)
+        self.assertIn(rid, text)
+
     def test_a_statement_can_be_given_up_with_a_reason(self):
         self.write(self.atom(quote="set it to zero on every table"), {"chunk": self.chunk["id"], "none": "nothing else"}, self.atom(value="low", text="Set the scale factor to 0.05 on large tables."))
         digest.check_atoms(self.ws)

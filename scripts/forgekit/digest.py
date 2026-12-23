@@ -305,7 +305,7 @@ def check_atoms(ws, save=True):
     chunks = {c["id"]: c for c in read_jsonl(ws.chunks)}
     if any(set(read_json(f)["chunks"]) - chunks.keys() for f in ws.packets.glob("p*.json")):
         raise ForgeError("a source was removed or changed after its packets were written; run expert-forge packets")
-    kept, dropped, answers, lines, bad, found, settled = {}, {}, reader_verdicts(ws), [], 0, {}, set()
+    kept, dropped, answers, lines, bad, found, settles = {}, {}, reader_verdicts(ws), [], 0, {}, {}
     if not any(ws.atom_files.glob("p*.jsonl")):
         raise ForgeError(f"no atoms yet; workers write {ws.atom_files}/<packet>.jsonl")
     for f in sorted(ws.packets.glob("p*.json")):
@@ -352,7 +352,7 @@ def check_atoms(ws, save=True):
                 covered.add(cid)
                 good.append(raw)
                 named, own, _ = matter(raw)
-                settled |= {own, *named}
+                settles[aid] = {own, *named}
                 if alias.get(a["topic"]) == OUT:
                     continue
                 kept[aid] = {"id": aid, "chunk": cid, "topic": alias.get(a["topic"], a["topic"]), "type": a["type"], "value": a["value"],
@@ -362,7 +362,10 @@ def check_atoms(ws, save=True):
             if save and text != path.read_text(encoding="utf-8"):  # an unchanged file keeps its age, or topics would look stale
                 write_text(path, text)
         found[packet["id"]] = rejects, [c for c in packet["chunks"] if c not in covered]
-    earlier = unsettled(ws, settled)  # read before this check adds its own
+    for aid in dropped:  # before anything counts as settled: a correction that a verifier drops corrects nothing
+        kept.pop(aid, None)
+        settles.pop(aid, None)
+    earlier = unsettled(ws, set().union(*settles.values()))  # read before this check adds its own
     for pid, (rejects, missing) in found.items():
         now = {i for r in rejects for i in r["id"].split()}
         waiting = {i: r for i, r in earlier[pid].items() if i not in now}
@@ -385,8 +388,6 @@ def check_atoms(ws, save=True):
     if waiting:
         bad += 1
         lines.append(f"{len(waiting)} chunks are in no packet yet; run expert-forge packets")
-    for aid in dropped:
-        kept.pop(aid, None)
     rows = list(kept.values())
     doubt = {a["id"]: doubts(a, chunks[a["chunk"]]) for a in rows}
     packets, sheet = second_reading(ws, rows, chunks, doubt, save)
