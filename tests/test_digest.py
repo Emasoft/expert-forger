@@ -126,6 +126,8 @@ class Atoms(ForgeCase):
         self.assertNotIn("Far above", source)
         self.assertIn("CREATE INDEX b;", source)
         self.assertNotIn("Far below", source)
+        near = digest.passage(["Index only the open rows.", "```\na;\n```", "Something else.", "```\nb;\n```"], "Index only the open rows", around=1)
+        self.assertNotIn("b;", near, "code beside the quote is enough")
 
     def test_high_value_statements_are_read_twice(self):
         self.write(self.atom())

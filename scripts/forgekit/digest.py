@@ -193,7 +193,7 @@ def passage(parts, quote, around=0):
         for i in range(len(parts) - size + 1):
             if quote in norm(" ".join(parts[i:i + size])):
                 end = i + size + around
-                if around:  # an example often follows its rule after a title and an introduction
+                if around and not any(p.lstrip().startswith(("```", "~~~")) for p in parts[i:end]):  # an example often follows its rule after a title and an introduction
                     end = next((k + 1 for k in range(end, min(end + 3, len(parts))) if parts[k].lstrip().startswith(("```", "~~~"))), end)
                 return "\n\n".join(parts[max(0, i - around):end])
     return "\n\n".join(parts)
