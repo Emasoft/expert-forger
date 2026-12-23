@@ -1,10 +1,13 @@
 """The assembled plugin is safe, legal, loadable and examined (TRDD-8UPD8TYW, X7IC7M96, NG6FNCYN, DY37YKYT)."""
+import contextlib
+import io
 import json
+import os
 import unittest
 
 from helper import ROOT, ForgeCase
 
-from forgekit import audit, digest, draft, exam, validate
+from forgekit import audit, cli, digest, draft, exam, validate
 from forgekit.core import ForgeError, read_jsonl, write_json, write_text
 
 BOOK = ("# Vacuum\n\nDead rows accumulate quietly until the visibility map is stale and every index scan has to visit the heap again, "
@@ -75,11 +78,18 @@ class Exam(Built):
         self.qs = [{"id": f"q{i}", "topic": "vacuum", "question": f"Which setting do you change for bloat, case {i}?", "must": ["scale factor of 0.01"],
                     "evidence": [self.atom]} for i in (1, 2)]
         self.put(self.qs)
+        self.kind("official")
+
+    def kind(self, kind):
+        """Set how much authority the one source of the fixture has."""
+        row = read_jsonl(self.ws.sources_db)[0]
+        write_text(self.ws.sources_db, json.dumps({**row, "kind": kind}) + "\n")
 
     def put(self, qs):
         write_text(self.ws.exam / "questions.jsonl", "".join(json.dumps(q) + "\n" for q in qs))
 
     def grade(self, expert, baseline):
+        exam.sheet(self.ws)
         rows = [{"id": f"q{i + 1}", "arm": arm, "pass": p} for arm, ps in (("a", expert), ("b", baseline)) for i, p in enumerate(ps)]
         write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
         return exam.score(self.ws, None)
@@ -102,12 +112,35 @@ class Exam(Built):
         self.assertIn("weak topic vacuum", self.grade([True, False], [False, False])[0])
         self.assertIn("counted as failed: q2", self.grade([True], [])[0])
 
-    def test_a_question_reworded_after_the_answers_is_refused(self):
-        exam.sheet(self.ws)
+    def test_answers_must_fit_the_exam_that_was_handed_out(self):
         self.assertTrue(self.grade([True, True], [True, False])[1])
-        self.put([{**self.qs[0], "question": "Something else?"}, self.qs[1]])
-        with self.assertRaisesRegex(ForgeError, "q1"):
-            self.grade([True, True], [True, False])
+        for change in ({"question": "Something else?"}, {"must": ["another key"]}):
+            with self.subTest(change):
+                self.put([{**self.qs[0], **change}, self.qs[1]])
+                with self.assertRaisesRegex(ForgeError, "q1"):
+                    exam.score(self.ws, None)
+        self.put(self.qs)
+        exam.sheet(self.ws)
+        os.utime(self.ws.exam / "grades.jsonl", (1, 1))
+        with self.assertRaisesRegex(ForgeError, "older"):
+            exam.score(self.ws, None)
+        (self.ws.exam / "locked.json").unlink()
+        with self.assertRaisesRegex(ForgeError, "never handed out"):
+            exam.score(self.ws, None)
+
+    def test_a_refused_score_replaces_the_pass_on_record(self):
+        self.grade([True, True], [True, False])
+        run = ["-w", str(self.ws.root), "exam-score"]
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(cli.main(run), 0)
+            self.put([{**self.qs[0], "question": "Something else?"}, self.qs[1]])
+            self.assertEqual(cli.main(run), 2)
+        self.assertEqual(audit.last(self.ws, "exam-score")["exit"], 2)
+
+    def test_community_numbers_cannot_be_demanded(self):
+        self.assertTrue(exam.check(self.ws)[1])
+        self.kind("skill")
+        self.assertIn("only community sources give", exam.check(self.ws)[0])
 
     def test_scope_questions_do_not_count_as_gain(self):
         self.put([self.qs[0], {**self.qs[1], "must": ["says that this is outside its field or not covered"]}])

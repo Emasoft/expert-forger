@@ -38,7 +38,8 @@ fi
 echo "✅ File is readable"
 
 # Check 3: Has frontmatter markers
-MARKER_COUNT=$(grep -c '^---$' "$SETTINGS_FILE" 2>/dev/null || echo "0")
+# grep -c prints 0 and exits 1 when nothing matches, so an added `echo 0` would print a second line
+MARKER_COUNT=$(grep -c '^---$' "$SETTINGS_FILE" 2>/dev/null || true)
 
 if [ "$MARKER_COUNT" -lt 2 ]; then
   echo "❌ Invalid frontmatter: found $MARKER_COUNT '---' markers (need at least 2)"

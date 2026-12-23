@@ -488,8 +488,9 @@ for file in $CHANGED_FILES; do
 done
 
 if [[ $ISSUES -gt 0 ]]; then
-  echo "{\"systemMessage\": \"Found $ISSUES code quality issues. Please fix before completing.\"}"
-  exit 1
+  # Exit code 2 blocks the stop, and Claude reads stderr. Exit code 1 would only report an error.
+  echo "Found $ISSUES code quality issues. Fix them before completing." >&2
+  exit 2
 fi
 
 echo '{"systemMessage": "Code quality checks passed. Ready to commit."}'

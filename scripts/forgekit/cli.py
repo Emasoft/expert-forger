@@ -73,6 +73,13 @@ def run(a):
         log_check(ws, name, 0 if result[1] else 1, result[0].split("\n")[0])
         return result
 
+    def scored(fn):
+        try:
+            return logged("exam-score", fn())
+        except ForgeError as e:
+            log_check(ws, "exam-score", 2, f"no valid score: {e}")  # an earlier pass must not stay on record
+            raise
+
     steps = {
         "add": lambda: (sources.add(ws, a.target, meta_of(a)), True),
         "add-github": lambda: (sources.add_github(ws, a.repo, a.path, a.include, meta_of(a)), True),
@@ -93,7 +100,7 @@ def run(a):
         "exam-check": lambda: exam.check(ws),
         "exam-sheet": lambda: (exam.sheet(ws), True),
         "exam-export": lambda: (exam.export(ws, audit.output(ws, a.plugin)), True),
-        "exam-score": lambda: logged("exam-score", exam.score(ws, a.result and Path(a.result), a.expert)),
+        "exam-score": lambda: scored(lambda: exam.score(ws, a.result and Path(a.result), a.expert)),
         "status": lambda: (audit.status(ws), True),
         "bump": lambda: audit.bump(ws, a.stage),
         "audit": lambda: (audit.audit(ws, audit.output(ws, a.plugin)), True),

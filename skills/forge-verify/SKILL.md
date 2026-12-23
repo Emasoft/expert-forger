@@ -17,7 +17,7 @@ It runs the validator (with `claude plugin validate` inside), the licence check 
 For a second opinion on wording and triggers, start the `skill-reviewer` agent on one skill at a time.
 
 ## 2. Examine
-Start `forge-examiner`: read `<ws>/map.tsv` and `<ws>/topics/`, write `<ws>/exam/questions.jsonl`. Then `expert-forge exam-check`.
+Start `forge-examiner`: read `<ws>/map.tsv` and `<ws>/topics/`, write `<ws>/exam/questions.jsonl`. Wait until it has finished, then `expert-forge exam-check`. From the hand-out (`exam-sheet` or `exam-export`) on, the questions and the key are frozen: any later edit voids the answers.
 
 Choose one way to run it:
 

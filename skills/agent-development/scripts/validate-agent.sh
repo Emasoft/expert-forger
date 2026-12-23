@@ -64,20 +64,16 @@ if [ -z "$NAME" ]; then
 else
   echo "✅ name: $NAME"
 
-  # Validate name format
-  if ! [[ "$NAME" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9]$ ]]; then
-    echo "❌ name must start/end with alphanumeric and contain only letters, numbers, hyphens"
+  # Claude Code accepts up to 256 characters without a colon, which separates the plugin name
+  if [[ "$NAME" == *:* ]]; then
+    echo "❌ name must not contain ':'"
     error_count=$((error_count+1))
-  fi
-
-  # Validate name length
-  name_length=${#NAME}
-  if [ $name_length -lt 3 ]; then
-    echo "❌ name too short (minimum 3 characters)"
+  elif [ ${#NAME} -gt 256 ]; then
+    echo "❌ name too long (maximum 256 characters)"
     error_count=$((error_count+1))
-  elif [ $name_length -gt 50 ]; then
-    echo "❌ name too long (maximum 50 characters)"
-    error_count=$((error_count+1))
+  elif ! [[ "$NAME" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+    echo "⚠️  name is not lowercase-with-hyphens; it works, but is harder to mention"
+    warning_count=$((warning_count+1))
   fi
 
   # Check for generic names
