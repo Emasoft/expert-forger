@@ -1,0 +1,66 @@
+"""Shared fixtures: a temporary workspace and small documents built in memory."""
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from forgekit import digest, ingest, sources  # noqa: E402
+from forgekit.core import Workspace, read_jsonl, write_text  # noqa: E402
+
+MAP = ("topic\tpriority\ttitle\tquestions\n"
+       "vacuum\tcore\tVacuum tuning\tWhen must autovacuum be tuned?\n"
+       "indexes\tcommon\tIndex choice\tWhich index fits a sparse predicate?\n")
+
+
+class ForgeCase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.ws = Workspace(self.tmp / "forge/pg-expert")
+        sources.init(self.ws, "pg-expert", "PostgreSQL", "", [])
+        write_text(self.ws.map, MAP)
+
+    def add(self, name, text, **meta):
+        """Add one text file as its own source. MIT unless stated, so quoting is allowed."""
+        f = self.tmp / "in" / name
+        write_text(f, text)
+        return sources.add(self.ws, str(f), {"license": "MIT", **meta})
+
+    def ingest(self, **kw):
+        out = ingest.ingest(self.ws, **kw)
+        return out[0], read_jsonl(self.ws.chunks)
+
+    def packets(self, size=10000):
+        digest.packets(self.ws, size)
+        return sorted(self.ws.packets.glob("p*.json"))
+
+
+def make_zip(path, files):
+    with zipfile.ZipFile(path, "w") as z:
+        for name, text in files.items():
+            z.writestr(name, text)
+
+
+def make_pdf(path, pages):
+    """A minimal text PDF: one string per line, one content stream per page."""
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>",
+            f"<< /Type /Pages /Kids [{' '.join(f'{4 + 2 * i} 0 R' for i in range(len(pages)))}] /Count {len(pages)} >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    for i, text in enumerate(pages):
+        rows = "".join(f"({line.replace('(', '').replace(')', '')}) Tj 0 -16 Td\n" for line in text.split("\n"))
+        stream = f"BT /F1 11 Tf 50 780 Td\n{rows}ET"
+        objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents {5 + 2 * i} 0 R /Resources << /Font << /F1 3 0 R >> >> >>")
+        objs.append(f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream")
+    data, marks = b"%PDF-1.4\n", []
+    for n, body in enumerate(objs, 1):
+        marks.append(len(data))
+        data += f"{n} 0 obj\n{body}\nendobj\n".encode()
+    at = len(data)
+    data += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode() + b"".join(b"%010d 00000 n \n" % m for m in marks)
+    path.write_bytes(data + f"trailer << /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{at}\n%%EOF\n".encode())

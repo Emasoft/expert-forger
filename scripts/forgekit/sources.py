@@ -1,0 +1,382 @@
+"""Create a workspace, find knowledge sources (local skills, GitHub, files, URLs) and copy them in with provenance."""
+import fnmatch
+import ipaddress
+import json
+import math
+import os
+import re
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+from .core import (NAME, ForgeError, append_jsonl, short_hash, frontmatter, read_json, read_jsonl, tokens, write_json,
+                   write_jsonl, write_text)
+
+# Authority, highest first. DIGEST and MERGE rank conflicting claims by it.
+RANK = {"official": 9, "standard": 9, "changelog": 8, "book": 7, "paper": 7, "guide": 6, "skill": 5, "agent": 5,
+        "repo": 4, "tutorial": 3, "notes": 3, "qa": 2}
+SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", "target", ".idea",
+             ".trashcan", ".janitor"}
+SECRET_FILES = (".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*", ".netrc", ".npmrc",
+                "credentials*.json", "*.keychain*")
+DOC_EXT = {".md", ".mdx", ".markdown", ".rst", ".txt", ".adoc", ".ipynb", ".pdf", ".epub", ".docx", ".html", ".htm"}
+CODE_HOMES = {"scripts", "hooks", "references", "examples", "templates", "assets", "agents", "commands", "skills", "rules"}
+MAX_FILE = 200 * 1024 * 1024
+MAX_URL = 60 * 1024 * 1024
+
+
+def init(ws, name, subject, audience, tasks):
+    if not NAME.match(name):
+        raise ForgeError("the name must be kebab-case, for example postgres-tuning-expert")
+    if ws.brief.exists():
+        raise ForgeError(f"{ws.brief} exists; continue that run or choose another name")
+    ws.sources.mkdir(parents=True, exist_ok=True)
+    # The corpus can hold copyrighted books and private notes: keep the whole workspace out of any repository.
+    write_text(ws.root / ".gitignore", "*\n")
+    write_json(ws.brief, {"name": name, "subject": subject, "audience": audience, "tasks": tasks,
+                          "created": time.strftime("%Y-%m-%d")})
+    write_text(ws.map, "topic\tpriority\ttitle\tquestions\n")
+    return f"workspace {ws.root}; next: fill {ws.map.name} (topic, core|common|rare, title, questions split by ' | ')"
+
+
+# ---------------------------------------------------------------- licences
+
+LICENCES = [("Apache-2.0", r"Apache License"), ("MIT", r"\bMIT License|Permission is hereby granted, free of charge"),
+            ("AGPL-3.0", r"GNU AFFERO"), ("LGPL-3.0", r"GNU LESSER"), ("GPL-3.0", r"GNU GENERAL PUBLIC"),
+            ("MPL-2.0", r"Mozilla Public License"), ("CC0-1.0", r"CC0"), ("Unlicense", r"This is free and unencumbered"),
+            ("CC-BY-NC-4.0", r"Attribution-NonCommercial"), ("CC-BY-SA-4.0", r"Attribution-ShareAlike"),
+            ("CC-BY-4.0", r"Creative Commons Attribution|Attribution 4\.0"),
+            ("BSD-3-Clause", r"Redistribution and use in source and binary forms"), ("ISC", r"\bISC License")]
+
+
+def reuse_mode(licence):
+    """verbatim: may be quoted with attribution. summarize: ideas only, in new words. Unknown means summarize."""
+    text = (licence or "").lower()
+    if re.search(r"no[- ]?ai|no[- ]?scrap", text):
+        return "forbidden"
+    if re.search(r"-nc|-nd|noncommercial|noderiv|gpl", text):
+        return "summarize"
+    if re.search(r"\bmit\b|apache|bsd|\bisc\b|unlicense|cc0|public.domain|cc-by|mpl|\bown\b", text):
+        return "verbatim"
+    return "summarize"
+
+
+def detect_licence(path):
+    """The licence field of a skill, else a LICENSE file here or up to three folders above."""
+    path = Path(path)
+    own = path / "SKILL.md" if path.is_dir() else path
+    if own.is_file() and own.suffix == ".md":
+        field = frontmatter(own.read_text(encoding="utf-8", errors="replace"))[0].get("license", "")
+        if field and "license" not in field.lower().replace("licensed", ""):
+            return field
+    folder = path if path.is_dir() else path.parent
+    for up in [folder, *list(folder.parents)[:3]]:
+        if up == Path.home() or up == Path(up.anchor):
+            break
+        for f in sorted(up.glob("LICEN[SC]E*")) + sorted(up.glob("COPYING*")):
+            if f.is_file():
+                head = f.read_text(encoding="utf-8", errors="replace")[:3000]
+                return next((name for name, pat in LICENCES if re.search(pat, head, re.I)), "unknown")
+    return "unknown"
+
+
+# ---------------------------------------------------------------- copying
+
+def wanted(rel, include):
+    """In a repository keep documents everywhere, and code only where it is part of a skill or a plugin."""
+    if include:
+        return any(fnmatch.fnmatch(str(rel), g) for g in include)
+    return rel.suffix.lower() in DOC_EXT or bool(CODE_HOMES & set(rel.parts[:-1]))
+
+
+def copy_in(src, dst, include=None, everything=True):
+    """Copy regular files only. A symlink in an untrusted repository can point at any private file on this machine."""
+    copied, skipped = 0, []
+    src = Path(src)
+    if src.is_file():
+        if src.is_symlink():
+            src = src.resolve()
+        dst.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst / src.name)
+        return 1, skipped
+    for folder, dirs, files in os.walk(src, followlinks=False):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (Path(folder) / d).is_symlink())
+        for name in sorted(files):
+            f = Path(folder) / name
+            rel = f.relative_to(src)
+            if f.is_symlink():
+                skipped.append((str(rel), "symlink"))
+            elif any(fnmatch.fnmatch(name, g) for g in SECRET_FILES):
+                skipped.append((str(rel), "may hold credentials"))
+            elif f.stat().st_size > MAX_FILE:
+                skipped.append((str(rel), "over 200 MB"))
+            elif everything or wanted(rel, include):
+                (dst / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(f, dst / rel)
+                copied += 1
+    return copied, skipped
+
+
+def guess_kind(path):
+    path = Path(path)
+    if path.is_dir():
+        return "skill" if (path / "SKILL.md").exists() else "repo"
+    if path.suffix.lower() in (".pdf", ".epub"):
+        return "book"
+    if path.suffix == ".md":
+        meta = frontmatter(path.read_text(encoding="utf-8", errors="replace"))[0]
+        if meta.get("name") and meta.get("description"):
+            return "agent"
+    return "notes"
+
+
+def register(ws, src, origin, meta, include=None, everything=True):
+    if meta.get("kind") and meta["kind"] not in RANK:
+        raise ForgeError(f"unknown kind '{meta['kind']}'; use one of: {', '.join(RANK)}")
+    sid = "s" + short_hash(origin, 6)
+    rows = read_jsonl(ws.sources_db)
+    if any(r["sid"] == sid for r in rows):
+        return f"{sid} is already in the corpus ({origin})"
+    licence = meta.get("license") or detect_licence(src)
+    reuse = reuse_mode(licence)
+    if reuse == "forbidden":
+        append_jsonl(ws.sources_db, {"sid": sid, "origin": origin, "skip": f"licence: {licence}"})
+        return f"{sid} skipped: the licence forbids this use"
+    copied, skipped = copy_in(src, ws.sources / sid, include, everything)
+    if not copied:
+        raise ForgeError(f"{origin}: no usable file found")
+    row = {"sid": sid, "origin": origin, "kind": meta.get("kind") or guess_kind(src), "title": meta.get("title") or Path(src).name,
+           "date": meta.get("date", ""), "version": meta.get("version", ""), "license": licence, "reuse": reuse,
+           "files": copied, "added": time.strftime("%Y-%m-%d")}
+    if meta.get("commit"):
+        row["commit"] = meta["commit"]
+    append_jsonl(ws.sources_db, row)
+    note = f"; skipped {len(skipped)}: " + ", ".join(f"{a} ({b})" for a, b in skipped[:5]) if skipped else ""
+    return f"{sid} {row['kind']} '{row['title']}' files={copied} licence={licence} reuse={reuse}{note}"
+
+
+def add(ws, target, meta):
+    ws.need(ws.brief, "run expert-forge init first")
+    if re.match(r"^https?://", target):
+        return add_url(ws, target, meta)
+    path = Path(target).expanduser()
+    if not path.exists():
+        raise ForgeError(f"{target} not found")
+    return register(ws, path, meta.get("origin") or str(path.resolve()), meta)
+
+
+def remove(ws, sid):
+    rows = read_jsonl(ws.sources_db)
+    if not any(r["sid"] == sid for r in rows):
+        raise ForgeError(f"no source {sid}")
+    write_jsonl(ws.sources_db, [r for r in rows if r["sid"] != sid])
+    if (ws.sources / sid).is_dir():
+        shutil.rmtree(ws.sources / sid)
+    return f"removed {sid}; run ingest again"
+
+
+# ---------------------------------------------------------------- URLs
+
+def check_public(url):
+    """Refuse addresses inside this machine or its network: a page must not steer the forger to private services."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ForgeError(f"refused: {url} is not an http(s) address")
+    try:
+        infos = socket.getaddrinfo(parts.hostname, parts.port or 443, proto=socket.IPPROTO_TCP)
+    except OSError as e:
+        raise ForgeError(f"{parts.hostname}: {e}") from e
+    for info in infos:
+        if not ipaddress.ip_address(info[4][0].split("%")[0]).is_global:
+            raise ForgeError(f"refused: {parts.hostname} resolves to a private address")
+
+
+class PublicRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        check_public(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def add_url(ws, url, meta):
+    """Save the page as served. A model-made summary of a page is not a source."""
+    check_public(url)
+    req = urllib.request.Request(url, headers={"User-Agent": "expert-forge/1 (documentation reader)"})
+    try:
+        with urllib.request.build_opener(PublicRedirect).open(req, timeout=60) as r:
+            kind = r.headers.get_content_type()
+            data = r.read(MAX_URL + 1)
+    except OSError as e:
+        raise ForgeError(f"{url}: {e}") from e
+    if len(data) > MAX_URL:
+        raise ForgeError(f"{url}: over 60 MB")
+    stem = re.sub(r"[^A-Za-z0-9]+", "-", urllib.parse.urlsplit(url).netloc + urllib.parse.urlsplit(url).path).strip("-")[:80]
+    ext = {"text/html": ".html", "application/pdf": ".pdf", "text/markdown": ".md", "application/epub+zip": ".epub",
+           "application/json": ".json"}.get(kind, Path(urllib.parse.urlsplit(url).path).suffix or ".txt")
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / (stem.removesuffix(ext.replace(".", "-")) + ext)
+        f.write_bytes(data)
+        meta = dict(meta, title=meta.get("title") or url, license=meta.get("license") or "unknown",
+                    kind=meta.get("kind") or "guide", date=meta.get("date") or "")
+        return register(ws, f, url, meta)
+
+
+# ---------------------------------------------------------------- local discovery
+
+def local_roots():
+    home = Path.home()
+    return [home / ".claude/skills", home / ".claude/agents", home / ".claude/commands", home / ".claude/plugins/cache",
+            home / ".agents/skills", home / ".codex/skills", Path(".claude")]
+
+
+def newest_versions(cache):
+    """The plugin cache keeps old versions: cache/<marketplace>/<plugin>/<version>. Use the newest of each."""
+    for plugin in sorted(cache.glob("*/*")):
+        versions = [v for v in plugin.iterdir() if v.is_dir()] if plugin.is_dir() else []
+        if versions:
+            yield max(versions, key=lambda v: v.stat().st_mtime)
+
+
+def local_items(roots):
+    for root in roots:
+        root = Path(root).expanduser()
+        if not root.is_dir():
+            continue
+        if root.parts[-2:] == ("plugins", "cache"):
+            tops = list(newest_versions(root))
+        else:
+            tops = [root, *(p for p in sorted(root.iterdir()) if p.is_symlink() and p.is_dir())]
+        for top in tops:
+            for folder, dirs, files in os.walk(top.resolve(), followlinks=False):
+                dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+                here = Path(folder)
+                if "SKILL.md" in files:
+                    dirs[:] = []
+                    yield "skill", here, here / "SKILL.md"
+                elif here.name in ("agents", "commands"):
+                    for f in sorted(files):
+                        if f.endswith(".md"):
+                            yield here.name[:-1], here / f, here / f
+
+
+def discover_local(terms, extra_roots, limit):
+    words = [t.lower() for t in terms]
+    seen, rows = set(), []
+    for kind, path, doc in local_items(extra_roots or local_roots()):
+        text = doc.read_text(encoding="utf-8", errors="replace")
+        key = short_hash(text, 16)
+        if key in seen:
+            continue
+        seen.add(key)
+        meta, body = frontmatter(text)
+        name, desc, low = meta.get("name", path.stem).lower(), meta.get("description", ""), body.lower()
+        score = matched = 0
+        for w in words:
+            pat = re.compile(rf"\b{re.escape(w)}")
+            s = 5 * bool(pat.search(name)) + 3 * bool(pat.search(desc.lower())) + min(3, math.log2(1 + len(pat.findall(low))))
+            score += s
+            matched += s > 0
+        if matched:
+            size = sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) // 4 if path.is_dir() else tokens(text)
+            rows.append((score * matched / len(words), kind, size, detect_licence(path), str(path), " ".join(desc.split())[:110]))
+    rows.sort(key=lambda r: -r[0])
+    lines = ["score\tkind\ttokens\tlicence\tpath\tdescription"]
+    lines += ["\t".join([f"{r[0]:.1f}", *map(str, r[1:])]) for r in rows[:limit]]
+    if len(rows) > limit:
+        lines.append(f"# {len(rows) - limit} more; raise --limit or add a term")
+    return "\n".join(lines if rows else ["# no local skill, agent or command matches"])
+
+
+# ---------------------------------------------------------------- GitHub
+
+def gh(args):
+    if not shutil.which("gh"):
+        raise ForgeError("UNAVAILABLE: the gh command is not installed")
+    r = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        raise ForgeError(f"gh {' '.join(args[:2])}: {r.stderr.strip()[:300]}")
+    try:
+        return json.loads(r.stdout or "[]")
+    except ValueError as e:
+        raise ForgeError(f"gh returned no JSON: {e}") from e
+
+
+def discover_github(terms, limit):
+    """Read-only searches: repositories by description, and files named SKILL.md by content."""
+    lines, repos, used = ["type\tstars\tlicence\tupdated\trepo\tdetail"], [], len(terms)
+    # GitHub requires every word, so drop words from the end until something matches.
+    while used and not repos:
+        repos = gh(["search", "repos", *terms[:used], "--sort", "stars", "--limit", str(limit), "--json",
+                    "fullName,description,stargazersCount,license,updatedAt,isArchived"])
+        used -= 1
+    for r in repos:
+        lic = (r.get("license") or {}).get("key") or "unknown"
+        old = " [archived]" if r.get("isArchived") else ""
+        lines.append(f"repo\t{r['stargazersCount']}\t{lic}\t{r['updatedAt'][:10]}\t{r['fullName']}\t{(r.get('description') or '')[:100]}{old}")
+    if repos and used + 1 < len(terms):
+        lines.append(f"# no repository matched every word; these match: {' '.join(terms[:used + 1])}")
+    try:
+        groups = {}
+        for r in gh(["search", "code", " ".join(terms), "--filename", "SKILL.md", "--limit", str(limit * 3), "--json", "repository,path"]):
+            path = Path(r["path"])
+            groups.setdefault(path.parent.name if path.name == "SKILL.md" else path.stem, []).append((r["repository"]["nameWithOwner"], r["path"]))
+        for name, hits in sorted(groups.items(), key=lambda g: -len(g[1]))[:limit]:
+            # Skills are copied from repository to repository: many copies point to one original worth finding.
+            note = f" ({len(hits)} copies; look for the original: discover-github {name})" if len(hits) > 1 else ""
+            lines.append(f"skill\t\t\t\t{hits[0][0]}\t{hits[0][1]}{note}")
+    except ForgeError as e:
+        lines.append(f"# code search failed: {e}")
+    return "\n".join(lines)
+
+
+def add_github(ws, slug, sub, include, meta):
+    ws.need(ws.brief, "run expert-forge init first")
+    slug = re.sub(r"^https://github\.com/|\.git$|/$", "", slug)
+    if not re.match(r"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$", slug):
+        raise ForgeError("give the repository as owner/name")
+    if sub and (Path(sub).is_absolute() or ".." in Path(sub).parts):
+        raise ForgeError("--path must stay inside the repository")
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_LFS_SKIP_SMUDGE="1")
+    with tempfile.TemporaryDirectory() as tmp:
+        clone = Path(tmp) / "repo"
+        # Hooks and symlinks are off, so cloning untrusted code runs nothing and links to nothing.
+        r = subprocess.run(["git", "clone", "--quiet", "--depth", "1", "--no-tags", "-c", "core.hooksPath=/dev/null",
+                            "-c", "core.symlinks=false", f"https://github.com/{slug}", str(clone)],
+                           capture_output=True, text=True, timeout=300, env=env)
+        if r.returncode:
+            raise ForgeError(f"clone of {slug} failed: {r.stderr.strip()[:300]}")
+        log = subprocess.run(["git", "-C", str(clone), "log", "-1", "--format=%H %cs"], capture_output=True, text=True, timeout=30)
+        commit, date = (log.stdout.split() + ["", ""])[:2]
+        src = clone / sub if sub else clone
+        if not src.exists():
+            raise ForgeError(f"{sub} not found in {slug}")
+        licence = meta.get("license") or detect_licence(src)
+        if licence == "unknown":
+            licence = detect_licence(clone)
+        whole = src.is_file() or (src / "SKILL.md").exists()
+        meta = dict(meta, commit=commit, date=meta.get("date") or date, license=licence,
+                    title=meta.get("title") or slug + (f"/{sub}" if sub else ""), kind=meta.get("kind") or guess_kind(src))
+        return register(ws, src, f"https://github.com/{slug}" + (f"/tree/{commit}/{sub}" if sub else ""), meta, include, whole)
+
+
+def list_sources(ws):
+    lines = ["sid\tkind\treuse\tdate\tversion\tfiles\ttitle"]
+    for r in read_jsonl(ws.sources_db):
+        if r.get("skip"):
+            lines.append(f"{r['sid']}\tSKIPPED\t\t\t\t\t{r['origin']} ({r['skip']})")
+        else:
+            lines.append("\t".join(str(r[k]) for k in ("sid", "kind", "reuse", "date", "version", "files", "title")))
+    return "\n".join(lines)
+
+
+def skip(ws, origin, reason):
+    append_jsonl(ws.sources_db, {"sid": "s" + short_hash(origin, 6), "origin": origin, "skip": reason})
+    return f"recorded as a gap: {origin} ({reason})"
+
+
+def brief(ws):
+    return read_json(ws.need(ws.brief, "run expert-forge init first"))

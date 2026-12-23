@@ -1,7 +1,9 @@
 ---
-description: Show forge workspace stage status and the next stage to run
-argument-hint: [workspace-dir]
-allowed-tools: ["Bash"]
+description: Show the progress of a forge run and the next step
+argument-hint: "[workspace]"
+allowed-tools: Bash(expert-forge status), Bash(expert-forge -w *)
 ---
 
-Run `python3 ${CLAUDE_PLUGIN_ROOT}/skills/forge-router/scripts/forge_status.py --workspace $1` (use `./forge` if $1 is empty) and report the completed stages, loop counts and the NEXT stage in three lines.
+Workspace argument (may be empty): $ARGUMENTS
+
+Run `expert-forge status`, or `expert-forge -w <workspace> status` if a workspace was given. Report the finished stages, the loop counts and the NEXT line in at most three lines.

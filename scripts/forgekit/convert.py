@@ -1,0 +1,344 @@
+"""Turn one file into Markdown-like text. Pages of a PDF are separated by a form feed. Nothing is executed."""
+import html
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+import zipfile
+from html.parser import HTMLParser
+from pathlib import Path
+from xml.etree import ElementTree
+
+TEXT = {".md", ".mdx", ".markdown", ".txt", ".rst", ".adoc", ".org", ".tex", ""}
+CODE = {".py": "python", ".sh": "bash", ".bash": "bash", ".zsh": "bash", ".js": "javascript", ".mjs": "javascript", ".ts": "typescript",
+        ".tsx": "tsx", ".jsx": "jsx", ".swift": "swift", ".kt": "kotlin", ".java": "java", ".go": "go", ".rs": "rust", ".c": "c",
+        ".h": "c", ".cpp": "cpp", ".cs": "csharp", ".rb": "ruby", ".php": "php", ".sql": "sql", ".r": "r", ".lua": "lua",
+        ".yaml": "yaml", ".yml": "yaml", ".toml": "toml", ".json": "json", ".xml": "xml", ".css": "css", ".ini": "ini",
+        ".cfg": "ini", ".csv": "csv", ".tsv": "tsv", ".tf": "hcl", ".graphql": "graphql", ".proto": "proto", ".ps1": "powershell"}
+PANDOC = {".odt": "odt", ".rtf": "rtf", ".fb2": "fb2"}
+MAX_UNZIPPED = 300 * 1024 * 1024
+SCANNED_BELOW = 40  # characters on a page; less than one line of print
+
+
+class Unreadable(Exception):
+    """The file holds knowledge this machine cannot read. It is reported as a gap."""
+
+
+class Markdown(HTMLParser):
+    """HTML to Markdown: keeps headings, lists, tables, code and link text; drops scripts, styles and navigation."""
+    DROP = {"script", "style", "nav", "footer", "aside", "noscript", "svg", "form", "button", "template", "head"}
+    BLOCK = {"p", "div", "section", "article", "main", "ul", "ol", "table", "blockquote", "dl", "dt", "dd", "figure", "header"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out, self.drop, self.pre = [], 0, 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.DROP:
+            self.drop += 1
+        elif self.drop:
+            return
+        elif re.fullmatch(r"h[1-6]", tag):
+            self.out.append("\n\n" + "#" * int(tag[1]) + " ")
+        elif tag == "pre":
+            self.pre += 1
+            self.out.append("\n\n```\n")
+        elif tag == "code" and not self.pre:
+            self.out.append("`")
+        elif tag == "li":
+            self.out.append("\n- ")
+        elif tag == "tr":
+            self.out.append("\n|")
+        elif tag == "br":
+            self.out.append("\n")
+        elif tag in self.BLOCK:
+            self.out.append("\n\n")
+
+    def handle_endtag(self, tag):
+        if tag in self.DROP:
+            self.drop = max(0, self.drop - 1)
+        elif self.drop:
+            return
+        elif tag == "pre":
+            self.pre = max(0, self.pre - 1)
+            self.out.append("\n```\n\n")
+        elif tag == "code" and not self.pre:
+            self.out.append("`")
+        elif tag in ("td", "th"):
+            self.out.append(" |")
+        elif re.fullmatch(r"h[1-6]", tag) or tag in self.BLOCK:
+            self.out.append("\n\n")
+
+    def handle_data(self, data):
+        if not self.drop:
+            self.out.append(data if self.pre else re.sub(r"\s+", " ", data))
+
+    def handle_comment(self, data):
+        # Kept as a comment so that the security gate sees hidden text before it is removed.
+        if not self.drop:
+            self.out.append(f"<!--{data}-->")
+
+
+def from_html(text):
+    # An unclosed <head> or <nav> would swallow the page: fall back to dropping only scripts and styles.
+    for drop in (Markdown.DROP, {"script", "style"}):
+        parser = Markdown()
+        parser.DROP = drop
+        parser.feed(text)
+        parser.close()
+        out = re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]+\n", "\n", "".join(parser.out))).strip()
+        if len(out) > 200 or len(text) < 2000:
+            return out
+    return out
+
+
+def open_zip(path):
+    try:
+        z = zipfile.ZipFile(path)
+    except (zipfile.BadZipFile, OSError) as e:
+        raise Unreadable(f"damaged archive: {e}") from e
+    if sum(i.file_size for i in z.infolist()) > MAX_UNZIPPED:
+        z.close()
+        raise Unreadable("archive expands to more than 300 MB")
+    return z
+
+
+def xml_root(data):
+    """Office and epub index files need no entity declarations; refusing them stops entity-expansion attacks."""
+    if b"<!ENTITY" in data:
+        raise Unreadable("XML with entity declarations refused")
+    try:
+        return ElementTree.fromstring(data)
+    except ElementTree.ParseError as e:
+        raise Unreadable(f"damaged XML: {e}") from e
+
+
+def local(tag):
+    return tag.rsplit("}", 1)[-1]
+
+
+def from_epub(path):
+    """Chapters in reading order (the spine), not in file-name order."""
+    with open_zip(path) as z:
+        names = set(z.namelist())
+        try:
+            container = xml_root(z.read("META-INF/container.xml"))
+        except KeyError as e:
+            raise Unreadable("no epub container") from e
+        if "META-INF/encryption.xml" in names and b"EncryptedData" in z.read("META-INF/encryption.xml") and "META-INF/rights.xml" in names:
+            raise Unreadable("DRM-protected epub")
+        opf = next((e.get("full-path") for e in container.iter() if local(e.tag) == "rootfile"), None)
+        if opf not in names:
+            raise Unreadable("epub index missing")
+        package, base = xml_root(z.read(opf)), Path(opf).parent
+        items = {e.get("id"): e.get("href") for e in package.iter() if local(e.tag) == "item"}
+        parts = []
+        for ref in (e.get("idref") for e in package.iter() if local(e.tag) == "itemref"):
+            name = str((base / html.unescape(items.get(ref) or "")).as_posix()).replace("%20", " ")
+            if name in names:
+                parts.append(from_html(z.read(name).decode("utf-8", "replace")))
+    return "\n\n".join(p for p in parts if p)
+
+
+def from_docx(path):
+    with open_zip(path) as z:
+        try:
+            root = xml_root(z.read("word/document.xml"))
+        except KeyError as e:
+            raise Unreadable("not a Word document") from e
+    out = []
+    body = next((e for e in root if local(e.tag) == "body"), root)
+
+    def text_of(node):
+        return "".join("\t" if local(e.tag) == "tab" else (e.text or "") for e in node.iter() if local(e.tag) in ("t", "tab"))
+
+    for node in body:
+        if local(node.tag) == "p":
+            style = next((v for e in node.iter() if local(e.tag) == "pStyle" for k, v in e.attrib.items() if local(k) == "val"), "")
+            level = re.match(r"(?i)(?:heading|titre|titolo|berschrift)\s*([1-6])", style)
+            text = text_of(node).strip()
+            if text:
+                bullet = "- " if any(local(e.tag) == "numPr" for e in node.iter()) and not level else ""
+                out.append(("#" * int(level.group(1)) + " " if level else "# " if style.lower() == "title" else bullet) + text)
+        elif local(node.tag) == "tbl":
+            out.append("\n".join("| " + " | ".join(text_of(c).strip() for c in row if local(c.tag) == "tc") + " |"
+                                 for row in node if local(row.tag) == "tr"))
+    return "\n\n".join(out)
+
+
+def from_pptx(path):
+    out = []
+    with open_zip(path) as z:
+        slides = [n for n in z.namelist() if re.fullmatch(r"ppt/(slides|notesSlides)/\w+\d+\.xml", n)]
+        for n in sorted(slides, key=lambda n: (int(re.search(r"(\d+)\.xml", n).group(1)), "notes" in n)):
+            paras = ["".join(t.text or "" for t in p.iter() if local(t.tag) == "t") for p in xml_root(z.read(n)).iter() if local(p.tag) == "p"]
+            label = "Notes" if "notes" in n else "Slide"
+            text = "\n".join(p for p in paras if p.strip())
+            if text:
+                out.append(f"## {label} {re.search(r'([0-9]+)[.]xml', n).group(1)}\n\n{text}")
+    return "\n\n".join(out)
+
+
+def from_ipynb(text):
+    try:
+        book = json.loads(text)
+    except ValueError as e:
+        raise Unreadable(f"damaged notebook: {e}") from e
+    lang = book.get("metadata", {}).get("kernelspec", {}).get("language", "python")
+    out = []
+    for cell in book.get("cells", []):
+        src = "".join(cell.get("source", []))
+        if src.strip():
+            out.append(f"```{lang}\n{src}\n```" if cell.get("cell_type") == "code" else src)
+    return "\n\n".join(out)
+
+
+def from_subtitles(text):
+    lines = [l.strip() for l in text.splitlines()]
+    keep, last = [], None
+    for l in lines:
+        l = re.sub(r"<[^>]+>", "", l)
+        if l and "-->" not in l and not l.isdigit() and l != "WEBVTT" and l != last:
+            keep.append(l)
+            last = l
+    return " ".join(keep)
+
+
+# ---------------------------------------------------------------- PDF
+
+def run(args, timeout):
+    return subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=timeout)
+
+
+def ocr_page(path, page, lang):
+    with tempfile.TemporaryDirectory() as tmp:
+        base = str(Path(tmp) / "page")
+        run(["pdftoppm", "-r", "300", "-f", str(page), "-l", str(page), "-gray", "-png", str(path), base], 120)
+        image = next(iter(sorted(Path(tmp).glob("*.png"))), None)
+        if image is None:
+            return ""
+        r = run(["tesseract", str(image), "-", "-l", lang], 180)
+        return r.stdout if r.returncode == 0 else ""
+
+
+def drop_running_lines(pages):
+    """Remove headers and footers: short lines that repeat at the edge of many pages once digits are ignored."""
+    if len(pages) < 6:
+        return pages
+    counts = {}
+    split = [p.split("\n") for p in pages]
+
+    def edges(lines):
+        filled = [i for i, l in enumerate(lines) if l.strip()]
+        return set(filled[:2] + filled[-2:])
+
+    def key(line):
+        return re.sub(r"\d+|\b[ivxlc]+\b", "#", line.strip().lower())
+
+    for lines in split:
+        for k in {key(lines[i]) for i in edges(lines)}:
+            counts[k] = counts.get(k, 0) + 1
+    # Left and right pages carry different headers, so a third of the pages is enough.
+    running = {k for k, n in counts.items() if n >= max(4, len(pages) * 0.3) and len(k) < 90}
+    # Book chapters change the header text: a line that is only a page number is dropped anywhere at the edge.
+    return ["\n".join(l for i, l in enumerate(lines) if not (i in edges(lines) and (key(l) in running or key(l) == "#"))) for lines in split]
+
+
+NUMBERED = re.compile(r"^(\d{1,2}(?:\.\d{1,2}){0,3})\.?\s+([A-Z][^.!?]{2,75})$")
+CHAPTER = re.compile(r"^(?:chapter|part|appendix|section|capitolo|parte|appendice|kapitel|chapitre)\s+[\dIVXLCA-Z]+\b.{0,75}$", re.I)
+
+
+def mark_headings(page):
+    """PDF text has no heading marks. Chapter and numbered-section lines standing alone become headings."""
+    lines, out = page.split("\n"), []
+    for i, line in enumerate(lines):
+        s = line.strip()
+        alone = i == 0 or not lines[i - 1].strip()
+        contents = re.search(r"(\. ?){4,}|\s\d+$", s)
+        m = NUMBERED.match(s)
+        if alone and not contents and CHAPTER.match(s) and len(s.split()) < 14:
+            out.append(f"# {s}")
+        elif alone and not contents and m and len(s.split()) < 12:
+            out.append("#" * min(6, 2 + m.group(1).count(".")) + f" {s}")
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
+def from_pdf(path, lang="eng", ocr=True):
+    flags = []
+    if shutil.which("pdftotext"):
+        r = run(["pdftotext", "-enc", "UTF-8", str(path), "-"], 300)
+        if r.returncode:
+            raise Unreadable(f"pdftotext: {r.stderr.strip()[:160] or r.returncode}")
+        pages = r.stdout.split("\f")
+        if pages and not pages[-1].strip():
+            pages.pop()
+    else:
+        try:
+            import pypdf
+        except ImportError as e:
+            raise Unreadable("needs pdftotext (poppler) or the pypdf package") from e
+        pages = [(p.extract_text() or "") for p in pypdf.PdfReader(str(path)).pages]
+    empty = [i for i, p in enumerate(pages) if len(re.sub(r"\s", "", p)) < SCANNED_BELOW]
+    if empty and ocr and shutil.which("tesseract") and shutil.which("pdftoppm"):
+        for i in empty:
+            pages[i] = ocr_page(path, i + 1, lang)
+        read = [i for i in empty if len(re.sub(r"\s", "", pages[i])) >= SCANNED_BELOW]
+        if read:
+            flags.append(f"ocr:{len(read)} pages")
+        empty = [i for i in empty if i not in read]
+    if empty:
+        # Blank pages are normal in books; many unreadable pages mean a scan that needs OCR.
+        flags.append(f"empty:{len(empty)} of {len(pages)} pages")
+    if pages and len(empty) == len(pages):
+        raise Unreadable("no text on any page; scanned PDF that needs tesseract and pdftoppm")
+    pages = drop_running_lines(pages)
+    pages = [mark_headings(re.sub(r"(\w)[-\u00ad]\n(?=[a-z])", r"\1", p)) for p in pages]
+    return "\f".join(pages), flags
+
+
+# ---------------------------------------------------------------- dispatch
+
+def convert(path, lang="eng", ocr=True):
+    """Return (text, flags). Raises Unreadable when the file holds something this machine cannot read."""
+    path = Path(path)
+    ext = path.suffix.lower()
+    if ext == ".pdf":
+        return from_pdf(path, lang, ocr)
+    if ext == ".epub":
+        return from_epub(path), []
+    if ext == ".docx":
+        return from_docx(path), []
+    if ext == ".pptx":
+        return from_pptx(path), []
+    if ext in PANDOC:
+        if not shutil.which("pandoc"):
+            raise Unreadable(f"{ext} needs pandoc")
+        r = run(["pandoc", "--sandbox", "-f", PANDOC[ext], "-t", "gfm", "--wrap=none", str(path)], 300)
+        if r.returncode:
+            raise Unreadable(f"pandoc: {r.stderr.strip()[:160]}")
+        return r.stdout, []
+    data = path.read_bytes()
+    if b"\0" in data[:8192] and not data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        raise Unreadable("binary file")
+    for enc in ("utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig", "cp1252", "latin-1"):
+        try:
+            text = data.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if ext in (".html", ".htm", ".xhtml"):
+        return from_html(text), []
+    if ext == ".ipynb":
+        return from_ipynb(text), []
+    if ext in (".srt", ".vtt"):
+        return from_subtitles(text), []
+    if ext in CODE:
+        fence = "`" * max(3, 1 + max((len(m) for m in re.findall(r"`+", text)), default=0))
+        return f"{fence}{CODE[ext]}\n{text.rstrip()}\n{fence}", []
+    if ext in TEXT:
+        return text, []
+    raise Unreadable(f"no reader for {ext} files")

@@ -1,0 +1,111 @@
+"""expert-forge: one command per step. Exit 0 = passed, 1 = a check failed, 2 = the step could not run."""
+import argparse
+import sys
+from pathlib import Path
+
+from . import audit, digest, draft, exam, ingest, sources, validate
+from .core import ForgeError, find_workspace, log_check
+
+
+def meta_of(a):
+    return {k: getattr(a, k) or "" for k in ("kind", "title", "date", "version", "license", "origin")}
+
+
+def build():
+    ap = argparse.ArgumentParser(prog="expert-forge", description=__doc__)
+    ap.add_argument("-w", "--workspace", help="default: EXPERT_FORGE_WS, or the only workspace under ./forge")
+    sub = ap.add_subparsers(dest="cmd", required=True, metavar="COMMAND")
+
+    def cmd(name, text, *args, meta=False):
+        p = sub.add_parser(name, help=text, description=text)
+        for flags, opts in args:
+            p.add_argument(*flags.split(), **opts)
+        if meta:
+            p.add_argument("--kind", help=", ".join(sources.RANK))
+            for k in ("title", "date", "version", "license", "origin"):
+                p.add_argument(f"--{k}")
+
+    cmd("init", "create ./forge/NAME", ("name", {}), ("--subject", {"required": True}), ("--audience", {"default": ""}), ("--task", {"action": "append", "default": []}))
+    cmd("discover-local", "rank installed skills, agents and commands", ("terms", {"nargs": "+"}), ("--root", {"action": "append"}), ("--limit", {"type": int, "default": 25}))
+    cmd("discover-github", "search GitHub repositories and SKILL.md files", ("terms", {"nargs": "+"}), ("--limit", {"type": int, "default": 15}))
+    cmd("add", "add a file, folder or URL", ("target", {}), meta=True)
+    cmd("add-github", "add a repository or one folder of it", ("repo", {}), ("--path", {}), ("--include", {"action": "append", "help": "glob; default: documents and skill folders"}), meta=True)
+    cmd("skip", "record a source that cannot be used", ("origin_url", {}), ("reason", {}))
+    cmd("remove", "remove a source", ("sid", {}))
+    cmd("sources", "list sources")
+    cmd("ingest", "convert, gate and chunk the corpus", ("--max-tokens", {"type": int, "default": 800}), ("--lang", {"default": "eng", "help": "tesseract language"}), ("--no-ocr", {"action": "store_true"}))
+    cmd("outline", "structure and token cost of the corpus", ("--depth", {"type": int, "default": 2}), ("--source", {}))
+    cmd("scope", "exclude headings or files that match", ("pattern", {}), ("reason", {}), ("--source", {}))
+    cmd("packets", "write packets for the digest workers", ("--size", {"type": int, "default": 10000}))
+    cmd("check-atoms", "verify what the digest workers wrote")
+    cmd("audit-list", "packets a verifier should read", ("--share", {"type": float, "default": 0.3}))
+    cmd("alias", "map a proposed topic to a known one", ("new", {}), ("topic", {}))
+    cmd("topics", "write one packet per topic", ("--size", {"type": int, "default": 18000}))
+    cmd("check-merge", "verify that no knowledge was lost or invented")
+    cmd("assemble", "build the plugin from plan.json", ("--force", {"action": "store_true"}))
+    cmd("check-plugin", "run every check on the plugin", ("plugin", {"nargs": "?"}))
+    cmd("validate", "validate any plugin, no workspace needed", ("plugin", {}), ("--strict", {"action": "store_true"}))
+    cmd("exam-check", "verify the exam questions")
+    cmd("exam-sheet", "write the questions without the answers")
+    cmd("exam-export", "write official eval cases", ("plugin", {"nargs": "?"}))
+    cmd("exam-score", "score the exam", ("--result", {"help": "aggregate-result.json of claude plugin eval; default: exam/grades.jsonl"}))
+    cmd("status", "progress and next step")
+    cmd("bump", "count a fix loop (limit 3)", ("stage", {}))
+    cmd("audit", "write AUDIT.md from the recorded results", ("plugin", {"nargs": "?"}))
+    return ap
+
+
+def run(a):
+    """Return (text, ok)."""
+    c = a.cmd
+    if c == "init":
+        ws = find_workspace(a.workspace or f"forge/{a.name}")
+        return sources.init(ws, a.name, a.subject, a.audience, a.task), True
+    if c == "discover-local":
+        return sources.discover_local(a.terms, a.root, a.limit), True
+    if c == "discover-github":
+        return sources.discover_github(a.terms, a.limit), True
+    if c == "validate":
+        return validate.validate(a.plugin, a.strict)
+    ws = find_workspace(a.workspace)
+
+    def logged(name, result):
+        log_check(ws, name, 0 if result[1] else 1, result[0].split("\n")[0])
+        return result
+
+    steps = {
+        "add": lambda: (sources.add(ws, a.target, meta_of(a)), True),
+        "add-github": lambda: (sources.add_github(ws, a.repo, a.path, a.include, meta_of(a)), True),
+        "skip": lambda: (sources.skip(ws, a.origin_url, a.reason), True),
+        "remove": lambda: (sources.remove(ws, a.sid), True),
+        "sources": lambda: (sources.list_sources(ws), True),
+        "ingest": lambda: ingest.ingest(ws, a.max_tokens, a.lang, not a.no_ocr),
+        "outline": lambda: (digest.outline(ws, a.depth, a.source), True),
+        "scope": lambda: (digest.scope(ws, a.pattern, a.reason, a.source), True),
+        "packets": lambda: (digest.packets(ws, a.size), True),
+        "check-atoms": lambda: logged("check-atoms (evidence)", digest.check_atoms(ws)),
+        "audit-list": lambda: (digest.audit_list(ws, a.share), True),
+        "alias": lambda: (digest.alias(ws, a.new, a.topic), True),
+        "topics": lambda: digest.topic_packets(ws, a.size),
+        "check-merge": lambda: logged("check-merge (nothing lost)", digest.check_merge(ws)),
+        "assemble": lambda: (draft.assemble(ws, a.force), True),
+        "check-plugin": lambda: audit.check_plugin(ws, audit.output(ws, a.plugin)),
+        "exam-check": lambda: exam.check(ws),
+        "exam-sheet": lambda: (exam.sheet(ws), True),
+        "exam-export": lambda: (exam.export(ws, audit.output(ws, a.plugin)), True),
+        "exam-score": lambda: logged("exam-score", exam.score(ws, a.result and Path(a.result))),
+        "status": lambda: (audit.status(ws), True),
+        "bump": lambda: audit.bump(ws, a.stage),
+        "audit": lambda: (audit.audit(ws, audit.output(ws, a.plugin)), True),
+    }
+    return steps[c]()
+
+
+def main(argv=None):
+    try:
+        text, ok = run(build().parse_args(argv))
+    except ForgeError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    print(text)
+    return 0 if ok else 1

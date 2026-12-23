@@ -1,0 +1,160 @@
+"""The assembled plugin is safe, legal, loadable and examined (TRDD-8UPD8TYW, X7IC7M96, NG6FNCYN, DY37YKYT)."""
+import json
+import unittest
+
+from helper import ROOT, ForgeCase
+
+from forgekit import audit, digest, draft, exam, validate
+from forgekit.core import ForgeError, read_jsonl, write_json, write_text
+
+BOOK = ("# Vacuum\n\nDead rows accumulate quietly until the visibility map is stale and every index scan has to visit the heap again, "
+        "which is why the scale factor of 0.01 matters so much for tables that change all day long.")
+
+
+class Built(ForgeCase):
+    licence = "All rights reserved"
+
+    def setUp(self):
+        super().setUp()
+        self.add("book.md", BOOK, license=self.licence)
+        c = self.ingest()[1][0]
+        self.packets()
+        write_text(self.ws.atom_files / "p001.jsonl", json.dumps(
+            {"chunk": c["id"], "topic": "vacuum", "type": "rule", "value": "high", "quote": "the scale factor of 0.01 matters",
+             "text": "On busy tables use a scale factor of 0.01."}))
+        self.assertTrue(digest.check_atoms(self.ws)[1])
+        self.atom = read_jsonl(self.ws.atoms)[0]["id"]
+        write_text(self.ws.merged / "vacuum.md", f"# Vacuum tuning\n\nOn busy tables use a scale factor of 0.01. <!-- a:{self.atom} -->\n")
+        self.plan = {"name": "pg-expert", "description": "Use this agent for PostgreSQL vacuum tuning: bloat, autovacuum settings.", "version_covered": "17",
+                     "skills": [{"name": "tune-vacuum", "description": "Tune autovacuum. Use when tables bloat or \"autovacuum is slow\".", "topics": ["vacuum"]}]}
+        write_json(self.ws.plan, self.plan)
+        self.out = self.ws.out / "pg-expert"
+
+    def finish(self):
+        for f in (self.out / "agents/pg-expert.md", self.out / "skills/tune-vacuum/SKILL.md"):
+            write_text(f, "\n".join("You are a PostgreSQL expert for version 17." if draft.TODO in l else l for l in f.read_text().split("\n")))
+        write_text(self.out / "LICENSE", "MIT License\n")
+
+
+class Assembly(Built):
+    def test_skeleton_fails_and_finished_plugin_passes(self):
+        draft.assemble(self.ws, False)
+        self.assertIn(draft.TODO, validate.validate(self.out, run_official=False)[0])
+        self.finish()
+        text, ok = validate.validate(self.out, strict=True, run_official=False)
+        self.assertTrue(ok, text)
+        ref = (self.out / "skills/tune-vacuum/references/vacuum.md").read_text()
+        self.assertNotIn("<!--", ref)
+        self.assertNotIn(str(self.tmp), (self.out / "SOURCES.md").read_text())
+
+    def test_edits_survive_and_references_are_refreshed(self):
+        draft.assemble(self.ws, False)
+        self.finish()
+        write_text(self.ws.merged / "vacuum.md", f"# Vacuum tuning\n\nUse 0.01 on busy tables, then watch the result. <!-- a:{self.atom} -->\n")
+        self.assertIn("kept your edits", draft.assemble(self.ws, False))
+        self.assertNotIn(draft.TODO, (self.out / "agents/pg-expert.md").read_text())
+        self.assertIn("watch the result", (self.out / "skills/tune-vacuum/references/vacuum.md").read_text())
+
+    def test_bad_plans_are_refused(self):
+        for change, why in (({"skills": [{**self.plan["skills"][0], "name": "../../x"}]}, "kebab-case"),
+                            ({"tools": "Read, Grep"}, "must contain Skill"), ({"skills": []}, "would be lost")):
+            write_json(self.ws.plan, {**self.plan, **change})
+            with self.assertRaisesRegex(ForgeError, why):
+                draft.assemble(self.ws, False)
+
+    def test_copied_text_from_a_restricted_source_fails(self):
+        draft.assemble(self.ws, False)
+        self.assertTrue(draft.check_overlap(self.ws, self.out)[1])
+        write_text(self.out / "skills/tune-vacuum/SKILL.md", "Intro. " + BOOK.split("\n\n")[1])
+        self.assertFalse(draft.check_overlap(self.ws, self.out)[1])
+
+
+class Exam(Built):
+    def setUp(self):
+        super().setUp()
+        self.qs = [{"id": f"q{i}", "topic": "vacuum", "question": f"Which setting do you change for bloat, case {i}?", "must": ["scale factor of 0.01"],
+                    "evidence": [self.atom]} for i in (1, 2)]
+        self.put(self.qs)
+
+    def put(self, qs):
+        write_text(self.ws.exam / "questions.jsonl", "".join(json.dumps(q) + "\n" for q in qs))
+
+    def grade(self, expert, baseline):
+        rows = [{"id": f"q{i + 1}", "arm": arm, "pass": p} for arm, ps in (("expert", expert), ("baseline", baseline)) for i, p in enumerate(ps)]
+        write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
+        return exam.score(self.ws, None)
+
+    def test_questions_are_checked(self):
+        self.assertTrue(exam.check(self.ws)[1])
+        for change, why in (({"evidence": ["a00000000"]}, "unknown"), ({"question": "Is it the scale factor of 0.01?"}, "gives away"), ({"topic": "x"}, "unknown topic")):
+            self.put([{**self.qs[0], **change}, self.qs[1]])
+            self.assertIn(why, exam.check(self.ws)[0])
+        self.put(self.qs[:1])
+        self.assertIn("needs 2", exam.check(self.ws)[0])
+
+    def test_scoring(self):
+        text, ok = self.grade([True, True], [True, False])
+        self.assertTrue(ok, text)
+        self.assertIn("gain +50%", text)
+        text, ok = self.grade([True, True], [True, True])
+        self.assertFalse(ok)
+        self.assertIn("NO GAIN", text)
+        self.assertIn("weak topic vacuum", self.grade([True, False], [False, False])[0])
+        self.assertIn("counted as failed: q2", self.grade([True], [])[0])
+
+    def test_export_and_sheet_hide_the_key(self):
+        draft.assemble(self.ws, False)
+        exam.export(self.ws, self.out)
+        case = self.out / "evals/exam-q1"
+        self.assertNotIn("0.01", (case / "prompt.md").read_text())
+        self.assertIn("0.01", (case / "graders/answer.md").read_text())
+        exam.sheet(self.ws)
+        self.assertNotIn("0.01", (self.ws.exam / "sheet.md").read_text())
+
+    def test_audit_reports_only_what_ran(self):
+        draft.assemble(self.ws, False)
+        audit.audit(self.ws, self.out)
+        text = (self.out / "AUDIT.md").read_text()
+        self.assertIn("was not examined", text)
+        self.assertIn("Topic without knowledge: Index choice", text)
+        self.assertNotIn(str(self.tmp), text)
+
+
+class Platform(ForgeCase):
+    def plugin(self, files):
+        root = self.tmp / "plug"
+        base = {".claude-plugin/plugin.json": '{"name":"plug"}', "README.md": "x", "LICENSE": "x",
+                "skills/do-it/SKILL.md": "---\nname: do-it\ndescription: Do the thing. Use when the thing must be done.\n---\nDo it."}
+        for name, text in {**base, **files}.items():
+            write_text(root / name, text)
+        return validate.validate(root, strict=True, run_official=False)
+
+    def agent(self, extra="", body="Load the skill `do-it` first."):
+        return {"agents/a.md": f"---\nname: a\ndescription: Use for the thing.\n{extra}---\nYou are an expert in the thing. {body} " + "Work with care. " * 8}
+
+    def test_current_values_pass(self):
+        for extra in ("color: orange\n", "color: pink\nmodel: fable\n", "model: claude-opus-5-6\ntools: Read, Skill\n", "tools: [Read, Skill]\n", "tools:\n  - Read\n  - Skill\n"):
+            text, ok = self.plugin(self.agent(extra))
+            self.assertTrue(ok, extra + text)
+
+    def test_silent_defects_fail(self):
+        for files, why in ((self.agent("color: magenta\n"), "magenta"), (self.agent("tools: Read, Grep\n"), "no Skill"),
+                           ({"commands/c.md": "---\ndescription: x\n---\nScan $1 now"}, "0-based"),
+                           ({"commands/c.md": "---\ndescription: x\n---\nState: !`git status`"}, "runs a shell command"),
+                           ({"hooks/hooks.json": '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"python3 ${CLAUDE_PLUGIN_ROOT}/x.py"}]}]}}'}, "quote"),
+                           ({"hooks/hooks.json": '{"PreToolUse":[]}'}, "plugin format"),
+                           ({"agents/b.md": "---\nname: b\ndescription: Use for b.\nskills: gone\n---\n" + "You are b. " * 20}, "not in this plugin")):
+            with self.subTest(why):
+                text, ok = self.plugin(files)
+                self.assertFalse(ok)
+                self.assertIn(why, text)
+                for name in files:
+                    (self.tmp / "plug" / name).unlink()
+
+    def test_this_plugin_passes(self):
+        text, ok = validate.validate(ROOT, strict=True, run_official=False)
+        self.assertTrue(ok, text)
+
+
+if __name__ == "__main__":
+    unittest.main()

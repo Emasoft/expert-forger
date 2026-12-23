@@ -1,13 +1,7 @@
 ---
-description: Run the forge security gate (sanitizer, secrets scan, skill scanners) on a path
-argument-hint: <path>
-allowed-tools: ["Bash", "Read"]
+description: Check any plugin folder for loading defects, secrets and unsafe content
+argument-hint: "<plugin folder>"
+allowed-tools: Bash(expert-forge validate *)
 ---
 
-Use the forge-security-gate skill to scan $1:
-
-1. `python3 ${CLAUDE_PLUGIN_ROOT}/skills/forge-security-gate/scripts/sanitize.py --in $1 --out ./forge/work/scan-clean --quarantine ./forge/quarantine --report-only`
-2. `python3 ${CLAUDE_PLUGIN_ROOT}/skills/forge-security-gate/scripts/secrets_scan.py $1`
-3. `python3 ${CLAUDE_PLUGIN_ROOT}/skills/forge-security-gate/scripts/run_scanners.py $1 --tsv ./forge/work/security.tsv`
-
-Report every exit code, triage flagged lines (ranged reads only), and list UNAVAILABLE scanners explicitly.
+Run `expert-forge validate "$0" --strict` and explain each error and warning with its fix. If `skill-scanner` is installed, also run `skill-scanner scan-all "$0/skills" --fail-on-severity high`. Name tools that were not available. Change nothing.

@@ -1,0 +1,49 @@
+---
+name: forge-source
+description: Define what the expert must know and collect its sources. Use at the MAP and SOURCES stages, to "find skills on this machine" or "on GitHub" about a field, to add books, PDFs, docs or URLs, or to fill knowledge gaps.
+---
+
+# Map the field and collect sources
+
+## 1. Knowledge map
+The map decides what the expert will be good at. Write `map.tsv` in the workspace, tab-separated:
+
+```
+topic	priority	title	questions
+vacuum	core	Vacuum and bloat	When must autovacuum be tuned? | How do you recognise bloat? | What breaks if it falls behind?
+```
+
+- Start from the tasks: what will people bring to this expert? Each task needs the topics that decide it.
+- 8 to 25 topics. `core`: without it the expert fails its tasks. `common`: often needed. `rare`: good to have.
+- Questions are what a senior would ask a candidate. Cover how to choose and what goes wrong, not only what things are.
+- Look at the contents page of one good book or the official docs before you settle the map, so that you do not miss an area you do not know. Extend the map when digestion proposes new topics.
+
+Show the map to the user when you can; it is the cheapest moment to change direction.
+
+## 2. Find sources
+| Where | Command |
+|---|---|
+| This machine: skills, agents, commands, plugins | `expert-forge discover-local <terms>` |
+| GitHub: repositories and SKILL.md files | `expert-forge discover-github <terms>` |
+| Files and folders the user names | `expert-forge add <path> --kind book --license "..."` |
+| Web | search, then `expert-forge add <url> --kind official --version 17 --date 2026-09-25` |
+
+Search several times with different words: the field, its tools, its main tasks. Read the descriptions, not only the score.
+
+```bash
+expert-forge add ~/.claude/skills/postgresql-best-practices
+expert-forge add-github owner/repo --path skills/pg-tuning
+expert-forge add ~/Books/internals.pdf --kind book --date 2024 --version 16
+```
+
+- Skills and agents give working procedures and pitfalls. Books give principles. Official docs give current values. An expert needs all three; none replaces another.
+- A versioned subject needs the official changelog or release notes of the newest version, or old advice wins by number.
+- Let `add` fetch the URL. A page read through WebFetch is a summary, not a source. If the site needs JavaScript or a login, record it: `expert-forge skip <url> "login"`.
+- Give a kind, date and version when you know them: they rank conflicting claims. Kinds: official, standard, changelog, book, paper, guide, skill, agent, repo, tutorial, notes, qa.
+- Licence decides use. Permissive and Creative Commons BY: may be quoted. All others, and unknown: facts in new words, enforced by a check. `--license own` for the user's own material. Never add pirated copies or pages behind a paywall.
+- Do not add the plugin you are forging or the forger itself.
+
+## 3. Enough?
+Stop adding when each core topic has an official or book source and one practical source. More of the same costs tokens and adds duplicates. The real test comes after digestion: `expert-forge topics` lists topics without knowledge; come back here for those only.
+
+Then: `expert-forge ingest`, skill `forge-digest`.

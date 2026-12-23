@@ -1,9 +1,8 @@
 ---
-description: Forge an expert-agent plugin from a subject or corpus path
-argument-hint: <subject-or-corpus-path> [plugin-name]
-allowed-tools: ["Read", "Write", "Edit", "Grep", "Glob", "Bash", "WebSearch", "WebFetch"]
+description: Forge an expert agent plugin from books, docs, skills, repositories or a subject
+argument-hint: "<subject or paths> [what the expert must do]"
 ---
 
-Forge an expert plugin for: $1 (plugin name: $2; if empty, derive a kebab-case name from the subject).
+Forge an expert plugin for this request: $ARGUMENTS
 
-Use the expert-forger-agent. Start with the forge-router skill to classify the request and pick the entry stage, then run the loop: SEARCH -> INGEST -> SECURITY GATE -> CHUNK -> INDEX -> DECIDE -> DRAFT -> VERIFY -> VALIDATE -> AUDIT. Write the result under `./forge/out/<plugin-name>/` and finish with AUDIT.md.
+Load the `forge-router` skill and follow its loop in this conversation. If a workspace for this subject exists under `./forge`, resume it. If the request leaves open what the expert must be able to do, and that changes the knowledge map, ask one short question before you start.

@@ -1,0 +1,172 @@
+"""Run every output check, record the results, show progress, and write AUDIT.md from what was measured."""
+import json
+import shutil
+import subprocess
+import time
+from collections import Counter
+from pathlib import Path
+
+from .core import ForgeError, log_check, read_json, read_jsonl, read_map, write_json, write_text
+from .digest import check_atoms, check_merge, pending
+from .draft import check_overlap
+from .validate import validate
+
+MAX_LOOPS = 3
+
+
+def scan_skills(plugin):
+    """Cisco skill-scanner, local analyzers only: nothing leaves this machine."""
+    exe = shutil.which("skill-scanner")
+    if not exe:
+        return "UNAVAILABLE", "skill-scanner is not installed (uv tool install cisco-ai-skill-scanner)"
+    if not (plugin / "skills").is_dir():
+        return "SKIPPED", "no skills"
+    try:
+        r = subprocess.run([exe, "scan-all", str(plugin / "skills"), "--format", "json", "--fail-on-severity", "high"],  # ubs:ignore fixed program name
+                           capture_output=True, text=True, timeout=300)
+    except subprocess.TimeoutExpired:
+        return "TIMEOUT", "no answer in 300 s"
+    found = Counter()
+
+    def walk(node):
+        if isinstance(node, dict):
+            if isinstance(node.get("severity"), str) and ("rule_id" in node or "category" in node):
+                found[node["severity"].lower()] += 1
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+
+    start = r.stdout.find("{")
+    try:
+        walk(json.loads(r.stdout[start:]) if start >= 0 else {})
+    except ValueError:
+        return r.returncode or "NO RESULT", (r.stdout + r.stderr).strip()[-200:]
+    return r.returncode, ", ".join(f"{k} {n}" for k, n in found.most_common()) or "no findings"
+
+
+def output(ws, given=None):
+    if given:
+        return Path(given)
+    found = sorted(p.parent.parent for p in ws.out.glob("*/.claude-plugin/plugin.json"))
+    if len(found) != 1:
+        raise ForgeError(f"expected one plugin under {ws.out}, found {len(found)}")
+    return found[0]
+
+
+def check_plugin(ws, plugin):
+    """The four output checks. AUDIT.md quotes these results and nothing else."""
+    lines, good = [], True
+    text, ok = validate(plugin, strict=True)
+    log_check(ws, "validate --strict", 0 if ok else 1, text.split("\n")[0])
+    lines.append(text)
+    good &= ok
+    text, ok = check_overlap(ws, plugin)
+    log_check(ws, "check-overlap (licences)", 0 if ok else 1, text.split("\n")[0])
+    lines.append(text)
+    good &= ok
+    code, detail = scan_skills(plugin)
+    log_check(ws, "skill-scanner (Cisco, local)", code, detail)
+    lines.append(f"skill-scanner: {code}: {detail}")
+    good &= code in (0, "UNAVAILABLE", "SKIPPED")
+    return "\n".join(lines), good
+
+
+# ---------------------------------------------------------------- progress
+
+def newest(path):
+    if path.is_dir():
+        return max((p.stat().st_mtime for p in path.rglob("*") if p.is_file()), default=0)
+    return path.stat().st_mtime if path.exists() else 0
+
+
+def last(ws, name):
+    return next((c for c in reversed(read_jsonl(ws.checks)) if c["check"].startswith(name)), None)
+
+
+def stages(ws):
+    """Each stage is done when its check passes, not when a file exists. A stage older than its input is stale."""
+    def check(fn):
+        try:
+            return fn(ws)[1]
+        except ForgeError:
+            return False
+
+    try:
+        mapped = bool(read_map(ws))
+    except ForgeError:
+        mapped = False
+    outs = sorted(ws.out.glob("*/.claude-plugin/plugin.json"))
+    packs = any(ws.packets.glob("p*.json"))
+    good = {n: (last(ws, n) or {}).get("exit") == 0 for n in ("validate", "check-overlap", "exam-score")}
+    checked = max([time.mktime(time.strptime(c["at"][:19], "%Y-%m-%dT%H:%M:%S")) for c in read_jsonl(ws.checks) if c["check"].startswith("validate")] or [0])
+    drafted = newest(outs[0].parent.parent) if outs else 0
+    return [
+        ("MAP", mapped, "write map.tsv (skill forge-source)"),
+        ("SOURCES", any(not r.get("skip") for r in read_jsonl(ws.sources_db)), "add sources (skill forge-source)"),
+        ("INGEST", ws.chunks.exists() and newest(ws.chunks) >= newest(ws.sources_db), "expert-forge ingest"),
+        ("PACKETS", packs and newest(ws.packets) >= newest(ws.scope), "expert-forge packets (skill forge-digest)"),
+        ("DIGEST", packs and not pending(ws) and check(check_atoms), "digest packets, then expert-forge check-atoms"),
+        ("TOPICS", any(ws.topics.glob("*.md")) and newest(ws.topics) >= max([newest(p) for p in ws.atom_files.glob("*.jsonl")] or [0]), "expert-forge topics"),
+        ("MERGE", check(check_merge), "merge topics, then expert-forge check-merge"),
+        ("DRAFT", bool(outs) and drafted >= newest(ws.merged), "plan.json, expert-forge assemble (skill forge-draft)"),
+        ("CHECK", good["validate"] and good["check-overlap"] and checked + 1 >= drafted, "expert-forge check-plugin (skill forge-verify)"),
+        ("EXAM", good["exam-score"], "examine the expert (skill forge-verify)"),
+        ("AUDIT", bool(outs) and (outs[0].parent.parent / "AUDIT.md").exists(), "expert-forge audit"),
+    ]
+
+
+def status(ws):
+    loops = read_json(ws.loops) if ws.loops.exists() else {}
+    rows, nxt = [], None
+    for name, done, how in stages(ws):
+        rows.append(f"{'[x]' if done else '[ ]'} {name}" + (f" loops={loops[name]}" if loops.get(name) else ""))
+        if not done and not nxt:
+            nxt = f"NEXT {name}: {how}"
+    return "  ".join(rows) + "\n" + (nxt or "NEXT nothing: COMPLETE")
+
+
+def bump(ws, stage):
+    names = [s[0] for s in stages(ws)]
+    if stage not in names:
+        raise ForgeError(f"stage must be one of {', '.join(names)}")
+    loops = read_json(ws.loops) if ws.loops.exists() else {}
+    loops[stage] = loops.get(stage, 0) + 1
+    write_json(ws.loops, loops)
+    ok = loops[stage] <= MAX_LOOPS
+    return f"{stage}: loop {loops[stage]} of {MAX_LOOPS}" + ("" if ok else "; STOP and report what still fails"), ok
+
+
+# ---------------------------------------------------------------- audit
+
+def audit(ws, plugin):
+    """Facts only. Judgment goes in the last section, which is left for the author."""
+    report, atoms, chunks = read_jsonl(ws.ingest_report), read_jsonl(ws.atoms), read_jsonl(ws.chunks)
+    src, topics = read_jsonl(ws.sources_db), read_map(ws)
+    count = Counter(a["topic"] for a in atoms)
+    results = {}
+    for c in read_jsonl(ws.checks):
+        results[c["check"]] = c
+    out = [f"# Audit: {plugin.name}", "", f"Generated by expert-forge on {time.strftime('%Y-%m-%d')} from the run records.", "",
+           "## Checks", "", "| Check | Exit | Result | When |", "|---|---|---|---|"]
+    out += [f"| {k} | {c['exit']} | {str(c['detail']).replace('|', '/')} | {c['at'][:16]} |" for k, c in results.items()]
+    dropped = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in ws.merged.glob("*.dropped.tsv"))
+    out += ["", "## Knowledge", "",
+            f"- Sources used {sum(not r.get('skip') for r in src)}, skipped {sum(bool(r.get('skip')) for r in src)}.",
+            f"- Files read {sum(r['status'] == 'read' for r in report)} of {len(report)}; chunks {len(chunks)}; tokens {sum(c['tokens'] for c in chunks)}.",
+            f"- Statements kept {len(atoms)}, each tied to a verbatim quote; dropped at merge with a reason {dropped}.", "",
+            "| Topic | Priority | Statements |", "|---|---|---|"]
+    out += [f"| {t['title']} | {t['priority']} | {count[t['topic']] or 'NONE'} |" for t in topics]
+    gaps = [f"- Topic without knowledge: {t['title']} ({t['priority']})" for t in topics if not count[t["topic"]]]
+    gaps += [f"- File not used ({r['status']}): {r['file']}: {'; '.join(r['notes'])}" for r in report if r["status"] != "read"]
+    gaps += [f"- Source skipped: {r['origin'] if r['origin'].startswith('http') else 'local file'}: {r['skip']}" for r in src if r.get("skip")]
+    gaps += [f"- Out of scope by choice: {r['pattern']}: {r['reason']}" for r in read_jsonl(ws.scope)]
+    gaps += [f"- Check did not run: {k}: {c['detail']}" for k, c in results.items() if c["exit"] in ("UNAVAILABLE", "TIMEOUT", "SKIPPED")]
+    if "exam-score" not in results:
+        gaps.append("- The expert was not examined: its competence is unproven.")
+    loops = read_json(ws.loops) if ws.loops.exists() else {}
+    gaps += [f"- {k} needed {n} fix loops" + (" and did not pass" if n > MAX_LOOPS else "") for k, n in loops.items()]
+    out += ["", "## Gaps", "", *(gaps or ["- None recorded."]), ""]
+    write_text(plugin / "AUDIT.md", "\n".join(out))
+    return f"{plugin / 'AUDIT.md'}: {len(results)} checks, {len(gaps)} gaps"

@@ -1,0 +1,222 @@
+"""Checks for defects that load without an error but break the plugin. The official validator covers the schema."""
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from .core import as_list, frontmatter, tokens
+from .draft import TODO
+from .gate import find_secrets
+
+# Platform facts, read in the Claude Code documentation on 2026-12-23. Update this block and the date together.
+COLORS = {"red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"}
+MODELS = re.compile(r"^(inherit|sonnet|opus|haiku|fable|claude-[\w.-]+)(\[1m\])?$")
+EVENTS = set("""SessionStart Setup UserPromptSubmit UserPromptExpansion PreToolUse PermissionRequest PermissionDenied PostToolUse
+PostToolUseFailure PostToolBatch Notification MessageDisplay SubagentStart SubagentStop TaskCreated TaskCompleted Stop StopFailure
+TeammateIdle InstructionsLoaded ConfigChange CwdChanged DirectoryAdded FileChanged WorktreeCreate WorktreeRemove PreCompact PostCompact
+PreModelSwitch PostModelSwitch Elicitation ElicitationResult SessionEnd""".split())
+HOOK_TYPES = {"command", "http", "mcp_tool", "prompt", "agent"}
+LISTING_CAP = 1536   # characters of description + when_to_use shown to the model
+MAX_LINES = 500      # recommended ceiling for SKILL.md
+IGNORED_IN_PLUGIN_AGENTS = {"hooks", "mcpServers", "permissionMode", "initialPrompt"}
+INLINE_SHELL = re.compile(r"(?m)(?:^|(?<=\s))!`[^`\n]+`|^\s*```!")
+JUNK = {".DS_Store", "__pycache__", "node_modules", "Thumbs.db", ".git"}
+
+
+def third_party(root):
+    """Paths named under BUNDLED in a NOTICE file. Their style findings are reported as notes, not as warnings."""
+    names = set()
+    for n in root.glob("third_party/*/NOTICE"):
+        names |= set(re.findall(r"\b((?:skills|agents|commands)/[\w.-]+?)(?=[\s,;:]|\.?$)", n.read_text(encoding="utf-8"), re.M))
+    return names
+
+
+class Report:
+    def __init__(self, root):
+        self.root, self.errors, self.warnings, self.notes = root, [], [], []
+        self.foreign = third_party(root)
+
+    def rel(self, path):
+        return str(Path(path).relative_to(self.root))
+
+    def error(self, path, text):
+        self.errors.append(f"{self.rel(path)}: {text}")
+
+    def warn(self, path, text):
+        rel = self.rel(path)
+        foreign = any(rel == f or rel.startswith(f + "/") for f in self.foreign)
+        (self.notes if foreign else self.warnings).append(f"{rel}: {text}")
+
+
+def official(root):
+    """The Claude Code CLI is the authority on schemas. Absence is reported, never counted as a pass."""
+    if not shutil.which("claude"):
+        return "UNAVAILABLE", "claude CLI not on PATH"
+    try:
+        r = subprocess.run(["claude", "plugin", "validate", str(root)], capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return "TIMEOUT", "no answer in 120 s"
+    wrong = [l.strip() for l in (r.stdout + r.stderr).splitlines() if re.match(r"\s*(✘|✗|×)", l)]
+    return r.returncode, "; ".join(wrong[:5]) or ("valid" if r.returncode == 0 else (r.stdout + r.stderr).strip()[-300:])
+
+
+def names_in(text, word):
+    """Names written as code right next to the word skill or agent, outside code blocks."""
+    text = re.sub(r"(?ms)^\s*(`{3,}|~{3,}).*?^\s*\1`*\s*$", "", text)
+    found = re.findall(rf"(?i)\b{word}s?\s+`([a-z0-9][\w:-]*)`|`([a-z0-9][\w:-]*)`\s+{word}\b", text)
+    return {a or b for a, b in found}
+
+
+def check_common(rep, path, text, fields):
+    if re.search(rf"(?m)^{TODO}\b", text):
+        rep.error(path, f"{TODO} parts are not written")
+    if INLINE_SHELL.search(text) and "shell-injection: intended" not in text:
+        m = INLINE_SHELL.search(text)
+        rep.error(path, f"runs a shell command when loaded: {m.group(0).strip()[:60]} (escape the example, or note 'shell-injection: intended')")
+    if re.search(r"^[|>]", fields.get("description", "")):
+        rep.warn(path, "description uses a block scalar; write it on one line")
+
+
+def check_agents(rep, root, skills, agents):
+    for path in agents.values():
+        text = path.read_text(encoding="utf-8", errors="replace")
+        f, body = frontmatter(text)
+        if not f.get("name") or not f.get("description"):
+            rep.error(path, "name and description are required")
+            continue
+        check_common(rep, path, text, f)
+        if f.get("color") and f["color"] not in COLORS:
+            rep.error(path, f"color '{f['color']}' is not accepted; use {', '.join(sorted(COLORS))}")
+        if f.get("model") and not MODELS.match(f["model"]):
+            rep.error(path, f"model '{f['model']}' is not a known alias or a full id")
+        tools = {re.sub(r"\(.*", "", t) for t in as_list(f.get("tools"))}
+        routed = {n for n in names_in(body, "skill") | set(re.findall(r"(?m)^\|.*\|\s*`([\w:-]+)`\s*\|\s*$", body)) if n.split(":")[-1] in skills}
+        if tools and routed and "Skill" not in tools and not f.get("skills"):
+            rep.error(path, "routes to skills but its tools list has no Skill, so it cannot load them")
+        helpers = {n for n in names_in(body, "agent") if n.split(":")[-1] in agents and n.split(":")[-1] != f["name"]}
+        if tools and helpers and "Agent" not in tools:
+            rep.warn(path, f"names other agents ({', '.join(sorted(helpers))}) but has no Agent tool to start them")
+        for k in IGNORED_IN_PLUGIN_AGENTS & f.keys():
+            rep.warn(path, f"'{k}' is ignored in plugin agents")
+        for s in as_list(f.get("skills")):
+            target = skills.get(s.split(":")[-1])
+            if target is None:
+                rep.error(path, f"preloads skill '{s}', which is not in this plugin")
+            elif frontmatter(target.read_text(encoding="utf-8"))[0].get("disable-model-invocation") == "true":
+                rep.error(path, f"preloads '{s}', but disable-model-invocation makes the preload a silent no-op")
+        if tokens(body) > 8000:
+            rep.warn(path, f"system prompt of about {tokens(body)} tokens is paid on every run; move knowledge to references")
+        if len(body.strip()) < 100:
+            rep.error(path, "system prompt is nearly empty")
+
+
+def check_skills(rep, skills):
+    phrases = {}
+    for name, path in skills.items():
+        text = path.read_text(encoding="utf-8", errors="replace")
+        f, body = frontmatter(text)
+        check_common(rep, path, text, f)
+        if f.get("name") and f["name"] != name:
+            rep.warn(path, f"name '{f['name']}' differs from its folder")
+        size = len(f.get("description", "") + f.get("when_to_use", ""))
+        if not f.get("description"):
+            rep.error(path, "description is missing, so the model cannot tell when to load it")
+        elif size > LISTING_CAP:
+            rep.error(path, f"description is {size} characters; the listing cuts it at {LISTING_CAP}")
+        elif size < 40:
+            rep.warn(path, "description does not say when to use the skill")
+        for q in re.findall(r'"([^"]{6,})"', f.get("description", "")):
+            phrases.setdefault(q.lower(), []).append(name)
+        if body.count("\n") > MAX_LINES:
+            rep.warn(path, f"{body.count(chr(10))} lines; keep SKILL.md under {MAX_LINES} and move detail to references")
+        outside = re.sub(r"(?ms)^\s*(`{3,}|~{3,}).*?^\s*\1`*\s*$", "", body)
+        for ref in set(re.findall(r"(?<![\w/])((?:references|examples|scripts|assets)/[\w./-]+\.\w+)", outside)):
+            if not (path.parent / ref).exists():
+                rep.warn(path, f"names {ref}, which does not exist")
+        for sub in ("references", "examples", "scripts", "assets"):
+            for x in sorted((path.parent / sub).glob("*")) if (path.parent / sub).is_dir() else []:
+                if x.is_file() and x.name not in body and f"{sub}/" + "*" not in body:
+                    rep.warn(path, f"never mentions {sub}/{x.name}, so nobody will read it")
+    for q, owners in phrases.items():
+        if len(owners) > 1:
+            rep.warn(skills[owners[0]], f"trigger phrase \"{q}\" is also in {', '.join(owners[1:])}")
+
+
+def check_commands(rep, root):
+    for path in sorted((root / "commands").rglob("*.md")):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        f, body = frontmatter(text)
+        check_common(rep, path, text, f)
+        if not f.get("description"):
+            rep.warn(path, "description is missing")
+        used = {int(n) for n in re.findall(r"(?<!\\)\$(\d)\b", body)}
+        if used and 0 not in used and "$ARGUMENTS" not in body:
+            rep.error(path, "arguments are 0-based: $0 is the first one, and this command never reads it")
+
+
+def check_hooks(rep, root):
+    path = root / "hooks/hooks.json"
+    if not path.exists():
+        return
+    import json
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        groups = data["hooks"]
+        for event, items in groups.items():
+            if event not in EVENTS:
+                rep.error(path, f"unknown event {event}")
+            for hook in (h for item in items for h in item["hooks"]):
+                if hook.get("type") not in HOOK_TYPES:
+                    rep.error(path, f"unknown hook type {hook.get('type')}")
+                cmd = hook.get("command", "")
+                if "args" not in hook and re.search(r'(?<!")\$\{?CLAUDE_PLUGIN_ROOT', cmd):
+                    rep.error(path, "quote \"${CLAUDE_PLUGIN_ROOT}\": a path with a space splits the command")
+                for ref in re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\s\"']+)", cmd + " " + " ".join(hook.get("args", []))):
+                    if not (root / ref).exists():
+                        rep.error(path, f"{ref} does not exist")
+    except (ValueError, KeyError, TypeError) as e:
+        rep.error(path, f"not in the plugin format {{\"hooks\": {{...}}}}: {e!r}")
+
+
+def validate(root, strict=False, run_official=True):
+    root = Path(root).resolve()
+    rep = Report(root)
+    if not (root / ".claude-plugin/plugin.json").exists():
+        return f"FAIL {root.name}: .claude-plugin/plugin.json not found", False
+    skills = {p.parent.name: p for p in sorted(root.glob("skills/*/SKILL.md"))}
+    agents = {(frontmatter(p.read_text(encoding="utf-8", errors="replace"))[0].get("name") or p.stem): p for p in sorted(root.glob("agents/*.md"))}
+    check_agents(rep, root, skills, agents)
+    check_skills(rep, skills)
+    check_commands(rep, root)
+    check_hooks(rep, root)
+    for path in [*agents.values(), *skills.values(), *sorted((root / "commands").rglob("*.md"))]:
+        body = path.read_text(encoding="utf-8", errors="replace")
+        for word, have in (("skill", skills), ("agent", agents)):
+            for n in names_in(body, word):
+                if ":" in n and n.split(":")[0] != root.name and n.split(":")[0] not in body.split("name:")[0]:
+                    continue
+                if n.split(":")[-1] not in skills and n.split(":")[-1] not in agents:
+                    rep.warn(path, f"names {word} `{n}`, which is not in this plugin")
+    for f in ("README.md", "LICENSE"):
+        if not (root / f).exists():
+            rep.warnings.append(f"{f}: missing")
+    for path in sorted(root.rglob("*")):
+        inside = path.relative_to(root).parts
+        if any(p.endswith("_dev") or p in (".janitor", ".claude", "forge") or (p in JUNK and p == ".git") for p in inside):
+            continue
+        if path.name in JUNK:
+            rep.error(path, "does not belong in a plugin")
+        elif path.is_file() and path.suffix in (".md", ".json", ".py", ".sh", ".js", ".ts", ".yml", ".yaml", ".toml"):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for rule, a, _ in find_secrets(text):
+                rep.error(path, f"line {text.count(chr(10), 0, a) + 1}: possible secret ({rule})")
+            if re.search(r"/(Users|home)/(?!(me|user|username|name|you|dev|alice)\b)[a-z][\w.-]+/", text):
+                rep.warn(path, "holds a home-folder path of a real machine")
+    code, detail = official(root) if run_official else ("SKIPPED", "by request")
+    if code not in (0, "UNAVAILABLE", "SKIPPED"):
+        rep.errors.append(f"claude plugin validate: exit {code}: {detail}")
+    ok = not rep.errors and not (strict and rep.warnings)
+    lines = [f"{'PASS' if ok else 'FAIL'} {root.name}: agents {len(agents)}, skills {len(skills)}, errors {len(rep.errors)}, warnings {len(rep.warnings)}, "
+             f"notes on bundled parts {len(rep.notes)}; claude plugin validate: {code if code != 0 else 'exit 0'}"]
+    lines += [f"ERROR {x}" for x in rep.errors] + [f"warn  {x}" for x in rep.warnings]
+    return "\n".join(lines), ok

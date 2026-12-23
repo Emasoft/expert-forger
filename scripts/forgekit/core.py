@@ -1,0 +1,228 @@
+"""Workspace layout, JSONL files, text normalisation, token estimates and the check log."""
+import hashlib
+import json
+import os
+import re
+import tempfile
+import time
+import unicodedata
+from pathlib import Path
+
+
+class ForgeError(Exception):
+    """A problem the caller must fix. The CLI prints it and exits 2."""
+
+
+NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
+
+
+class Workspace:
+    """One forge run. Every artifact has one fixed place, so a run can be resumed from its files."""
+
+    def __init__(self, root):
+        self.root = Path(root)
+        self.brief = self.root / "brief.json"
+        self.map = self.root / "map.tsv"
+        self.aliases = self.root / "aliases.json"
+        self.sources = self.root / "sources"
+        self.sources_db = self.root / "sources.jsonl"
+        self.chunks = self.root / "chunks.jsonl"
+        self.ingest_report = self.root / "ingest-report.jsonl"
+        self.gate_report = self.root / "gate-report.jsonl"
+        self.scope = self.root / "scope.jsonl"
+        self.packets = self.root / "packets"
+        self.atom_files = self.root / "atoms"
+        self.atoms = self.root / "atoms.jsonl"
+        self.topics = self.root / "topics"
+        self.merged = self.root / "merged"
+        self.plan = self.root / "plan.json"
+        self.exam = self.root / "exam"
+        self.out = self.root / "out"
+        self.checks = self.root / "checks.jsonl"
+        self.loops = self.root / "loops.json"
+
+    def need(self, path, hint):
+        if not path.exists():
+            raise ForgeError(f"{path} not found; {hint}")
+        return path
+
+    def rel(self, path):
+        try:
+            return str(Path(path).relative_to(self.root))
+        except ValueError:
+            return str(path)
+
+
+def find_workspace(given):
+    """Explicit path, then EXPERT_FORGE_WS, then the only workspace under ./forge."""
+    if given:
+        return Workspace(given)
+    env = os.environ.get("EXPERT_FORGE_WS")
+    if env:
+        return Workspace(env)
+    found = sorted(p.parent for p in Path("forge").glob("*/brief.json")) if Path("forge").is_dir() else []
+    if len(found) == 1:
+        return Workspace(found[0])
+    if not found:
+        raise ForgeError("no workspace under ./forge; run: expert-forge init <name> --subject '...'")
+    raise ForgeError("several workspaces, pass -w: " + ", ".join(map(str, found)))
+
+
+def write_text(path, text):
+    """Write through a temporary file, so an interrupted run never leaves half an artifact."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+
+
+def read_json(path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ForgeError(f"{path}: {e}") from e
+
+
+def write_json(path, value):
+    write_text(path, json.dumps(value, indent=1, ensure_ascii=False) + "\n")
+
+
+def read_jsonl(path):
+    rows = []
+    path = Path(path)
+    if not path.exists():
+        return rows
+    for n, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
+        if line.strip():
+            try:
+                rows.append(json.loads(line))
+            except ValueError as e:
+                raise ForgeError(f"{path}:{n}: invalid JSON ({e})") from e
+    return rows
+
+
+def write_jsonl(path, rows):
+    write_text(path, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+
+
+def append_jsonl(path, row):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def short_hash(text, size):
+    return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:size]
+
+
+def norm(text):
+    """Lower case, compatibility forms, one space between words: equality that ignores layout and punctuation."""
+    text = unicodedata.normalize("NFKC", text).lower()
+    return " ".join(re.findall(r"\w+", text))
+
+
+def tokens(text):
+    """Rough token count. Non-ASCII scripts take far more tokens per character than English."""
+    wide = sum(1 for c in text if ord(c) > 0x2FF)
+    return (len(text) - wide) // 4 + int(wide / 1.5) + (1 if text else 0)
+
+
+def numbers(text):
+    """Numbers that carry facts. Small bare integers are list positions and counts in prose, so they are ignored."""
+    out = set()
+    for n in NUMBER.findall(text):
+        if n.isdigit() and int(n) <= 10:
+            continue
+        out.add(n.replace(",", ""))
+    return out
+
+
+STOP = set("the a an of to in is are be and or for on with by it as at from that this these those can may must should "
+           "will not no do does if when then than into its their your you use used using".split())
+
+
+def content_words(text):
+    return {w for w in norm(text).split() if len(w) > 2 and w not in STOP}
+
+
+def longest_run(words, reference):
+    """Length of the longest run of words that also appears, in order, in the reference text."""
+    ref = f" {reference} "
+    best = lo = 0
+    for hi in range(1, len(words) + 1):
+        while lo < hi and f" {' '.join(words[lo:hi])} " not in ref:
+            lo += 1
+        best = max(best, hi - lo)
+    return best
+
+
+def frontmatter(text):
+    """Return (fields, body). A small reader for the flat YAML that skills and agents use."""
+    if not text.startswith("---"):
+        return {}, text
+    lines = text.split("\n")
+    end = next((i for i in range(1, len(lines)) if lines[i].rstrip() == "---"), None)
+    if end is None:
+        return {}, text
+    fields, key = {}, None
+    for line in lines[1:end]:
+        m = re.match(r"^([A-Za-z_][\w-]*):\s*(.*)$", line)
+        if m:
+            key = m.group(1)
+            fields[key] = m.group(2).strip()
+        elif key and line.strip():
+            sep = "\n" if line.lstrip().startswith("- ") else " "
+            fields[key] = (fields[key] + sep + line.strip()).strip()
+    for k, v in fields.items():
+        v = re.sub(r"^[|>][+-]?\s*", "", v)
+        if len(v) > 1 and v[0] == v[-1] and v[0] in "\"'":
+            v = v[1:-1]
+        fields[k] = v
+    return fields, "\n".join(lines[end + 1:])
+
+
+def as_list(value):
+    """A frontmatter list written as `a, b`, `[a, b]` or `- a` lines."""
+    if not value:
+        return []
+    value = value.strip().strip("[]")
+    parts = re.split(r"\n\s*-\s*|,(?![^(]*\))", value)
+    return [p.strip().lstrip("- ").strip("\"'") for p in parts if p.strip()]
+
+
+TOPIC_FIELDS = ["topic", "priority", "title", "questions"]
+PRIORITIES = ("core", "common", "rare")
+
+
+def read_map(ws):
+    ws.need(ws.map, "write the knowledge map first (skill forge-source)")
+    rows, seen = [], set()
+    for n, line in enumerate(ws.map.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.startswith("#") or line.startswith("topic\t"):
+            continue
+        cells = line.split("\t")
+        if len(cells) < 4:
+            raise ForgeError(f"{ws.map}:{n}: need 4 tab-separated columns: {', '.join(TOPIC_FIELDS)}")
+        row = dict(zip(TOPIC_FIELDS, (c.strip() for c in cells)))
+        if not NAME.match(row["topic"]):
+            raise ForgeError(f"{ws.map}:{n}: topic '{row['topic']}' is not kebab-case")
+        if row["priority"] not in PRIORITIES:
+            raise ForgeError(f"{ws.map}:{n}: priority '{row['priority']}' is not one of {', '.join(PRIORITIES)}")
+        if row["topic"] in seen:
+            raise ForgeError(f"{ws.map}:{n}: topic '{row['topic']}' appears twice")
+        seen.add(row["topic"])
+        rows.append(row)
+    if not rows:
+        raise ForgeError(f"{ws.map} has no topics")
+    return rows
+
+
+def log_check(ws, name, code, detail):
+    """AUDIT.md is generated from this log, so no result can be claimed that was not measured."""
+    append_jsonl(ws.checks, {"check": name, "exit": code, "detail": detail, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+    return code
