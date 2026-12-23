@@ -54,6 +54,54 @@ class Atoms(ForgeCase):
         self.assertFalse(ok)
         self.assertIn("rejected 1", text)
 
+    def test_a_refused_high_value_line_stays_open_until_it_is_settled(self):
+        """The packet passed at the second check, because the refused line had left the file and its chunk had other results."""
+        other = self.atom(topic="indexes", text="Choose a partial index for a sparse predicate.", quote="A partial index suits a sparse predicate", value="low")
+        self.write(self.atom(quote="set it to zero on every table"), other)
+        self.read_twice()
+        text, ok = self.read_twice()
+        self.assertFalse(ok, "the lost statement must not pass in silence")
+        row, = read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")
+        self.assertIn(row["id"], text)
+        self.assertEqual(json.loads(row["line"])["text"], self.atom()["text"])
+        self.assertIn(row["id"], digest.check_atoms(self.ws, save=False)[0], "status must see it too")
+        self.write(self.atom(), other)  # the same statement with the right quote needs no id
+        self.assertTrue(self.read_twice()[1])
+        self.assertFalse((self.ws.atom_files / "p001.rejects.jsonl").exists())
+
+    def test_a_correction_names_what_it_corrects(self):
+        self.write(self.atom(text="Set the autovacuum scale factor to 0.05 on large tables."))
+        digest.check_atoms(self.ws)
+        rid = read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")[0]["id"]
+        self.write(self.atom())
+        self.assertIn(rid, self.read_twice()[0], "nobody said that this is the correction")
+        self.write(self.atom(text="Set the autovacuum scale factor to 0.07 on large tables.", fixes=rid, value="medium"))
+        digest.check_atoms(self.ws)
+        self.assertEqual([r["id"] for r in read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")], [rid], "a failed correction is the same matter")
+        self.write(self.atom(fixes=rid))
+        text, ok = self.read_twice()
+        self.assertTrue(ok, text)
+
+    def test_a_statement_can_be_given_up_with_a_reason(self):
+        self.write(self.atom(quote="set it to zero on every table"), {"chunk": self.chunk["id"], "none": "nothing else"}, self.atom(value="low", text="Set the scale factor to 0.05 on large tables."))
+        digest.check_atoms(self.ws)
+        self.assertFalse(digest.check_atoms(self.ws)[1])
+        row, = read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")  # the line of low value needs no decision
+        for rid, reason in (("r00000000", "why"), (row["id"], " ")):
+            with self.assertRaises(ForgeError):
+                digest.give_up(self.ws, rid, reason)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["-w", str(self.ws.root), "give-up", row["id"], "another statement covers it"]), 0)
+        self.assertTrue(digest.check_atoms(self.ws)[1])
+        self.assertEqual(read_jsonl(self.ws.root / "given-up.jsonl")[0]["reason"], "another statement covers it")
+
+    def test_a_broken_high_value_line_is_not_forgotten(self):
+        self.write({"chunk": self.chunk["id"], "none": "nothing else"})
+        with (self.ws.atom_files / "p001.jsonl").open("a") as fh:
+            fh.write('{"chunk": "x", "value": "high", "text": "cut off in the mid')
+        digest.check_atoms(self.ws)
+        self.assertFalse(digest.check_atoms(self.ws)[1])
+
     def test_a_chunk_without_result_fails(self):
         write_text(self.ws.atom_files / "p001.jsonl", "")
         text, ok = digest.check_atoms(self.ws)
@@ -88,7 +136,7 @@ class Atoms(ForgeCase):
         self.chunk = self.ingest()[1][-1]
         self.packets()
         write_text(self.ws.atom_files / "p001.jsonl", json.dumps({"chunk": read_json(self.ws.packets / "p001.json")["chunks"][0], "none": "not needed"}) + "\n")
-        good = {"text": "Keep 5 replicas, give shared_buffers 2 GB and wait 30 s before a failover.", "quote": "Keep 5 replicas of each shard"}
+        good = {"value": "medium", "text": "Keep 5 replicas, give shared_buffers 2 GB and wait 30 s before a failover.", "quote": "Keep 5 replicas of each shard"}
         for change, why in ((("5 replicas", "3 replicas"), "3"), (("2 GB", "8 GB"), "8 GB"), (("2 GB", "2 MB"), "2 MB"), (("30 s", "30 minutes"), "30 min"), (("30 s", "two minutes"), "2 min")):
             with self.subTest(change):
                 write_text(self.ws.atom_files / "p002.jsonl", json.dumps(self.atom(**{**good, "text": good["text"].replace(*change)})) + "\n")
@@ -150,8 +198,9 @@ class Atoms(ForgeCase):
         self.assertFalse(digest.check_atoms(self.ws)[1])
         self.assertEqual(read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")[0]["why"], "the second reader says: the source says suits")
         self.assertEqual([a["topic"] for a in read_jsonl(self.ws.atoms)], ["vacuum"])
-        self.assertTrue(digest.check_atoms(self.ws)[1])
-        self.write(first, {**added, "text": "Prefer a partial index for a sparse predicate."}, kind=".verify")
+        self.assertFalse(digest.check_atoms(self.ws)[1], "a statement called wrong is not forgotten at the next check")
+        rid = read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")[0]["id"]
+        self.write(first, {**added, "text": "Prefer a partial index for a sparse predicate.", "fixes": rid}, kind=".verify")
         self.assertTrue(self.read_twice()[1])
         self.assertEqual(len(read_jsonl(self.ws.atoms)), 2)
 

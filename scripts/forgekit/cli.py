@@ -45,6 +45,7 @@ def build():
     cmd("topics", "write one packet per topic", ("--size", {"type": int, "default": 18000}))
     cmd("check-merge", "verify that no knowledge was lost or invented")
     cmd("accept", "leave a question of the map open, with a reason", ("topic", {}), ("number", {"type": int}), ("reason", {}))
+    cmd("give-up", "leave a refused high-value statement without a correction, with a reason", ("id", {}), ("reason", {}))
     cmd("assemble", "build the plugin from plan.json", ("--force", {"action": "store_true"}))
     cmd("check-draft", "tie the text of the agent and the skills to statements")
     cmd("check-plugin", "run every check on the plugin", ("plugin", {"nargs": "?"}))
@@ -116,6 +117,7 @@ def run(a):
         "topics": lambda: digest.topic_packets(ws, a.size),
         "check-merge": lambda: logged("check-merge (nothing lost)", lambda: digest.check_merge(ws)),
         "accept": lambda: (digest.accept(ws, a.topic, a.number, a.reason), True),
+        "give-up": lambda: (digest.give_up(ws, a.id, a.reason), True),
         "assemble": lambda: (draft.assemble(ws, a.force), True),
         "check-draft": lambda: logged("check-draft (agent and skill text)", lambda: draft.check_draft(ws)),
         "check-plugin": lambda: audit.check_plugin(ws, audit.output(ws, a.plugin)),

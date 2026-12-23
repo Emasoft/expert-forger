@@ -251,6 +251,7 @@ def audit(ws, plugin):
     if refused:
         gaps.append(f"- Statements refused by the evidence check: {sum(refused.values())} ({'; '.join(f'{k} x{n}' for k, n in refused.most_common(4))}). "
                     "Corrected versions, if any, are among the statements kept.")
+    gaps += [f"- High-value statement refused ({r['why']}) and given up: {r['reason']}" for r in read_jsonl(ws.root / "given-up.jsonl")]
     loops = read_json(ws.loops) if ws.loops.exists() else {}
     gaps += [f"- {k} needed {n} fix loops" + (" and did not pass" if n > MAX_LOOPS else "") for k, n in loops.items()]
     out += ["", "## Gaps", "", *(gaps or ["- None recorded."]), ""]

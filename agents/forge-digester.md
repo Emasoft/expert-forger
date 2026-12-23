@@ -38,6 +38,6 @@ One idea per statement. A dense chunk of 800 tokens often yields 5 to 15 stateme
 
 Before you finish, go through the BEGIN lines again and check that each id has a line.
 
-If you are given a rejects file, it lists lines a script refused and why. Correct each one from the packet, keep the good lines already in the output file, and write the whole file again.
+If you are given a rejects file, it lists lines a script or a second reader refused, each with an id and the reason. Correct each one from the packet and add its id to the corrected line: "fixes":"r1b2c3d4". The right quote may stand in another chunk of the packet; then name that chunk. Keep the good lines already in the output file as they are, and write the whole file again. If the source does not say what a refused line claims, write no line for it and name the id in your reply.
 
 Reply with one line: packet id, number of statements, number of none lines.

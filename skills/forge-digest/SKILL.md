@@ -30,7 +30,7 @@ Start one `forge-digester` per packet: read `<ws>/packets/p001.md`, write `<ws>/
 expert-forge check-atoms
 ```
 The check asks for an exact quote, for numbers and units that stand in the chunk, and for an answer to every chunk. It cannot judge meaning: it only marks signs that a statement differs from its source, and names the packets whose high-value or doubtful statements nobody has read a second time. When nothing else is left, go on with step 3.
-- Rejected lines are in `atoms/p001.rejects.jsonl`. Send the packet, the output file and the rejects file to a new digester. A few rejects of low value need no retry: the next check passes if every chunk has a result.
+- Rejected lines are in `atoms/p001.rejects.jsonl`, each with an id. Send the packet, the output file and the rejects file to a new digester. A few rejects of low value need no retry: the next check passes if every chunk has a result. One of high value keeps its packet open until a kept statement names its id in `fixes`, or you decide `expert-forge give-up r1b2c3d4 "the source gives no such trigger"`. Give up only what other statements cover or the source does not say; the audit lists it.
 - Proposed topics, one decision each: add the topic to `map.tsv` and `expert-forge alias new:x x`; or file it under a known one, `alias new:x vacuum`; or `alias new:x -` when it is outside the field (the audit lists it).
 
 ## 3. Verify
@@ -39,7 +39,7 @@ expert-forge audit-list
 ```
 It lists every packet with a high-value or doubtful statement, so nearly all of them. Start one `forge-verifier` per listed packet: read `<ws>/packets/p001.md` and `<ws>/kept/p001.jsonl`, write `<ws>/atoms/p001.verify.jsonl`. Run `check-atoms` again.
 
-Each high-value or doubtful statement needs an "ok" of its own. Those that second readers added or left without a line then wait in `<ws>/second-reading/`. Start one `forge-verifier` per sheet with the words "statement review": read `s….md`, write `s….jsonl` beside it. Run `check-atoms` until it passes. A statement called wrong becomes a rejected line; have it corrected like any other.
+Each high-value or doubtful statement needs an "ok" of its own. Those that second readers added or left without a line then wait in `<ws>/second-reading/`. Start one `forge-verifier` per sheet with the words "statement review": read `s….md`, write `s….jsonl` beside it. Run `check-atoms` until it passes. A statement called wrong becomes a rejected line; have it corrected or given up like any other.
 
 ## 4. Topics
 ```bash
