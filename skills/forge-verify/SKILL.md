@@ -27,7 +27,7 @@ The exam has two parts, scored apart. **Uses its corpus**: questions from verifi
 4. `expert-forge exam-check`. A `note: no key found` asks for another page, if one exists. If a topic, or the whole field, has no official source: `exam-check --no-field "reason"`; what was not asked stands in the audit. The last note says how large a gain must be to show on this many questions. If that is more than you can expect, have more questions written now: after the hand-out it is too late.
 5. When only the keys wait, start `forge-verifier` with the words "key review", `<ws>/exam/key-review.md` to read and `<ws>/exam/key-review.jsonl` to write. Correct or drop the keys it calls wrong, then check again. An exam that fails its check cannot be handed out or scored.
 
-From the hand-out (`exam-sheet` or `exam-export`) on, the questions and the keys are frozen: any later edit voids the answers. Hand out again before every new run and score every run, also a bad one: the script cannot see a run that you do not score, and picking the best of several is cheating.
+From the hand-out (`exam-sheet` or `exam-export`) on, the questions, the keys and the exported eval cases are frozen: any later edit voids the answers. Hand out again before every new run and score every run, also a bad one: the script cannot see a run that you do not score, and picking the best of several is cheating.
 
 Choose one way to run it:
 

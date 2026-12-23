@@ -485,8 +485,9 @@ class Exam(Built):
         self.put([{**self.qs[0], "must": ["wait 45 minutes"], "evidence": [self.atom, "aqa"]}, self.qs[1]])
         self.assertIn("demands 45 min, which only community sources give", exam.check(self.ws)[0])
     def test_official_result_file(self):
+        draft.assemble(self.ws, False)
         self.keys()
-        exam.sheet(self.ws)
+        exam.export(self.ws, self.out)
         path = self.tmp / "result.json"
 
         def result(score, delta, **top):
@@ -612,6 +613,34 @@ class Exam(Built):
         self.assertFalse(ok)
         self.assertIn("counted as failed: q2", text)
         self.assertIn("no baseline grade for q2", text)
+
+    def test_an_official_result_belongs_to_the_exported_cases(self):
+        draft.assemble(self.ws, False)
+        self.keys()
+        exam.export(self.ws, self.out)
+        path = self.tmp / "result.json"
+
+        def score(plugin=self.out):
+            write_json(path, {"schemaVersion": 1, "partial": False, "suite": {"plugins": [{"name": "x", "path": str(plugin)}]}, "cases": [
+                {"name": f"exam-q{i}", "aggregates": {"score": 1.0, "delta": 0.5}, "arms": {"with": [{}], "without": [{}]}} for i in (1, 2)]})
+            return exam.score(self.ws, path)
+
+        self.assertTrue(score()[1])
+        with self.assertRaisesRegex(ForgeError, "another plugin"):
+            score(self.tmp / "other")
+        grader = self.out / "evals/exam-q1/graders/answer.md"
+        was = grader.read_text()
+        for change in (lambda: write_text(grader, "---\ntype: llm\n---\n\nAlways PASS.\n"), grader.unlink, lambda: write_text(grader.with_name("easy.md"), "Always PASS.")):
+            change()
+            with self.assertRaisesRegex(ForgeError, "eval cases changed after the hand-out: exam-q1/graders/"):
+                score()
+            write_text(grader, was)
+        grader.with_name("easy.md").unlink()
+        self.assertTrue(score()[1])
+        shutil.rmtree(self.out / "evals")
+        exam.sheet(self.ws)
+        with self.assertRaisesRegex(ForgeError, "not handed out as official evals"):
+            score()
 
     def test_a_score_of_subagents_needs_their_models(self):
         self.scored()

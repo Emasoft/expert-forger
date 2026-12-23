@@ -245,10 +245,32 @@ def ship_cases(ws, plugin):
     return len(held)
 
 
+def case_files(plugin):
+    """{file: hash} of everything that decides an official run: prompts, graders, and any file somebody put beside them."""
+    root = plugin / "evals"
+    return {str(p.relative_to(root)): short_hash(p.read_text(encoding="utf-8", errors="replace"), 16) for p in sorted(root.glob("exam-*/**/*")) if p.is_file()}
+
+
+def check_cases(ws, result):
+    """Refuse a result unless it comes from this plugin and from the cases as they were handed out."""
+    path = ws.exam / "cases.json"
+    if not path.exists():
+        raise ForgeError("this exam was not handed out as official evals: run exam-export, then the command it prints")
+    given = read_json(path)
+    now = case_files(Path(given["plugin"]))
+    changed = sorted(f for f in given["files"].keys() | now.keys() if given["files"].get(f) != now.get(f))
+    if changed:
+        raise ForgeError(f"eval cases changed after the hand-out: {' '.join(changed)}; run exam-export and the eval again")
+    ran = [str(p.get("path")) for p in (read_json(result).get("suite") or {}).get("plugins") or [] if isinstance(p, dict)]
+    if ran and given["plugin"] not in [str(Path(p).resolve()) for p in ran]:
+        raise ForgeError(f"{Path(result).name} is the result of another plugin: {', '.join(Path(p).name for p in ran)}")
+
+
 def export(ws, plugin):
     """Hand the exam out as official eval cases. The baseline arm answers the same question without the plugin."""
     lock(ws, "official evals")  # first: it checks the ids that become folder names
     write_cases(ws, plugin)
+    write_json(ws.exam / "cases.json", {"plugin": str(plugin.resolve()), "files": case_files(plugin)})
     result, results = shlex.quote(str(ws.exam / "result.json")), shlex.quote(str(ws.exam / "results"))
     # By default the results land in the plugin. They hold every key and must not ship, nor lie where an expert can read them.
     return (f"{len(load(ws))} cases in {plugin / 'evals'}; run, then score:\n"
@@ -349,7 +371,8 @@ def lock(ws, way):
     text, ok = check(ws)
     if not ok:
         raise ForgeError(f"the exam may not be handed out yet:\n{text}")
-    (ws.exam / "scored.json").unlink(missing_ok=True)
+    for old in ("scored.json", "cases.json"):
+        (ws.exam / old).unlink(missing_ok=True)
     write_json(ws.exam / "locked.json", fingerprints(ws))
     record(ws, "hand-out", way=way, keys=fingerprints(ws))
 
@@ -432,6 +455,8 @@ def score(ws, result, expert="a", by=None):
     # Every file between the hand-out and the grades must be newer than the hand-out, or old answers would pass.
     for given in [Path(result)] if result else [*sorted(ws.exam.glob("grades*.jsonl")), *sorted(ws.exam.glob("answers-*.md"))]:
         check_lock(ws, qs, given)
+    if result:
+        check_cases(ws, result)
     ok, lines, notes = True, [], []
     text, fit = check(ws)
     if not fit:
