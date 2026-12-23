@@ -122,7 +122,8 @@ class Atoms(ForgeCase):
         self.assertTrue(digest.check_atoms(self.ws)[1], "plain statements of low value need no second reader")
 
     def test_a_sheet_shows_the_code_below_the_quote(self):
-        source = digest.passage(list(digest.paragraphs("Far above.\n\nIntro.\n\nIndex only the open rows.\n\nExample 2.\n\n```\n\nCREATE INDEX a;\n\nCREATE INDEX b;\n```\n\nFar below.")), "Index only the open rows", around=2)
+        source = digest.passage(list(digest.paragraphs("Far above.\n\nIntro.\n\nIndex only the open rows.\n\nExample 2.\n\nSuppose a table.\n\n```\n\nCREATE INDEX a;\n\nCREATE INDEX b;\n```\n\nFar below.")), "Index only the open rows", around=1)
+        self.assertNotIn("Far above", source)
         self.assertIn("CREATE INDEX b;", source)
         self.assertNotIn("Far below", source)
 

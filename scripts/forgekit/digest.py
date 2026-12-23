@@ -187,12 +187,15 @@ HEDGED = re.compile(r"\b(?:can|could|may|might|usually|often|typically|generally
 
 
 def passage(parts, quote, around=0):
-    """The parts of a text that hold the quote, with `around` parts on each side; all of them if they cannot be told."""
+    """The parts of a text that hold the quote, with `around` parts on each side and code that follows soon; all of them if they cannot be told."""
     quote = norm(quote)
     for size in range(1, 5):
         for i in range(len(parts) - size + 1):
             if quote in norm(" ".join(parts[i:i + size])):
-                return "\n\n".join(parts[max(0, i - around):i + size + around])
+                end = i + size + around
+                if around:  # an example often follows its rule after a title and an introduction
+                    end = next((k + 1 for k in range(end, min(end + 3, len(parts))) if parts[k].lstrip().startswith(("```", "~~~"))), end)
+                return "\n\n".join(parts[max(0, i - around):end])
     return "\n\n".join(parts)
 
 
@@ -238,7 +241,7 @@ def second_reading(ws, rows, chunks, doubt, save):
         if pid not in done:
             packets.add(pid)
         else:
-            source = passage(list(paragraphs(chunks[a["chunk"]]["text"])), a["quote"], around=2)  # code often stands two paragraphs below
+            source = passage(list(paragraphs(chunks[a["chunk"]]["text"])), a["quote"], around=1)
             sheet.append((f"=== {a['id']} | {pid} | {a['topic']} | FACT{' | look at: ' + why if why else ''}\n{a['text']}", source))
     if save:
         write_sheets(ws, sheet)
