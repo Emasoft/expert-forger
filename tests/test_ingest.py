@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import unittest
 from collections import Counter
+from unittest import mock
 
 from helper import ForgeCase, make_pdf, make_zip
 
@@ -179,6 +180,20 @@ class Formats(ForgeCase):
         self.assertNotIn("Routine Database", "\n".join(convert.drop_running_lines(pages, titles)))
         self.assertIn("Routine Database", "\n".join(convert.drop_running_lines(pages)))
 
+    def test_only_numbers_that_follow_the_page_count_are_page_numbers(self):
+        pages = [f"{chr(97 + n % 26) * 5}{chr(97 + n // 26) * 7}\n{chr(98 + n % 24) * 6}{chr(97 + n // 24)}\n{8192 if n % 3 else 4096}\n{n + 12}" for n in range(30)]
+        removed = Counter()
+        text = "\n".join(convert.drop_running_lines(pages, None, removed))
+        self.assertEqual(text.count("8192") + text.count("4096"), 30)
+        self.assertNotRegex(text, r"(?m)^(2[0-9]|3[0-9]|1[2-9]|4[01])$")
+        self.assertEqual(removed, {"page number": 30})
+        roman = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii"]
+        self.assertEqual([convert.number_of(r) for r in roman], list(range(1, 13)))
+
+    def test_a_line_on_four_of_ten_pages_stays(self):
+        pages = [f"{chr(97 + n) * 9}\nmiddle\n{'Reserved' if n % 3 == 0 else chr(107 + n) * 8}" for n in range(10)]
+        self.assertEqual("\n".join(convert.drop_running_lines(pages)).count("Reserved"), 4)
+
     def test_a_fragment_of_a_title_is_not_a_header(self):
         titles = {"postgresql error codes", "additional supplied modules"}
         self.assertEqual([convert.is_title(w, titles) for w in ("error", "additional supplied", "supplied modules", "error codes", "postgresql error codes", "modules")],
@@ -254,6 +269,62 @@ class Collecting(ForgeCase):
         rows = sources.discover_local(["postgres", "vacuum"], [self.tmp / "skills"], 10).split("\n")
         self.assertIn("pg-tuning", rows[1])
         self.assertIn("other", rows[2])
+
+
+class GitHub(ForgeCase):
+    def setUp(self):
+        super().setUp()
+        repo = self.tmp / "remote/owner/skills"
+        write_text(repo / "LICENSE", "MIT License\n")
+        write_text(repo / "pg/SKILL.md", "---\nname: pg\ndescription: Tune it\n---\n# PG\n\nPartial indexes suit sparse predicates.")
+        write_text(repo / "src/engine.c", "int main;")
+        os.symlink("/etc/hosts", repo / "pg/notes.md")
+        git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
+        for args in (["init", "-q", "-b", "main"], ["add", "LICENSE", "pg", "src"], ["commit", "-q", "-m", "x"]):
+            subprocess.run([*git, *args], check=True, capture_output=True, timeout=60)
+        # Every github.com address leads to the local folder, so the test needs no network.
+        env = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{self.tmp}/remote/.insteadOf", "GIT_CONFIG_VALUE_0": "https://github.com/"}
+        patch = mock.patch.dict(os.environ, env)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_a_folder_is_added_with_provenance_and_without_links(self):
+        sources.add_github(self.ws, "https://github.com/owner/skills", "pg", None, {})
+        row = read_jsonl(self.ws.sources_db)[0]
+        self.assertEqual((row["kind"], row["license"], row["reuse"]), ("skill", "MIT", "verbatim"))
+        self.assertRegex(row["commit"], r"^[0-9a-f]{40}$")
+        self.assertRegex(row["date"], r"^\d{4}-\d\d-\d\d$")
+        self.assertIn(row["commit"], row["origin"])
+        notes = self.ws.sources / row["sid"] / "notes.md"
+        self.assertFalse(notes.is_symlink())
+        self.assertNotIn("localhost", notes.read_text() if notes.exists() else "")
+
+    def test_a_whole_repository_brings_documents_and_skills_only(self):
+        sources.add_github(self.ws, "owner/skills", None, None, {})
+        files = {str(p.relative_to(self.ws.sources)).split("/", 1)[1] for p in self.ws.sources.rglob("*") if p.is_file()}
+        self.assertIn("pg/SKILL.md", files)
+        self.assertNotIn("src/engine.c", files)
+
+    def test_bad_addresses_and_paths_are_refused(self):
+        for slug, sub in (("owner/skills", "../../etc"), ("owner/skills", "/etc"), ("-x/skills", None), ("a b/c", None), ("owner/skills", "missing")):
+            with self.assertRaises(ForgeError, msg=(slug, sub)):
+                sources.add_github(self.ws, slug, sub, None, {})
+
+    def test_search_relaxes_the_query_and_groups_copies(self):
+        asked = []
+
+        def gh(args):
+            asked.append(args)
+            if args[1] == "code":
+                return [{"repository": {"nameWithOwner": f"u{n}/r"}, "path": "x/pg-tuning/SKILL.md"} for n in range(3)]
+            words = args[2:args.index("--sort")]
+            return [] if len(words) > 1 else [{"fullName": "o/r", "description": "d", "stargazersCount": 5, "license": None, "updatedAt": "2026-01-01T00:00:00Z"}]
+
+        with mock.patch.object(sources, "gh", gh):
+            text = sources.discover_github(["postgres", "tuning", "skill"], 10)
+        self.assertIn("these match: postgres", text)
+        self.assertIn("(3 copies", text)
+        self.assertEqual(sum(a[1] == "repos" for a in asked), 3)
 
 
 class Gate(unittest.TestCase):

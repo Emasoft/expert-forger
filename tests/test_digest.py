@@ -1,10 +1,12 @@
 """Nothing is invented and nothing is lost between the corpus and the merged topics (TRDD-HI85RPPQ)."""
+import contextlib
+import io
 import json
 import unittest
 
 from helper import ForgeCase
 
-from forgekit import audit, digest
+from forgekit import audit, cli, digest
 from forgekit.core import ForgeError, read_json, read_jsonl, write_text
 
 TEXT = ("# Vacuum\n\nThe autovacuum scale factor of 0.2 is too high for tables over 100M rows; set it to 0.01 on each large table.\n\n"
@@ -126,6 +128,15 @@ class Merge(ForgeCase):
         self.assertLess(text.index(self.one), text.index(self.two))
         self.assertIn(f"{self.one} vs {self.two}", text)
 
+    def test_conflict_marks(self):
+        def pair(a, b):
+            return bool(digest.conflicts([{"id": "a1", "text": a}, {"id": "a2", "text": b}]))
+
+        self.assertTrue(pair("Set idle_session_timeout to 60s as a session setting.", "End idle sessions after 30 seconds with idle_session_timeout set to 30s."))
+        self.assertTrue(pair("Use a partial index for sparse predicates.", "Never use a partial index for sparse predicates."))
+        self.assertFalse(pair("Set statement_timeout to 30s as a recommended session setting.", "Set lock_timeout to 10s as a recommended session setting."))
+        self.assertFalse(pair("Autovacuum never issues VACUUM FULL because it aims at steady disk usage.", "Routine vacuuming aims for steady disk usage between runs."))
+
     def test_every_atom_needs_a_fate(self):
         good = f"# Vacuum\n\nSet the scale factor to 0.01. <!-- a:{self.one} -->\n"
         self.assertIn("neither cited nor dropped", self.merged(good)[0])
@@ -165,6 +176,15 @@ class Progress(ForgeCase):
         digest.topic_packets(self.ws, 18000)
         audit.status(self.ws)
         self.assertIn("NEXT MERGE", audit.status(self.ws))
+
+    def test_next_step_names_the_chosen_workspace(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            cli.main(["-w", str(self.ws.root), "status"])
+        self.assertIn("NEXT SOURCES", out.getvalue())
+        self.add("pg.md", TEXT)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            cli.main(["-w", str(self.ws.root), "status"])
+        self.assertIn(f"scripts/expert-forge\" -w \"{self.ws.root}\" ingest", out.getvalue())
 
     def test_loop_limit(self):
         self.assertEqual([audit.bump(self.ws, "MERGE")[1] for _ in range(4)], [True, True, True, False])

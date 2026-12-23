@@ -109,10 +109,11 @@ def run(a):
     return steps[c]()
 
 
-def runnable(text):
-    """Print commands as they can be typed: the bare name is not on PATH."""
+def runnable(text, workspace):
+    """Print commands as they can be typed: the bare name is not on PATH, and a chosen workspace must be named again."""
     script = Path(__file__).resolve().parent.parent / "expert-forge"
-    return re.sub(r"\bexpert-forge (?=[a-z])", lambda m: f"\"{script}\" ", text)
+    chosen = f" -w \"{workspace}\"" if workspace else ""
+    return re.sub(r"\bexpert-forge (?=[a-z])", lambda m: f"\"{script}\"{chosen} ", text)
 
 
 def main(argv=None):
@@ -120,7 +121,7 @@ def main(argv=None):
     try:
         text, ok = run(args)
     except ForgeError as e:
-        print(f"error: {runnable(str(e))}", file=sys.stderr)
+        print(f"error: {runnable(str(e), args.workspace)}", file=sys.stderr)
         return 2
-    print(runnable(text) if args.cmd in ("status", "init", "exam-export") else text)
+    print(runnable(text, args.workspace) if args.cmd in ("status", "init", "exam-export") else text)
     return 0 if ok else 1

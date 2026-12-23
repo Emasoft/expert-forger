@@ -1,10 +1,10 @@
 ---
 trdd-id: DY37YKYT
 title: Restore the capabilities the agents claim (skills, delegation, arguments)
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T00:34:47+0100
-updated: 2026-12-23T03:02:34+0100
+updated: 2026-12-23T03:20:18+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -15,7 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T00:34:47+0100
-implementation-commits: [2638cec, bdf82eb, 499870c]
+implementation-commits: [2638cec, bdf82eb, 499870c, 9bcf083]
 ---
 
 # Restore the capabilities the agents claim (skills, delegation, arguments)
@@ -39,9 +39,14 @@ Give the orchestrator `Skill` and `Agent`; use `$ARGUMENTS`/`$0` in commands; re
 - [x] No command uses a 1-based argument
 - [x] `claude plugin validate` reports no inlineShell entry
 - [x] The validator has a failing test for each defect above
-- [ ] Live session with the plugin loaded: the command runs, the hook refuses a corpus script, the agent loads a skill and starts a worker
+- [x] Live session with the plugin loaded: the command runs, the hook refuses a corpus script, the agent loads a skill and starts a worker
 
 ## Approval log
 
 - 2026-12-23T00:34:47+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-23T01:36:48+0100 — column → dev by user.
+- 2026-12-23T03:20:18+0100 — COMPLETE by main-agent@expert-forger. all criteria proven, the last one live.
+
+## Verification
+
+Live tests on 2026-12-23 with the plugin loaded: /forge-status ran the command by its full path; the hook refused a corpus script with its own message; the agent had forge-router preloaded, loaded forge-digest with the Skill tool and started forge-digester, which wrote its file. Not tested: whether the allowed-tools rule of /forge-status matches outside auto mode.

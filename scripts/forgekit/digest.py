@@ -3,7 +3,7 @@ import json
 import re
 from collections import Counter, defaultdict
 
-from .core import (NAME, ForgeError, append_jsonl, content_words, short_hash, longest_run, norm, numbers, read_json, read_jsonl,
+from .core import (NAME, NUMBER, ForgeError, append_jsonl, content_words, short_hash, longest_run, norm, numbers, read_json, read_jsonl,
                    read_map, tokens, write_json, write_jsonl, write_text)
 from .sources import RANK
 
@@ -285,18 +285,30 @@ def audit_list(ws, share):
 
 # ---------------------------------------------------------------- topics
 
+IDENTIFIER = re.compile(r"\b[A-Za-z]\w*_\w+\b|\b[a-z]+[A-Z]\w*\b|\b\w+(?=\(\))|--[a-z][\w-]+")
+NEGATED = re.compile(r"\b(not|never|no longer|deprecated|removed|avoid|don't)\b", re.I)
+
+
 def conflicts(atoms):
-    """Pairs about the same thing with different numbers or opposite polarity: a person or a rank must decide."""
+    """Pairs that may contradict each other, for the merger to decide.
+
+    The strong sign is the same setting or function named with different values. Otherwise two statements must say
+    nearly the same with other numbers, or with the opposite sense.
+    """
     out = []
-    data = [(a, content_words(a["text"]), numbers(a["text"]), bool(re.search(r"\b(not|never|no longer|deprecated|removed|avoid|don't)\b", a["text"], re.I)))
-            for a in atoms]
-    for i, (a, wa, na, xa) in enumerate(data):
-        for b, wb, nb, xb in data[i + 1:]:
-            both = len(wa & wb)
-            if both >= 3 and both / max(len(wa), len(wb)) >= 0.6 and ((na and nb and na != nb) or xa != xb):
+    data = [(a, set(IDENTIFIER.findall(a["text"])), content_words(a["text"]), set(NUMBER.findall(a["text"])), bool(NEGATED.search(a["text"]))) for a in atoms]
+    for i, (a, ia, wa, na, xa) in enumerate(data):
+        for b, ib, wb, nb, xb in data[i + 1:]:
+            alike = len(wa & wb) / max(len(wa), len(wb), 1)
+            if ia and ib and not ia & ib:
+                continue  # the same sentence about two different settings
+            values = bool(na and nb and not na & nb)
+            if values and (ia and ia == ib or alike >= 0.6) or xa != xb and alike >= 0.7:
                 out.append((a["id"], b["id"]))
     return out
 
+
+# ---------------------------------------------------------------- topic packets
 
 def topic_packets(ws, size):
     """One packet per topic with every atom from every source, ranked by authority, conflicts marked."""

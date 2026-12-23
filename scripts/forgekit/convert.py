@@ -245,6 +245,15 @@ def active_titles(pages, titles):
     return out
 
 
+def number_of(line):
+    """The value of a line that is one arabic or roman number."""
+    text = line.strip().lower()
+    if text.isdigit():
+        return int(text)
+    values = [{"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}[ch] for ch in text]
+    return sum(-v if v < max(values[i:]) else v for i, v in enumerate(values))
+
+
 def drop_running_lines(pages, titles=None, removed=None):
     """Remove headers and footers: short lines at the edge of a page that repeat on nearby pages.
 
@@ -265,6 +274,7 @@ def drop_running_lines(pages, titles=None, removed=None):
     keys = [{i: key(lines[i]) for i in edges(lines)} for lines in split]
     sets = [set(k.values()) for k in keys]
     total = Counter(k for s in sets for k in s)
+    gaps = [{number_of(lines[i]) - n for i, k in ks.items() if k == "#"} for n, (lines, ks) in enumerate(zip(split, keys))]
     force = active_titles(len(pages), titles) if titles else None
     out = []
     for n, lines in enumerate(split):
@@ -273,10 +283,12 @@ def drop_running_lines(pages, titles=None, removed=None):
         def running(i):
             k = keys[n][i]
             if k == "#":
-                return True
+                # A page number keeps its distance to the page count; a table value such as 8192 does not.
+                gap = number_of(lines[i]) - n
+                return sum(gap in g for g in gaps[max(0, n - 6):n + 7]) >= 3
             if sum(c.isalpha() for c in k) < 4 or len(k) >= 90 or lines[i].startswith("#"):  # placed titles stay
                 return False
-            if total[k] >= max(4, len(pages) * 0.3):
+            if total[k] >= max(6, len(pages) * 0.3):
                 return True
             # Without an outline nothing confirms that a repeated line is a header, and noise is better than loss.
             words = LABEL.sub("", " ".join(re.findall(r"\w+", lines[i].lower())))
@@ -284,7 +296,7 @@ def drop_running_lines(pages, titles=None, removed=None):
 
         gone = {i for i in keys[n] if running(i)}
         if removed is not None:
-            removed.update(keys[n][i] for i in gone if keys[n][i] != "#")
+            removed.update("page number" if keys[n][i] == "#" else keys[n][i] for i in gone)
         out.append("\n".join(l for i, l in enumerate(lines) if i not in gone))
     return out
 
