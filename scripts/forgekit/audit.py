@@ -91,8 +91,9 @@ def newest(path):
 
 
 def edited(plugin):
-    """Last change to what the expert is made of. The audit and the exam cases are results, not parts of it."""
-    return max((p.stat().st_mtime for p in plugin.rglob("*") if p.is_file() and p.name != "AUDIT.md" and "evals" not in p.relative_to(plugin).parts), default=0)
+    """Last change to what the expert is made of. README, audit and exam cases are for people and for the exam, not parts of it."""
+    aside = {plugin / "README.md", plugin / "AUDIT.md"}
+    return max((p.stat().st_mtime for p in plugin.rglob("*") if p.is_file() and p not in aside and "evals" not in p.relative_to(plugin).parts), default=0)
 
 
 def examined(ws, plugin):
@@ -196,7 +197,8 @@ def audit(ws, plugin):
     cases = ship_cases(ws, plugin)
     if cases:
         out += ["", "## Repeat the exam", "", f"`evals/` holds the exam: {cases} questions with their keys. This runs each question once with and once without the plugin, on your account. "
-                "Start it in the folder that contains the plugin:", "", "```bash", f"claude plugin eval ./{plugin.name} --runs 1 --max-cost-usd 5 --no-publish", "```"]
+                "Start it in the folder that contains the plugin. The results hold the keys too, so keep them out of the plugin:", "", "```bash",
+                f"claude plugin eval ./{plugin.name} --output-dir ./{plugin.name}-eval-results --runs 1 --max-cost-usd 5 --no-publish", "```"]
     dropped = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in ws.merged.glob("*.dropped.tsv"))
     out += ["", "## Knowledge", "",
             f"- Sources used {sum(not r.get('skip') for r in src)}, skipped {sum(bool(r.get('skip')) for r in src)}.",

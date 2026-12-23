@@ -349,6 +349,9 @@ class Exam(Built):
         self.assertTrue(audit.examined(self.ws, self.out))
         audit.audit(self.ws, self.out)
         self.assertTrue(audit.examined(self.ws, self.out), "writing the audit is not an edit of the expert")
+        later = (self.ws.exam / "locked.json").stat().st_mtime + 5
+        os.utime(self.out / "README.md", (later, later))
+        self.assertTrue(audit.examined(self.ws, self.out), "the expert never reads its README")
         self.assertIn("gain +50%", (self.out / "AUDIT.md").read_text())
         later = (self.ws.exam / "locked.json").stat().st_mtime + 5
         os.utime(self.out / "agents/pg-expert.md", (later, later))
@@ -499,7 +502,7 @@ class Exam(Built):
         grader = self.out / "evals/exam-q1/graders/answer.md"
         os.utime(grader, (1000, 1000))
         audit.audit(self.ws, self.out)
-        self.assertIn("claude plugin eval ./pg-expert ", (self.out / "AUDIT.md").read_text())
+        self.assertIn("claude plugin eval ./pg-expert --output-dir ./pg-expert-eval-results ", (self.out / "AUDIT.md").read_text(), "results hold the keys")
         self.assertEqual(grader.stat().st_mtime, 1000)
 
     def test_no_eval_command_without_cases(self):
