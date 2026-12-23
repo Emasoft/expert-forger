@@ -1,10 +1,10 @@
 ---
 trdd-id: U1V2D25E
 title: Cut worker cost and state the real price of a forge
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T11:49:42+0100
-updated: 2026-12-23T18:41:54+0100
+updated: 2026-12-24T00:36:08+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -38,3 +38,9 @@ Set `omitClaudeMd: true` on the five workers, measure one packet with the plugin
 ## Approval log
 
 - 2026-12-23T11:49:42+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T00:31:15+0100 — column → dev by main-agent@expert-forger.
+
+## Notes
+
+- 2026-12-24, effort of the digester, one run each on two packets of the SQLite trial (17,242 tokens as files), first pass only. Default 184,000 weighted tokens, 185 accepted statements, 81 of high value; low 147,000, 161, 64; medium 230,000, 215, 74. Of the 81 high-value statements of the default run, 68 have a counterpart in the low run and 71 in the medium run (half of the words in common, same chunk), so runs differ by about that much anyway. Low saves a fifth of the digest, a small part of a run, and marks fewer statements as high. Decision: no effort field. The thinking share is 51,000 of 75,000 output tokens at the default.
+- Under way on the branch work/next: packets prints the expected use, and expert-forge ceiling holds packets and status before the workers start. It limits an estimate of the work that waits, not the real use. The constants (18 per token of text, 30,000 per topic, 1.5 million for the rest) are provisional and too low against the trial; set them when the whole run is measured. Still to do: forge-router and README, and the reader test.
