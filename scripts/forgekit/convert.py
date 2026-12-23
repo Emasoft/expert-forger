@@ -223,6 +223,15 @@ def ocr_page(path, page, lang):
         return r.stdout if r.returncode == 0 else ""
 
 
+LABEL = re.compile(r"^(?:(?:chapter|part|appendix|section|capitolo|parte|appendice|kapitel|chapitre) \w+ |(?:\d+ )+)")
+
+
+def is_title(words, titles):
+    """The whole title, or one line of a wrapped title: its start or end, at least two words long."""
+    part = " " in words
+    return any(words == t or part and (t.startswith(words + " ") or t.endswith(" " + words)) for t in titles)
+
+
 def active_titles(pages, titles):
     """For each page, the titles in force on it: the open chapter, section and so on, plus those that start there."""
     out, chain = [], {}
@@ -232,15 +241,15 @@ def active_titles(pages, titles):
             chain = {k: v for k, v in chain.items() if k < level}
             chain[level] = title
             here.append(title)
-        out.append(" | ".join(" ".join(re.findall(r"\w+", t.lower())) for t in here))
+        out.append({LABEL.sub("", " ".join(re.findall(r"\w+", t.lower()))) for t in here})
     return out
 
 
 def drop_running_lines(pages, titles=None, removed=None):
     """Remove headers and footers: short lines at the edge of a page that repeat on nearby pages.
 
-    Repetition alone is not proof: a table that runs over many pages repeats its cells at the edges too. With an
-    outline, a line must also be part of a title in force on that page, or stand on a third of all pages.
+    Repetition alone is not proof: a table that runs over many pages repeats its cells at the edges too. A line must
+    also be a title in force on that page, which needs an outline, or stand on a third of all pages.
     """
     if len(pages) < 6:
         return pages
@@ -269,10 +278,9 @@ def drop_running_lines(pages, titles=None, removed=None):
                 return False
             if total[k] >= max(4, len(pages) * 0.3):
                 return True
-            words = " ".join(re.findall(r"\w+", lines[i].lower()))
-            if force:
-                return sum(k in s for s in near) >= 2 and re.search(rf"\b{re.escape(words)}\b", force[n]) is not None
-            return sum(k in s for s in near) >= 5
+            # Without an outline nothing confirms that a repeated line is a header, and noise is better than loss.
+            words = LABEL.sub("", " ".join(re.findall(r"\w+", lines[i].lower())))
+            return bool(force) and sum(k in s for s in near) >= 2 and is_title(words, force[n])
 
         gone = {i for i in keys[n] if running(i)}
         if removed is not None:

@@ -16,6 +16,7 @@ expert-forge outline --depth 2   # structure and tokens, no text
 expert-forge scope "Chapter 1[89]|Acknowledg|^index" "not about tuning" --source s1a2b3
 ```
 - `GAP` lines are files nobody could read. Fix what you can (an OCR language, another edition), and leave the rest: the audit lists them.
+- `NOTE` lines say how a file was read. `no outline: headings guessed` means that section names are uncertain: look at `outline` before you scope that file by heading.
 - `GATE withheld` lines are passages that tried to steer the reader. Look at `gate-report.jsonl` if a source has many. Do not restore them.
 - Exclude by heading what cannot serve any topic. Scope is recorded with its reason.
 

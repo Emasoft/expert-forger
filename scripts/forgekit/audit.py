@@ -171,6 +171,7 @@ def audit(ws, plugin):
     out += [f"| {t['title']} | {t['priority']} | {count[t['topic']] or 'NONE'} |" for t in topics]
     gaps = [f"- Topic without knowledge: {t['title']} ({t['priority']})" for t in topics if not count[t["topic"]]]
     gaps += [f"- File not used ({r['status']}): {r['file']}: {'; '.join(r['notes'])}" for r in report if r["status"] != "read"]
+    gaps += [f"- How a file was read: {r['file']}: {'; '.join(r['notes'])}" for r in report if r["status"] == "read" and r["notes"]]
     gaps += [f"- Source skipped: {r['origin'] if r['origin'].startswith('http') else 'local file'}: {r['skip']}" for r in src if r.get("skip")]
     gaps += [f"- Out of scope by choice: {r['pattern']}: {r['reason']}" for r in read_jsonl(ws.scope)]
     gaps += [f"- Check did not run: {k}: {c['detail']}" for k, c in results.items() if c["exit"] in ("UNAVAILABLE", "TIMEOUT", "SKIPPED")]

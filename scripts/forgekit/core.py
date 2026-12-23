@@ -65,7 +65,7 @@ def find_workspace(given):
     if len(found) == 1:
         return Workspace(found[0])
     if not found:
-        raise ForgeError("no workspace under ./forge; run: expert-forge init <name> --subject '...'")
+        raise ForgeError("no workspace under ./forge; start with /expert-forger:forge <subject>, or: expert-forge init <name> --subject '...'")
     raise ForgeError("several workspaces, pass -w: " + ", ".join(map(str, found)))
 
 

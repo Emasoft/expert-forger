@@ -202,6 +202,10 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
     lines += [f"GAP {r['sid']}/{r['file']}: {r['status']} {'; '.join(r['notes'])}" for r in bad[:20]]
     if len(bad) > 20:
         lines.append(f"GAP {len(bad) - 20} more in {ws.ingest_report.name}")
+    noted = [r for r in report if r["status"] == "read" and r["notes"]]
+    lines += [f"NOTE {r['sid']}/{r['file']}: {'; '.join(r['notes'])}" for r in noted[:20]]
+    if len(noted) > 20:
+        lines.append(f"NOTE {len(noted) - 20} more in {ws.ingest_report.name}")
     counts = {}
     for g in gate:
         counts[(g["action"], g["rule"])] = counts.get((g["action"], g["rule"]), 0) + 1

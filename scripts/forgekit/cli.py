@@ -1,5 +1,6 @@
 """expert-forge: one command per step. Exit 0 = passed, 1 = a check failed, 2 = the step could not run."""
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -108,11 +109,18 @@ def run(a):
     return steps[c]()
 
 
+def runnable(text):
+    """Print commands as they can be typed: the bare name is not on PATH."""
+    script = Path(__file__).resolve().parent.parent / "expert-forge"
+    return re.sub(r"\bexpert-forge (?=[a-z])", lambda m: f"\"{script}\" ", text)
+
+
 def main(argv=None):
+    args = build().parse_args(argv)
     try:
-        text, ok = run(build().parse_args(argv))
+        text, ok = run(args)
     except ForgeError as e:
-        print(f"error: {e}", file=sys.stderr)
+        print(f"error: {runnable(str(e))}", file=sys.stderr)
         return 2
-    print(text)
+    print(runnable(text) if args.cmd in ("status", "init", "exam-export") else text)
     return 0 if ok else 1

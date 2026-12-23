@@ -1,4 +1,5 @@
 """Ingestion keeps knowledge whole and refuses what must not enter (TRDD-BZJKBEMO, TRDD-TB8DC69N, TRDD-DEYY0CXF)."""
+import json
 import os
 import shutil
 import subprocess
@@ -7,7 +8,7 @@ from collections import Counter
 
 from helper import ForgeCase, make_pdf, make_zip
 
-from forgekit import convert, gate, ingest, sources
+from forgekit import audit, convert, digest, gate, ingest, sources
 from forgekit.core import ForgeError, read_jsonl, write_text
 
 GUIDE = """# Setup
@@ -116,6 +117,16 @@ class Formats(ForgeCase):
             convert.convert(f)
 
     @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext")
+    def test_notes_on_a_read_file_reach_the_user_and_the_audit(self):
+        (self.tmp / "in").mkdir()
+        make_pdf(self.tmp / "in/plain.pdf", ["A page about vacuum that has text but no bookmarks at all."])
+        sources.add(self.ws, str(self.tmp / "in/plain.pdf"), {})
+        self.assertIn("NOTE", self.ingest()[0])
+        write_text(self.ws.out / "pg/README.md", "x")
+        audit.audit(self.ws, self.ws.out / "pg")
+        self.assertIn("plain.pdf: no outline: headings guessed", (self.ws.out / "pg/AUDIT.md").read_text())
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext")
     def test_pdf_pages_headers_and_headings(self):
         body = "Autovacuum removes dead rows and keeps the statistics of page number {} current for the planner."
         pages = [f"The Big Book    {i}\n \n{'Chapter 3 Vacuum' if i == 4 else 'Plain text line'}\n \n{body.format(i * 111)}" for i in range(1, 9)]
@@ -161,9 +172,17 @@ class Formats(ForgeCase):
         page = convert.place_bookmarks("intro\n24.1. Routine\nVacuuming\nbody\nmore", [(2, "24.1. Routine Vacuuming"), (3, "Only in the outline")])
         self.assertEqual(page, "intro\n## 24.1. Routine Vacuuming\n### Only in the outline\nbody\nmore")
 
-    def test_header_of_a_chapter_is_removed(self):
-        pages = [f"{'Routine Database' if n > 20 else 'Installation'}\nMaintenance {n}\nUnique sentence number {'abcdefghij'[n % 10] * 5}{'klmnopqrst'[n // 10] * 5}.\nend {n}" for n in range(1, 41)]
-        self.assertNotIn("Routine Database", "\n".join(convert.drop_running_lines(pages)))
+    def test_header_of_a_chapter_is_removed_only_when_an_outline_confirms_it(self):
+        pages = [f"{'Routine Database' if n > 20 else 'Installation'}\nMaintenance {n}\nUnique sentence number {'abcdefghij'[n % 10] * 5}{'klmnopqrst'[n // 10] * 5}.\nend {n}" for n in range(1, 81)]
+        pages = [p if n < 40 else f"{chr(97 + n % 26) * 5}{chr(97 + n // 26) * 6}" for n, p in enumerate(pages)]
+        titles = {21: [(1, "Chapter 24. Routine Database Maintenance")]}
+        self.assertNotIn("Routine Database", "\n".join(convert.drop_running_lines(pages, titles)))
+        self.assertIn("Routine Database", "\n".join(convert.drop_running_lines(pages)))
+
+    def test_a_fragment_of_a_title_is_not_a_header(self):
+        titles = {"postgresql error codes", "additional supplied modules"}
+        self.assertEqual([convert.is_title(w, titles) for w in ("error", "additional supplied", "supplied modules", "error codes", "postgresql error codes", "modules")],
+                         [False, True, True, True, True, False])
 
     def test_repeated_table_cells_and_titles_are_not_headers(self):
         titles = {1: [(1, "Appendix C. SQL Keywords")], 20: [(2, "Notes")]}
@@ -183,6 +202,7 @@ class Formats(ForgeCase):
         sources.add(self.ws, str(self.tmp / "in"), {})
         text, chunks = self.ingest()
         self.assertIn("GAP", text)
+        self.assertNotIn("NOTE", text)
         self.assertEqual(len(chunks), 1)
 
 
@@ -198,6 +218,25 @@ class Collecting(ForgeCase):
         self.assertIn("symlink", out)
         _, chunks = self.ingest()
         self.assertEqual([c["file"] for c in chunks], ["a.md"])
+
+    def test_outline_shows_structure_and_cost_without_text(self):
+        self.add("m.md", GUIDE, title="Mobile guide")
+        self.ingest(limit=30)
+        text = digest.outline(self.ws, 2)
+        self.assertIn("Mobile guide", text)
+        self.assertRegex(text, r"Setup > Cookie authentication: \d+|Setup: \d+")
+        self.assertNotIn("HttpOnly", text)
+
+    def test_coverage_is_reported_per_topic_and_source_kind(self):
+        self.add("m.md", "# V\n\nVacuum removes dead rows and keeps the visibility map current.", kind="book")
+        c = self.ingest()[1][0]
+        self.packets()
+        write_text(self.ws.atom_files / "p001.jsonl", json.dumps({"chunk": c["id"], "topic": "vacuum", "type": "fact", "value": "high",
+                   "text": "Vacuum removes dead rows.", "quote": "Vacuum removes dead rows"}))
+        digest.check_atoms(self.ws)
+        text, _ = digest.topic_packets(self.ws, 9000)
+        self.assertIn("vacuum\tcore\t1\t1\tbook", text)
+        self.assertIn("GAPS (no knowledge found, add sources or change the map): indexes (common)", text)
 
     def test_licence_decides_reuse(self):
         for licence, mode in {"MIT": "verbatim", "CC-BY-SA-4.0": "verbatim", "GPL-3.0": "summarize", "CC-BY-NC-4.0": "summarize",
