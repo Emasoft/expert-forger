@@ -13,7 +13,7 @@ from pathlib import Path
 
 from helper import ROOT, ForgeCase
 
-from forgekit import audit, cli, digest, draft, exam, sources, validate
+from forgekit import audit, cli, digest, draft, exam, practice, sources, validate
 from forgekit.core import ForgeError, log_check, read_jsonl, write_json, write_text
 
 BOOK = ("# Vacuum\n\nDead rows accumulate quietly until the visibility map is stale and every index scan has to visit the heap again, "
@@ -607,7 +607,7 @@ class Exam(Built):
         self.put([{**self.qs[0], "must": ["scale factor of 0.01 on busy tables"]}, self.qs[1]])
         self.scored()
         text = self.audited()
-        self.assertIn("By subagents: 1 run per question and arm; examinees haiku, grader sonnet stand-in, as stated by the forger.", text)
+        self.assertIn("By subagents, knowledge only (the plugin was not loaded): 1 run per question and arm; examinees haiku, grader sonnet stand-in, as stated by the forger.", text)
         self.assertRegex(text, r"- Hand-out 1, \S+, to subagents: 2 questions; no valid score\n- Hand-out 2, \S+, to subagents: 2 questions, question or key changed: q1; passed: uses its corpus: expert 100%")
         self.assertIn("| Vacuum tuning | uses its corpus | 2 | 2 | 1 of 2 |", text)
         self.score_again()
@@ -653,7 +653,7 @@ class Exam(Built):
         text, ok = exam.score(self.ws, None)
         self.assertIn("expert 83% of 2 questions", text)
         self.assertIn("baseline without the plugin 17%; gain +67% on 2 questions", text)
-        self.assertIn("By subagents: 3 runs per question and arm;", self.audited())
+        self.assertIn(": 3 runs per question and arm;", self.audited())
         self.assertIn("| 2 | 1.7 | 0.3 of 2 |", self.audited())
         write_text(self.ws.exam / "answers-b4.md", "## q1\nOne more run.\n")
         with self.assertRaisesRegex(ForgeError, "gradings wait"):  # a run cannot be left out quietly
@@ -701,6 +701,24 @@ class Exam(Built):
         log_check(self.ws, "exam-score", 0, "expert 90% of 20 questions (needs 85%); gain +11% on 19 questions")  # an older version called this a pass
         self.assertFalse(audit.examined(self.ws, self.out))
         self.assertIn("no valid passed exam", self.audited())
+
+    def test_a_third_arm_with_the_raw_sources_is_reported(self):
+        draft.assemble(self.ws, False)
+        self.keys()
+        exam.sheet(self.ws)
+        self.marked(a={"q1": True, "q2": True}, b={"q1": False, "q2": True}, c={"q1": True, "q2": False})
+        with self.assertRaisesRegex(ForgeError, "--sources"):
+            exam.score(self.ws, None)
+        for wrong in ("d", "a"):
+            with self.assertRaisesRegex(ForgeError, "one that had the raw sources"):
+                exam.score(self.ws, None, raw=wrong)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main(["-w", str(self.ws.root), "exam-score", *BY, "--sources", "c"]), 0)
+        said = "against the same model with the raw sources: +50% on 2 questions (95% interval +25% to +25%): gain shown"
+        self.assertIn(said, out.getvalue())
+        self.assertIn("baseline without the plugin 50%", out.getvalue())
+        self.assertIn(said, self.audited())
+        self.assertIn("knowledge only (the plugin was not loaded)", self.audited())
 
     def test_a_score_of_subagents_needs_their_models(self):
         self.scored()
@@ -755,7 +773,7 @@ class Exam(Built):
         grader = self.out / "evals/exam-q1/graders/answer.md"
         os.utime(grader, (1000, 1000))
         audit.audit(self.ws, self.out)
-        self.assertIn("claude plugin eval ./pg-expert --output-dir ./pg-expert-eval-results ", (self.out / "AUDIT.md").read_text(), "results hold the keys")
+        self.assertIn("claude plugin eval ./pg-expert --case 'exam-*' --output-dir ./pg-expert-eval-results ", (self.out / "AUDIT.md").read_text(), "results hold the keys")
         self.assertEqual(grader.stat().st_mtime, 1000)
 
     def test_no_eval_command_without_cases(self):
@@ -790,6 +808,91 @@ class Exam(Built):
         self.assertIn("no valid passed exam", text)
         self.assertIn("Topic without knowledge: Index choice", text)
         self.assertNotIn(str(self.tmp), text)
+
+
+class Practice(Built):
+    """The loaded plugin starts, stays out, and does its tasks (TRDD-PDZSWAJU)."""
+
+    def setUp(self):
+        super().setUp()
+        row = read_jsonl(self.ws.sources_db)[0]
+        write_text(self.ws.sources_db, json.dumps({**row, "kind": "official"}) + "\n")
+        draft.assemble(self.ws, False)
+        self.rows = [{"id": f"{k}-{i}-{w}", "kind": w, "for": n, "prompt": f"My tables grow every night, case {i}. What now?"}
+                     for k, n in (("s", "tune-vacuum"), ("a", "pg-expert")) for i in (1, 2) for w in ("start", "near-miss")]
+        self.rows.append({"id": "set-factor", "kind": "task", "topic": "vacuum", "prompt": "Write the one ALTER TABLE statement that cures this table.", "files": {"stats.txt": "n_dead_tup 9000000\n```\nx\n```"},
+                          "want": r"scale_factor\s*=\s*0\.01", "wrong": r"vacuum\s+full", "solution": "ALTER TABLE t SET (autovacuum_vacuum_scale_factor = 0.01);", "evidence": [self.atom]})
+
+    def put(self, *rows):
+        write_text(self.ws.exam / "practice.jsonl", "".join(json.dumps(r) + "\n" for r in rows or self.rows))
+        return practice.export(self.ws, self.out)
+
+    def test_the_examiner_sees_the_tasks_of_a_skill_but_not_its_description(self):
+        text, ok = practice.export(self.ws, self.out)
+        self.assertFalse(ok)
+        self.assertIn("forge-examiner with the words \"practice\"", text)
+        packet = (self.ws.exam / "practice.md").read_text()
+        self.assertIn("## Skill `tune-vacuum`\n- Vacuum tuning (core, topic `vacuum`): When must autovacuum be tuned?", packet)
+        self.assertNotIn("autovacuum is slow", packet)
+
+    def test_cases_are_written_for_the_official_eval(self):
+        text, ok = self.put()
+        self.assertTrue(ok, text)
+        case = lambda name: self.out / "evals" / f"try-{name}"  # noqa: E731
+        self.assertIn('tool: Skill\ninput_match: \'"skill"\\s*:\\s*"(?:[\\w-]+:)?tune-vacuum"\'\n---', (case("s-1-start") / "graders/choice.md").read_text())
+        self.assertIn("min: 0\nmax: 0\narm: both", (case("s-1-near-miss") / "graders/choice.md").read_text())
+        self.assertIn("tool: Agent", (case("a-1-start") / "graders/choice.md").read_text())
+        self.assertIn("allowed_tools: [Read, Glob, Grep, Skill]", (case("s-1-start") / "prompt.md").read_text())
+        self.assertIn("stats.txt:\n````\nn_dead_tup 9000000\n```\nx\n```\n````", (case("set-factor") / "prompt.md").read_text())
+        self.assertIn("match: not_contains", (case("set-factor") / "graders/wrong.md").read_text())
+        self.assertIn("8 phrases and 1 tasks, 10 agent runs", text)
+        self.assertIn("--tag trigger --ablation none", text)
+        write_text(self.out / "evals/mine/prompt.md", "mine")
+        self.put()
+        self.assertTrue((self.out / "evals/mine/prompt.md").exists())
+
+    def test_weak_cases_are_refused(self):
+        task = self.rows[-1]
+        for change, why in ((self.rows[1:], "tune-vacuum has 1 phrases of kind start, needs 2"), (self.rows[:-1], "core topic vacuum has no task"),
+                            ([{**self.rows[0], "prompt": "Please use tune-vacuum on my tables."}, *self.rows[1:]], "names the skill"),
+                            ([{**self.rows[0], "for": "gone"}, *self.rows[1:]], "must name the agent or one of its skills"),
+                            ([*self.rows[:-1], {**task, "solution": "VACUUM FULL t; scale_factor = 0.01"}], "its own solution does not pass"),
+                            ([*self.rows[:-1], {**task, "want": "("}], "needs a pattern"), ([*self.rows[:-1], {**task, "want": "(?i)scale_factor"}], "needs a pattern"), ([*self.rows[:-1], {**task, "want": "ALTER TABLE"}], "already contains"),
+                            ([*self.rows[:-1], {**task, "evidence": []}], "evidence must name"), ([*self.rows[:-1], {**task, "files": {"../x": "y"}}], "needs a pattern")):
+            with self.subTest(why):
+                text, ok = self.put(*change)
+                self.assertFalse(ok)
+                self.assertIn(why, text)
+        text, ok = self.put(*self.rows[:-1], {"kind": "task", "topic": "vacuum", "missing": "needs a running server"})
+        self.assertTrue(ok, text)
+        self.assertIn("note: no task for vacuum: needs a running server", text)
+
+    def result(self, tag, **scores):
+        path = self.tmp / f"{tag}.json"
+        write_json(path, {"schemaVersion": 1, "partial": False, "cases": [{"name": f"try-{n}", "aggregates": {"score": s, **({"delta": s} if tag == "task" else {})}} for n, s in scores.items()]})
+        return str(path)
+
+    def test_results_reach_the_audit(self):
+        self.put()
+        audit.audit(self.ws, self.out)
+        self.assertIn("Never tried with the plugin loaded", (self.out / "AUDIT.md").read_text())
+        phrases = {r["id"]: 1.0 for r in self.rows[:-1]}
+        triggers, tasks = self.result("trigger", **{**phrases, "s-1-start": 0.0}), self.result("task", **{"set-factor": 1.0})
+        with self.assertRaisesRegex(ForgeError, "no result for set-factor"):
+            practice.score(self.ws, [triggers])
+        text, ok = practice.score(self.ws, [triggers, tasks])
+        self.assertFalse(ok)
+        self.assertIn("started when they should 75% of 4 (needs 80%); stayed out when they should 100% of 4 (needs 80%); did the task 100% of 1 (needs 60%), without the plugin 0%", text)
+        self.assertIn("failed: start s-1-start (tune-vacuum)", text)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["-w", str(self.ws.root), "exam-practice", "--result", self.result("trigger", **phrases), "--result", tasks]), 0)
+        audit.audit(self.ws, self.out)
+        text = (self.out / "AUDIT.md").read_text()
+        self.assertIn("| exam-practice (skills start, tasks done) | 0 | started when they should 100% of 4", text)
+        self.assertNotIn("Never tried with the plugin loaded", text)
+        write_text(self.out / "evals/try-s-1-start/graders/choice.md", "---\ntype: regex\npattern: '.'\n---\n")
+        with self.assertRaisesRegex(ForgeError, "eval cases changed after the hand-out: try-s-1-start"):
+            practice.score(self.ws, [triggers, tasks])
 
 
 class FieldExam(Built):

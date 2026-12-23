@@ -1,6 +1,6 @@
 ---
 name: forge-verify
-description: Check a forged plugin, examine its expert against a baseline, and write the audit. Use at the CHECK, EXAM and AUDIT stages, or to "test my expert agent", "is this plugin safe", "grade the forged plugin".
+description: Check a forged plugin, examine its expert against a baseline, try whether its skills start, and write the audit. Use at the CHECK, EXAM and AUDIT stages, or to "test my expert agent", "is this plugin safe", "grade the forged plugin", "why does my skill not start".
 ---
 
 # Verify the expert
@@ -49,7 +49,17 @@ A run that hits the ceiling gives no score and is still paid. Price one case fir
 3. `expert-forge exam-grade` puts the answers on blind sheets, in mixed order and with control answers among them, and names what to start: two `forge-grader` agents for each sheet, always fresh ones. Run it again when they are done. It voids the work of a grader who failed a control, sends disagreements to a third grader (start that one with model sonnet), and says when the grading is complete. Never correct a verdict file, and never ask a grader to think again: a verdict changed under pressure is worth less than the first.
 4. `expert-forge exam-score --expert a --model haiku --grader "forge-grader, haiku"`. Name the model the examinees really ran on, and who really graded, also when it was a stand-in: the audit repeats it.
 
-## 3. Repair
+**With the raw sources.** Whether digesting was worth it shows a third examinee: "Answer every question in <ws>/exam/sheet.md. You may read <ws>/packets/*.md, nothing else, and use no web tool. Write the answers under the same headings to <ws>/exam/answers-c.md." Then grade as usual and score with `--sources c`. The result is reported, not required.
+
+## 3. Practice
+The exam tests knowledge; way B does not even load the plugin. `expert-forge exam-practice` tries the loaded plugin: do its skills and its agent start on the right phrases, do they stay out of near misses, does it do its tasks?
+1. Run it. It writes `<ws>/exam/practice.md` and names the `forge-examiner` to start with the word "practice".
+2. Run it again. It checks the cases and prints two eval commands. They cost agent runs but no judge: name the ceiling and get a yes first when you can ask.
+3. Run the commands as printed, then the `exam-practice --result ...` line after them.
+
+A skill that does not start needs a better `description` in `plan.json`: the words of the people who have the problem. One that starts too often needs a boundary. Without this step the audit says that the plugin was never tried.
+
+## 4. Repair
 The score names weak topics and failed questions. Find where the answer was lost:
 - not in `merged/<topic>.md`: a digest or source problem; go back to `forge-digest` or `forge-source`;
 - in the reference but not used: routing or skill body; fix the skill, `forge-draft`;
@@ -60,7 +70,7 @@ Fix the cause for the whole topic. Never write the expected answer into the plug
 
 Only `gain shown` is a success. `NOT DECIDED` means the lead can be chance: say that, never "it improves the model by 11%". Its remedy is a new exam with more questions, not another run of the same ones until the number fits. Each further exam also raises the chance that a pass is luck; the audit counts them. `NO GAIN` means the plugin adds less than 10 points on these questions. If they were fair, the honest result is that the model already knew this field, or that the corpus was too basic. `HARM` means the model does better without the plugin: do not hand it over as an expert. Tell the user.
 
-## 4. Audit
+## 5. Audit
 ```bash
 expert-forge audit
 expert-forge check-plugin

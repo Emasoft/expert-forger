@@ -206,7 +206,7 @@ def audit(ws, plugin):
     if cases:
         out += ["", "## Repeat the exam", "", f"`evals/` holds the exam: {cases} questions with their keys. This runs each question once with and once without the plugin, on your account. "
                 "Start it in the folder that contains the plugin. The results hold the keys too, so keep them out of the plugin:", "", "```bash",
-                f"claude plugin eval ./{plugin.name} --output-dir ./{plugin.name}-eval-results --runs 1 --max-cost-usd 5 --no-publish", "```"]
+                f"claude plugin eval ./{plugin.name} --case 'exam-*' --output-dir ./{plugin.name}-eval-results --runs 1 --max-cost-usd 5 --no-publish", "```"]
     dropped = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in ws.merged.glob("*.dropped.tsv"))
     out += ["", "## Knowledge", "",
             f"- Sources used {sum(not r.get('skip') for r in src)}, skipped {sum(bool(r.get('skip')) for r in src)}.",
@@ -240,6 +240,8 @@ def audit(ws, plugin):
         gaps.append("- The expert has no valid passed exam: its competence is unproven.")
     elif not examined(ws, plugin):
         gaps.append("- The plugin was changed after its exam: the score describes an earlier state.")
+    if not any(k.startswith("exam-practice") for k in results):
+        gaps.append("- Never tried with the plugin loaded: whether its skills start when they should, and whether it does its tasks. The exam tests knowledge.")
     if results.get("exam-score") and no_field(ws):
         part = "only in part" if any(not r.get("missing") for r in field_rows(ws)) else "not"
         gaps.append(f"- Knowledge of the field beyond the corpus was {part} examined: {no_field(ws)}")

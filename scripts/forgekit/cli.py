@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import audit, digest, draft, exam, ingest, sources, validate
+from . import audit, digest, draft, exam, ingest, practice, sources, validate
 from .core import ForgeError, find_workspace, log_check
 
 
@@ -55,7 +55,9 @@ def build():
     cmd("exam-grade", "write the sheets for the graders of an exam by subagents, and check what they wrote")
     cmd("exam-export", "write official eval cases", ("plugin", {"nargs": "?"}))
     cmd("exam-score", "score the exam", ("--result", {"help": "aggregate-result.json of claude plugin eval; default: exam/grades.jsonl"}), ("--expert", {"default": "a", "help": "arm of the plugin in grades.jsonl"}),
-        ("--model", {"help": "without --result: the model that both examinees ran on"}), ("--grader", {"help": "without --result: the agent and model that graded"}))
+        ("--model", {"help": "without --result: the model that all examinees ran on"}), ("--grader", {"help": "without --result: the agent and model that graded"}),
+        ("--sources", {"help": "arm that had the raw sources instead of the plugin, if there was one"}))
+    cmd("exam-practice", "try whether the skills start and the tasks are done", ("--result", {"action": "append", "help": "result files of the eval commands it prints"}), ("--plugin", {}))
     cmd("status", "progress and next step")
     cmd("bump", "count a fix loop (limit 3)", ("stage", {}))
     cmd("audit", "write AUDIT.md from the recorded results", ("plugin", {"nargs": "?"}))
@@ -95,7 +97,7 @@ def run(a):
                 if marks is None:  # unfinished work is no refused score
                     raise ForgeError(text)
         try:
-            return logged("exam-score", exam.score(ws, a.result and Path(a.result), a.expert, by))
+            return logged("exam-score", exam.score(ws, a.result and Path(a.result), a.expert, by, a.sources))
         except ForgeError as e:
             log_check(ws, "exam-score", 2, "no valid score: " + str(e).replace(f"{ws.root}/", ""))  # an earlier pass must not stay on record
             exam.record(ws, "refused")
@@ -127,6 +129,7 @@ def run(a):
         "exam-export": lambda: (exam.export(ws, audit.output(ws, a.plugin)), True),
         "exam-grade": lambda: (lambda text, marks, _: (text, marks is not None))(*exam.grading(ws)),
         "exam-score": scored,
+        "exam-practice": lambda: logged("exam-practice (skills start, tasks done)", practice.score(ws, a.result)) if a.result else practice.export(ws, audit.output(ws, a.plugin)),
         "status": lambda: (audit.status(ws), True),
         "bump": lambda: audit.bump(ws, a.stage),
         "audit": lambda: (audit.audit(ws, audit.output(ws, a.plugin)), True),
@@ -148,5 +151,5 @@ def main(argv=None):
     except ForgeError as e:
         print(f"error: {runnable(str(e), args.workspace)}", file=sys.stderr)
         return 2
-    print(runnable(text, args.workspace) if args.cmd in ("status", "init", "exam-export") else text)
+    print(runnable(text, args.workspace) if args.cmd in ("status", "init", "exam-export", "exam-practice") else text)
     return 0 if ok else 1

@@ -221,15 +221,15 @@ def rubric(q):
     return "\n".join(lines) + "\n\nIgnore style and length. A vague hint at a point does not count.\n"
 
 
-def remove_cases(evals):
-    for old in evals.glob("exam-*"):
+def remove_cases(evals, kind):
+    for old in evals.glob(f"{kind}-*"):
         shutil.rmtree(old)
 
 
 def write_cases(ws, plugin):
     """Put the questions and their keys into the plugin as official eval cases. The lock stays as it is, so a score stays valid."""
     root = plugin / "evals"
-    remove_cases(root)
+    remove_cases(root, "exam")
     for q in load(ws):
         case = root / f"exam-{q['id']}"
         write_text(case / "prompt.md", f"---\ntags: [{q['topic']}]\nmax_turns: 20\nallowed_tools: [Read, Glob, Grep, Skill, Agent]\n---\n\n{q['question']}\n")
@@ -246,22 +246,27 @@ def ship_cases(ws, plugin):
     return len(held)
 
 
-def case_files(plugin):
+def case_files(plugin, kind):
     """{file: hash} of everything that decides an official run: prompts, graders, and any file somebody put beside them."""
     root = plugin / "evals"
-    return {str(p.relative_to(root)): short_hash(p.read_text(encoding="utf-8", errors="replace"), 16) for p in sorted(root.glob("exam-*/**/*")) if p.is_file()}
+    return {str(p.relative_to(root)): short_hash(p.read_text(encoding="utf-8", errors="replace"), 16) for p in sorted(root.glob(f"{kind}-*/**/*")) if p.is_file()}
 
 
-def check_cases(ws, result):
+def bind(ws, plugin, kind):
+    """Remember the cases of one kind (`exam` or `try`) as they are handed out, and the plugin they belong to."""
+    write_json(ws.exam / f"{kind}-cases.json", {"plugin": str(plugin.resolve()), "files": case_files(plugin, kind)})
+
+
+def check_cases(ws, result, kind):
     """Refuse a result unless it comes from this plugin and from the cases as they were handed out."""
-    path = ws.exam / "cases.json"
+    path = ws.exam / f"{kind}-cases.json"
     if not path.exists():
-        raise ForgeError("this exam was not handed out as official evals: run exam-export, then the command it prints")
+        raise ForgeError(f"this exam was not handed out as official evals: run {'exam-export' if kind == 'exam' else 'exam-practice'}, then the command it prints")
     given = read_json(path)
-    now = case_files(Path(given["plugin"]))
+    now = case_files(Path(given["plugin"]), kind)
     changed = sorted(f for f in given["files"].keys() | now.keys() if given["files"].get(f) != now.get(f))
     if changed:
-        raise ForgeError(f"eval cases changed after the hand-out: {' '.join(changed)}; run exam-export and the eval again")
+        raise ForgeError(f"eval cases changed after the hand-out: {' '.join(changed)}; hand them out and run the eval again")
     ran = [str(p.get("path")) for p in (read_json(result).get("suite") or {}).get("plugins") or [] if isinstance(p, dict)]
     if ran and given["plugin"] not in [str(Path(p).resolve()) for p in ran]:
         raise ForgeError(f"{Path(result).name} is the result of another plugin: {', '.join(Path(p).name for p in ran)}")
@@ -271,11 +276,11 @@ def export(ws, plugin):
     """Hand the exam out as official eval cases. The baseline arm answers the same question without the plugin."""
     lock(ws, "official evals")  # first: it checks the ids that become folder names
     write_cases(ws, plugin)
-    write_json(ws.exam / "cases.json", {"plugin": str(plugin.resolve()), "files": case_files(plugin)})
+    bind(ws, plugin, "exam")
     result, results = shlex.quote(str(ws.exam / "result.json")), shlex.quote(str(ws.exam / "results"))
     # By default the results land in the plugin. They hold every key and must not ship, nor lie where an expert can read them.
     return (f"{len(load(ws))} cases in {plugin / 'evals'}: {2 * len(load(ws))} agent runs, each with three short judge calls. A run that hits the ceiling gives no score and is still paid, so price one case first. Run, then score:\n"
-            f"claude plugin eval {shlex.quote(str(plugin))} --trust-plugin --runs 1 --max-cost-usd 5 --no-publish --output-dir {results} --json {result}\n"
+            f"claude plugin eval {shlex.quote(str(plugin))} --case 'exam-*' --trust-plugin --runs 1 --max-cost-usd 5 --no-publish --output-dir {results} --json {result}\n"
             f"expert-forge exam-score --result {result}")
 
 
@@ -428,11 +433,11 @@ def plural_of(n, word):
     return f"{n or 'no'} {word}{'' if n == 1 else 's'}"
 
 
-def from_grades(ws, expert):
+def from_grades(ws, expert, raw=None):
     """{question: {"expert": share of runs passed, "baseline": ...}} and what to say about the grading.
 
     An answer file is named by a letter for the system, and a number when it ran several times (`a1`, `a2`).
-    `expert` is the plugin's letter.
+    `expert` is the plugin's letter, `raw` that of a model which had the undigested sources instead of the plugin.
     """
     text, marks, summary = grading(ws)
     if marks is None:
@@ -440,14 +445,15 @@ def from_grades(ws, expert):
     systems = defaultdict(set)
     for arm, _ in marks:
         systems[re.sub(r"\d+$", "", arm)].add(arm)
-    if expert not in systems:
-        raise ForgeError(f"there is no answers-{expert}.md; name the plugin's arm with --expert")
-    if len(systems) > 2:
-        raise ForgeError(f"there are answers of {len(systems)} arms; the exam compares the expert with one baseline")
-    found = defaultdict(dict)
+    for letter in filter(None, (expert, raw)):
+        if letter not in systems or expert == raw:
+            raise ForgeError(f"there is no answers-{letter}.md; name the plugin's arm with --expert, and one that had the raw sources with --sources")
+    if len(systems) > (3 if raw else 2):
+        raise ForgeError(f"there are answers of {len(systems)} arms; the exam compares the expert with one baseline, and with one that had the raw sources (--sources)")
+    found, names = defaultdict(dict), {expert: "expert", raw: "sources"}
     for letter, runs in systems.items():
         for q in load(ws):
-            found[q["id"]]["expert" if letter == expert else "baseline"] = sum(marks[run, q["id"]] for run in runs) / len(runs)
+            found[q["id"]][names.get(letter, "baseline")] = sum(marks[run, q["id"]] for run in runs) / len(runs)
     return found, summary
 
 
@@ -474,7 +480,7 @@ def lock(ws, way):
     text, ok = check(ws)
     if not ok:
         raise ForgeError(f"the exam may not be handed out yet:\n{text}")
-    for old in ("scored.json", "cases.json"):
+    for old in ("scored.json", "exam-cases.json"):
         (ws.exam / old).unlink(missing_ok=True)
     write_json(ws.exam / "locked.json", fingerprints(ws))
     record(ws, "hand-out", way=way, keys=fingerprints(ws))
@@ -541,7 +547,7 @@ def conditions(ws, result, by):
     if not result:
         who = f"examinees {by['model']}, grader {by['grader']}, as stated by the forger" if by else "models not stated"
         arms = Counter(re.sub(r"\d+$", "", p.stem) for p in ws.exam.glob("answers-*.md"))
-        return f"By subagents: {plural(arms.values())} per question and arm; {who}."
+        return f"By subagents, knowledge only (the plugin was not loaded): {plural(arms.values())} per question and arm; {who}."
     data = read_json(result)
     suite, arms = data.get("suite") or {}, [runs or [] for case in data.get("cases", []) for runs in (case.get("arms") or {}).values()]
     failed = sum(bool(run.get("error")) for runs in arms for run in runs)
@@ -551,13 +557,13 @@ def conditions(ws, result, by):
     return text + (f" {failed} of {sum(map(len, arms))} runs ended with an error and still count." if failed else "")
 
 
-def score(ws, result, expert="a", by=None):
+def score(ws, result, expert="a", by=None, raw=None):
     """Two scores, one line each: what the expert makes of its corpus, and what it knows of the field the map describes."""
-    grades, graded = (from_eval(result), "") if result else from_grades(ws, expert)
+    grades, graded = (from_eval(result), "") if result else from_grades(ws, expert, raw)
     qs = {q["id"]: q for q in load(ws)}
     if result:  # newer than the hand-out, or an old result would pass; grading() asks the same of the answers
         check_lock(ws, qs, Path(result))
-        check_cases(ws, result)
+        check_cases(ws, result, "exam")
     ok, lines, notes = True, [], []
     text, fit = check(ws)
     if not fit:
@@ -587,6 +593,10 @@ def score(ws, result, expert="a", by=None):
                              else "MAY HARM: on the field questions the model did better without this plugin; that can be chance")
         lines.append(f"{label}: expert {total:.0%} of {len(mine)} questions (needs {floor:.0%}); {compared}")
         ok &= total >= floor
+    against = [g["expert"] - g["sources"] for q in qs.values() if not out_of_field(q) for g in [grades.get(q["id"], {})] if {"expert", "sources"} <= g.keys()]
+    if against:  # reported, not required: it says whether digesting was worth more than handing over the sources
+        bounds = interval(against)
+        lines.append(f"against the same model with the raw sources: {sum(against) / len(against):+.0%} on {len(against)} questions (95% interval {bounds[0]:+.0%} to {bounds[1]:+.0%}): {verdict(*bounds)}")
     alone = sorted(q["id"] for q in qs.values() if not out_of_field(q) and "baseline" not in grades.get(q["id"], {}))
     if alone or not judged:
         ok = False
@@ -670,6 +680,6 @@ def sheet(ws):
         raise ForgeError(f"move {results} out of the plugin first: its files hold the answer keys, and the expert reads the plugin folder")
     lock(ws, "subagents")
     for evals in ws.out.glob("*/evals"):
-        remove_cases(evals)
+        remove_cases(evals, "exam")
     write_text(ws.exam / "sheet.md", "".join(f"## {q['id']}\n" + " ".join(q["question"].split()) + "\n\n" for q in load(ws)))
     return f"{ws.exam / 'sheet.md'}: {len(load(ws))} questions without answers"
