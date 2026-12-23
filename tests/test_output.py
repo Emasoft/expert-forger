@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import time
 import unittest
 import unittest.mock
 
@@ -51,6 +52,17 @@ class Built(ForgeCase):
     def review(self, verdict="ok", **more):
         ids = re.findall(r"(?m)^=== (b\w+)", (self.ws.root / "draft-review.md").read_text())
         write_text(self.ws.root / "draft-review.jsonl", "".join(json.dumps({"block": b, "verdict": verdict, **more}) + "\n" for b in ids))
+
+    def keys(self, verdict="ok"):
+        """Answer for the second reader of the exam keys."""
+        exam.check(self.ws)
+        packet = self.ws.exam / "key-review.md"
+        if packet.exists():
+            write_text(self.ws.exam / "key-review.jsonl", "".join(json.dumps({"block": b, "verdict": verdict, "reason": "says more"}) + "\n" for b in re.findall(r"(?m)^=== (k\w+)", packet.read_text())))
+
+    def answers(self, text="An answer."):
+        for arm in "ab":
+            write_text(self.ws.exam / f"answers-{arm}.md", "".join(f"## {q['id']}\n{text}\n\n" for q in exam.load(self.ws)))
 
     def finish(self):
         self.write("You are a PostgreSQL expert for version 17. <!-- method -->")
@@ -229,16 +241,20 @@ class Exam(Built):
         write_text(self.ws.exam / "questions.jsonl", "".join(json.dumps(q) + "\n" for q in qs))
 
     def grade(self, expert, baseline):
+        self.keys()
         exam.sheet(self.ws)
+        self.answers()
         rows = [{"id": f"q{i + 1}", "arm": arm, "pass": p} for arm, ps in (("a", expert), ("b", baseline)) for i, p in enumerate(ps)]
         write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
         return exam.score(self.ws, None)
-
     def test_questions_are_checked(self):
+        self.assertIn("2 keys wait for a second reader", exam.check(self.ws)[0])
+        self.keys()
         self.assertTrue(exam.check(self.ws)[1])
         for change, why in (({"evidence": ["a00000000"]}, "unknown"), ({"question": "Is it the scale factor of 0.01?"}, "gives away"), ({"topic": "x"}, "unknown topic")):
             self.put([{**self.qs[0], **change}, self.qs[1]])
             self.assertIn(why, exam.check(self.ws)[0])
+        write_text(self.ws.atoms, self.ws.atoms.read_text() + json.dumps({**read_jsonl(self.ws.atoms)[0], "id": "a2"}) + "\n")
         self.put(self.qs[:1])
         self.assertIn("needs 2", exam.check(self.ws)[0])
 
@@ -261,7 +277,8 @@ class Exam(Built):
                     exam.score(self.ws, None)
         self.put(self.qs)
         exam.sheet(self.ws)
-        os.utime(self.ws.exam / "grades.jsonl", (1, 1))
+        for name in ("grades.jsonl", "answers-a.md", "answers-b.md"):
+            os.utime(self.ws.exam / name, (1, 1))
         with self.assertRaisesRegex(ForgeError, "older"):
             exam.score(self.ws, None)
         (self.ws.exam / "locked.json").unlink()
@@ -297,7 +314,60 @@ class Exam(Built):
         self.put([{**self.qs[0], "must": ["wait 45 minutes"]}, self.qs[1]])
         self.assertIn("45, which no cited statement contains", exam.check(self.ws)[0])
 
+    def test_the_second_reader_can_refuse_a_key(self):
+        self.keys("wrong")
+        self.assertIn("q1: the reviewer says: says more", exam.check(self.ws)[0])
+        with self.assertRaisesRegex(ForgeError, "may not be handed out"):
+            exam.sheet(self.ws)
+
+    def test_an_exam_that_fails_its_check_is_neither_handed_out_nor_scored(self):
+        self.put([{**self.qs[0], "id": "x/../../../esc"}, self.qs[1]])
+        for hand_out in (lambda: exam.sheet(self.ws), lambda: exam.export(self.ws, self.out)):
+            with self.assertRaisesRegex(ForgeError, "not kebab-case"):
+                hand_out()
+        self.assertFalse(list(self.tmp.rglob("esc")))
+        self.put(self.qs)
+        self.assertTrue(self.grade([True, True], [True, False])[1])
+        write_text(self.ws.atoms, "")
+        with self.assertRaisesRegex(ForgeError, "no longer passes its check"):
+            exam.score(self.ws, None)
+
+    def test_keys_must_be_lists_of_texts(self):
+        for change in ({"must": "wait 45 minutes"}, {"must": []}, {"must": [""]}, {"must_not": "x"}, {"evidence": "a1"}, {"question": None}, {"question": ["x"]}):
+            with self.subTest(change):
+                self.put([{**self.qs[0], **change}, self.qs[1]])
+                self.assertIn("q1: question must be a text", exam.check(self.ws)[0])
+
+    def test_no_pass_without_a_full_baseline(self):
+        for baseline in ([], [False]):
+            text, ok = self.grade([True, True], baseline)
+            self.assertFalse(ok)
+            self.assertIn("NOT COMPARED: no baseline grade for", text)
+
+    def test_grades_need_answers(self):
+        self.grade([True, True], [True, False])
+        good = read_jsonl(self.ws.exam / "grades.jsonl")
+
+        def refused(why, rows=good):
+            write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
+            with self.assertRaisesRegex(ForgeError, why):
+                exam.score(self.ws, None)
+
+        refused("twice for arm b", [*good, {"id": "q2", "arm": "b", "pass": True}])
+        refused("bad row", [*good, {"id": "q9", "arm": "a", "pass": True}])
+        refused("bad row", [*good, ["q1"]])
+        refused("3 arms", [*good, {"id": "q1", "arm": "c", "pass": True}])
+        write_text(self.ws.exam / "answers-a.md", "## q1\nAn answer.\n\n## q2\n\n")
+        refused("passes q2 for arm a, which gave no answer")
+        (self.ws.exam / "answers-b.md").unlink()
+        refused("grades without answers prove nothing")
+        self.answers("I do not know.")
+        later = time.time() + 9
+        os.utime(self.ws.exam / "answers-a.md", (later, later))
+        refused("answers-a.md changed after it was graded")
+
     def test_a_corpus_error_cannot_be_its_own_key(self):
+        self.keys()
         self.assertTrue(exam.check(self.ws)[1])
         self.kind("skill")
         self.assertIn("q1: only community sources support this key", exam.check(self.ws)[0])
@@ -310,6 +380,7 @@ class Exam(Built):
         self.put([{**self.qs[0], "must": ["wait 45 minutes"], "evidence": [self.atom, "aqa"]}, self.qs[1]])
         self.assertIn("demands 45, which only community sources give", exam.check(self.ws)[0])
     def test_official_result_file(self):
+        self.keys()
         exam.sheet(self.ws)
         path = self.tmp / "result.json"
 
@@ -331,6 +402,7 @@ class Exam(Built):
 
     def test_export_and_sheet_hide_the_key(self):
         draft.assemble(self.ws, False)
+        self.keys()
         exam.export(self.ws, self.out)
         case = self.out / "evals/exam-q1"
         self.assertNotIn("0.01", (case / "prompt.md").read_text())
@@ -361,7 +433,7 @@ class FieldExam(Built):
 
     def page(self, text=PAGE, name="official.md", **meta):
         write_text(self.tmp / name, text)
-        return exam.add_key(self.ws, str(self.tmp / name), {"license": "MIT", **meta})
+        return exam.add_key(self.ws, str(self.tmp / name), {"license": "MIT", "kind": "official", **meta})
 
     def field(self, *rows):
         chunk = read_jsonl(exam.key_space(self.ws).chunks)[0]["id"]
@@ -371,6 +443,7 @@ class FieldExam(Built):
         for i, change in enumerate(rows):
             base[i] = {**base[i], **change}
         write_text(self.ws.exam / "field.jsonl", "".join(json.dumps(r) + "\n" for r in base))
+        self.keys()
         return exam.check(self.ws)
 
     def test_topics_need_questions_from_the_map_alone(self):
@@ -397,8 +470,11 @@ class FieldExam(Built):
         with self.assertRaisesRegex(ForgeError, "is in the corpus"):
             self.page(BOOK, "copy.md")
         self.assertEqual(read_jsonl(exam.key_space(self.ws).sources_db), [])
-        with self.assertRaisesRegex(ForgeError, "not skill"):
-            self.page(kind="skill")
+        for kind in ("skill", ""):
+            with self.assertRaisesRegex(ForgeError, "cannot supply an answer key"):
+                self.page(kind=kind)
+        with self.assertRaisesRegex(ForgeError, "is in the corpus"):
+            self.page(BOOK.replace("quietly", "slowly") + " Edition 18.", "next-version.md")
         self.page()
         self.assertTrue(self.field()[1])
         sources.add(self.ws, str(self.tmp / "official.md"), {"license": "MIT"})
@@ -412,7 +488,9 @@ class FieldExam(Built):
         run = ["-w", str(self.ws.root), "exam-score"]
 
         def score(**passed):
+            self.keys()
             exam.sheet(self.ws)
+            self.answers()
             rows = [{"id": q, "arm": arm, "pass": p} for q, both in {"q1": (1, 0), "q2": (1, 0), "f1": (1, 0), "f2": (1, 0), **passed}.items() for arm, p in zip("ab", map(bool, both))]
             write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
             with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -434,6 +512,27 @@ class FieldExam(Built):
         self.assertEqual(code, 1)
         self.assertIn("HARM", text)
 
+    def test_every_core_question_is_asked_or_marked(self):
+        write_text(self.ws.map, self.ws.map.read_text().replace("When must autovacuum be tuned?", "When must autovacuum be tuned? | How is bloat measured?"))
+        self.page()
+        text, ok = self.field()
+        self.assertFalse(ok)
+        self.assertIn("question 2 of vacuum is neither asked nor marked missing in field.jsonl: 'How is bloat measured?'", text)
+
+    def test_a_corpus_of_skills_is_judged_by_the_field_part(self):
+        row = read_jsonl(self.ws.sources_db)[0]
+        write_text(self.ws.sources_db, json.dumps({**row, "kind": "skill"}) + "\n")
+        write_text(self.ws.exam / "questions.jsonl", "")
+        self.page()
+        text, ok = self.field()
+        self.assertTrue(ok, text)
+        exam.sheet(self.ws)
+        self.answers()
+        write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps({"id": q, "arm": a, "pass": a == "a"}) + "\n" for q in ("f1", "f2") for a in "ab"))
+        text, ok = exam.score(self.ws, None)
+        self.assertTrue(ok, text)
+        self.assertIn("uses its corpus: not examined (only community sources", text)
+
     def test_what_was_not_examined_is_a_gap(self):
         self.page()
         self.field()
@@ -443,8 +542,11 @@ class FieldExam(Built):
         audit.audit(self.ws, self.out)
         self.assertIn("no key in the official pages used: When must autovacuum be tuned? (a page on thresholds)", (self.out / "AUDIT.md").read_text())
         (self.ws.exam / "field.jsonl").unlink()
-        self.assertTrue(exam.check(self.ws, "the field has no official source")[1])
+        exam.check(self.ws, "the field has no official source")
+        self.keys()
+        self.assertTrue(exam.check(self.ws)[1])
         exam.sheet(self.ws)
+        self.answers()
         write_text(self.ws.exam / "grades.jsonl", "".join(json.dumps({"id": q, "arm": a, "pass": a == "a"}) + "\n" for q in ("q1", "q2") for a in "ab"))
         with contextlib.redirect_stdout(io.StringIO()):
             cli.main(["-w", str(self.ws.root), "exam-score"])

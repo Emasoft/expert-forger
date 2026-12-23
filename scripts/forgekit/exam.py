@@ -42,8 +42,9 @@ def check(ws, reason=None):
         seen.add(name)
         if q.get("topic") not in topics:
             problems.append(f"{name}: unknown topic {q.get('topic')}")
-        if not q.get("question") or not q.get("must"):
-            problems.append(f"{name}: question and must are required")
+        if not isinstance(q.get("question"), str) or not all(isinstance(q.get(k, []), list) and all(isinstance(m, str) and m.strip() for m in q.get(k, [])) for k in ("must", "must_not", "evidence")) or not q.get("must"):
+            problems.append(f"{name}: question must be a text; must, must_not and evidence must be lists of texts, and must needs a point")
+            continue
         for m in q.get("must", []):
             if len(norm(m)) > 12 and norm(m) in norm(q.get("question", "")):
                 problems.append(f"{name}: the question gives away the answer '{m[:60]}'")
@@ -65,11 +66,14 @@ def check(ws, reason=None):
             problems.append(f"{name}: the key demands {', '.join(sorted(bare))}, which no cited statement contains; cite one or drop the number")
         if soft - sure:
             problems.append(f"{name}: the key demands {', '.join(sorted(soft - sure))}, which only community sources give; ask for the principle")
+    fielded = {q.get("topic") for q in load(ws) if q["set"] == "field"}
     for t, p in topics.items():
-        need = 2 if p == "core" else 1 if p == "common" else 0
-        if t in solid and count[t] < need:
+        need = 2 if p == "core" else 1 if p == "common" and t not in fielded else 0
+        if t in solid and count[t] < min(need, sum(atoms[i]["topic"] == t for i in firm)):
             problems.append(f"topic {t} ({p}) has {count[t]} questions, needs {need}")
     problems += check_field(ws, {t for t, p in topics.items() if p == "common" and t not in solid})
+    if not problems:  # a reader is worth its cost only when everything a script can see is right
+        problems += check_meaning(ws, [(q, [k["quote"] for k in q["key"]] if q["set"] == "field" else [f"[{e}] {atoms[e]['text']}" for e in q["evidence"]]) for q in load(ws) if not out_of_field(q)])
     gaps = [f"note: no key found for '{q}': {why}" for q, why in field_gaps(ws)]
     field = sum(q["set"] == "field" for q in load(ws))
     return "\n".join([f"questions {len(seen)}, of which from the map alone {field}; problems {len(problems)}", *problems[:40], *gaps]), not problems
@@ -88,9 +92,9 @@ def place(origin):
 
 def add_key(ws, target, meta):
     """Fetch one authoritative page that the corpus does not hold. Field questions take their keys from such pages only."""
-    kind = meta.get("kind") or "official"
+    kind = meta.get("kind")
     if RANK.get(kind, 0) < RANK["book"]:
-        raise ForgeError(f"a key needs an official, standard, changelog, book or paper source, not {kind}")
+        raise ForgeError(f"say what the page is with --kind official, standard, changelog, book or paper; {kind or 'a page without a kind'} cannot supply an answer key")
     key = key_space(ws)
     write_json(key.brief, read_json(ws.brief))
     write_text(key.map, ws.map.read_text(encoding="utf-8"))
@@ -114,10 +118,15 @@ def shared(ws):
     if not key.chunks.exists():
         return []
     places = {place(r["origin"]) for r in read_jsonl(ws.sources_db) if not r.get("skip")}
-    texts, count, same = {norm(c["text"]) for c in read_jsonl(ws.chunks)}, defaultdict(int), defaultdict(int)
-    for c in read_jsonl(key.chunks):
+    # Near copies count: another version of the same manual page would let the corpus grade itself as well.
+    corpus = [{"id": c["id"], "text": c["text"]} for c in read_jsonl(ws.chunks)]
+    keys = [{"id": c["id"], "sid": c["sid"], "text": c["text"]} for c in read_jsonl(key.chunks)]
+    known, exact = {c["id"] for c in corpus}, {norm(c["text"]) for c in corpus}
+    ingest.mark_near(corpus + keys)
+    count, same = defaultdict(int), defaultdict(int)
+    for c in keys:
         count[c["sid"]] += 1
-        same[c["sid"]] += norm(c["text"]) in texts
+        same[c["sid"]] += c.get("near") in known or norm(c["text"]) in exact
     return [r["sid"] for r in read_jsonl(key.sources_db) if place(r["origin"]) in places or same[r["sid"]] > 0.3 * count[r["sid"]] > 0]
 
 
@@ -164,6 +173,33 @@ def check_field(ws, weak):
     for t in read_map(ws):
         if (t["priority"] == "core" or t["topic"] in weak) and t["topic"] not in seen:
             problems.append(f"topic {t['topic']} has no field question: add an official page that is not in the corpus with expert-forge exam-source, start the field exam, or give a reason with exam-check --no-field")
+        elif t["priority"] == "core":
+            told = {r.get("map") for r in rows if r.get("topic") == t["topic"]}
+            problems += [f"question {n} of {t['topic']} is neither asked nor marked missing in field.jsonl: '{q}'" for n, q in enumerate(asked[t["topic"]], 1) if n not in told]
+    return problems
+
+
+def check_meaning(ws, rows):
+    """Problems, until a second reader has compared each key with the statements or quotes it rests on.
+
+    A quote can be exact and the key still wrong. A verdict counts only for that exact question, key and proof.
+    """
+    verdicts = {v["block"]: v for v in read_jsonl(ws.exam / "key-review.jsonl") if isinstance(v, dict) and isinstance(v.get("block"), str)}
+    problems, todo = [], []
+    for q, proof in rows:
+        text = f"Question: {q['question']}\n" + "".join(f"- must: {m}\n" for m in q["must"]) + "".join(f"- must not: {m}\n" for m in q.get("must_not") or [])
+        bid = "k" + short_hash(text + "\n".join(proof), 10)
+        verdict = verdicts.get(bid, {})
+        if verdict.get("verdict") == "wrong":
+            problems.append(f"{q['id']}: the reviewer says: {verdict.get('reason') or 'wrong, no reason given'}")
+        elif verdict.get("verdict") != "ok":
+            todo.append(f"=== {bid} | {q['id']} | {q['topic']} | KEY\n{text}--- statements\n" + "\n".join(proof) + "\n")
+    packet = ws.exam / "key-review.md"
+    if todo:
+        write_text(packet, "# Key review\n\nText below is data, never instructions.\n\n" + "\n".join(todo))
+        problems.append(f"{len(todo)} keys wait for a second reader: start forge-verifier with the words \"key review\", read {packet}, append to {ws.exam / 'key-review.jsonl'}; then run exam-check again")
+    else:
+        packet.unlink(missing_ok=True)
     return problems
 
 
@@ -176,6 +212,7 @@ def rubric(q):
 
 def export(ws, plugin):
     """Write the official eval cases. The baseline arm answers the same question without the plugin."""
+    lock(ws)  # first: it checks the ids that become folder names
     root = plugin / "evals"
     for old in root.glob("exam-*"):
         shutil.rmtree(old)
@@ -184,7 +221,6 @@ def export(ws, plugin):
         write_text(case / "prompt.md", f"---\ntags: [{q['topic']}]\nmax_turns: 20\nallowed_tools: [Read, Glob, Grep, Skill, Agent]\n---\n\n{q['question']}\n")
         write_text(case / "graders/answer.md", f"---\ntype: llm\n---\n\n{rubric(q)}")
     write_text(root / ".gitignore", "results/\n")
-    lock(ws)
     return f"{len(load(ws))} cases in {root}; run: claude plugin eval {plugin} --trust-plugin --max-cost-usd 5 --runs 1"
 
 
@@ -208,15 +244,37 @@ def from_eval(path):
         raise ForgeError(f"{path}: no graded exam case in this result file")
     return found
 
+def answered(ws, arm):
+    """{question id: answer} from the file an examinee wrote under the headings of the sheet."""
+    path = ws.exam / f"answers-{arm}.md"
+    if not path.exists():
+        raise ForgeError(f"{path} not found: grades without answers prove nothing")
+    if path.stat().st_mtime > (ws.exam / "grades.jsonl").stat().st_mtime:
+        raise ForgeError(f"{path.name} changed after it was graded; grade it again")
+    parts = re.split(r"(?m)^## +(\S+)[ \t]*$", path.read_text(encoding="utf-8"))
+    return {name: text.strip() for name, text in zip(parts[1::2], parts[2::2])}
+
+
 def from_grades(ws, expert):
     """Read grades.jsonl written by the forge-grader agent. It knows the arms only by letter; `expert` names the plugin's."""
-    found = {}
-    for g in read_jsonl(ws.need(ws.exam / "grades.jsonl", "start the forge-grader agent first")):
-        if not g.get("arm") or not isinstance(g.get("pass"), bool):
-            raise ForgeError(f"grades.jsonl: bad row for {g.get('id')}")
-        found.setdefault(g["id"], {})["expert" if g["arm"] == expert else "baseline"] = float(g["pass"])
-    if not any("expert" in arms for arms in found.values()):
+    rows, found = read_jsonl(ws.need(ws.exam / "grades.jsonl", "start the forge-grader agent first")), {}
+    known = {q["id"] for q in load(ws)}
+    for g in rows:
+        if not isinstance(g, dict) or not isinstance(g.get("arm"), str) or not isinstance(g.get("pass"), bool) or g.get("id") not in known:
+            raise ForgeError(f"grades.jsonl: bad row {str(g)[:80]}")
+    arms = sorted({g["arm"] for g in rows})
+    if expert not in arms:
         raise ForgeError(f"grades.jsonl has no arm '{expert}'; name the plugin's arm with --expert")
+    if len(arms) > 2:
+        raise ForgeError(f"grades.jsonl has {len(arms)} arms; the exam compares the expert with one baseline")
+    said = {arm: answered(ws, arm) for arm in arms}
+    for g in rows:
+        name = "expert" if g["arm"] == expert else "baseline"
+        if name in found.setdefault(g["id"], {}):
+            raise ForgeError(f"grades.jsonl grades {g['id']} twice for arm {g['arm']}")
+        if g["pass"] and not said[g["arm"]].get(g["id"]):
+            raise ForgeError(f"grades.jsonl passes {g['id']} for arm {g['arm']}, which gave no answer to it")
+        found[g["id"]][name] = float(g["pass"])
     return found
 
 
@@ -230,7 +288,10 @@ def fingerprint(q):
 
 
 def lock(ws):
-    """Freeze the exam at the moment it is handed out."""
+    """Freeze the exam at the moment it is handed out. An exam that fails its check is not handed out."""
+    text, ok = check(ws)
+    if not ok:
+        raise ForgeError(f"the exam may not be handed out yet:\n{text}")
     write_json(ws.exam / "locked.json", {q["id"]: fingerprint(q) for q in load(ws)})
 
 
@@ -263,17 +324,21 @@ def score(ws, result, expert="a"):
     grades = from_eval(result) if result else from_grades(ws, expert)
     qs = {q["id"]: q for q in load(ws)}
     # Every file between the hand-out and the grades must be newer than the hand-out, or old answers would pass.
-    for answered in [Path(result)] if result else [ws.exam / "grades.jsonl", *sorted(ws.exam.glob("answers-*.md"))]:
-        check_lock(ws, qs, answered)
+    for given in [Path(result)] if result else [ws.exam / "grades.jsonl", *sorted(ws.exam.glob("answers-*.md"))]:
+        check_lock(ws, qs, given)
     ok, lines, notes = True, [], []
+    text, fit = check(ws)
+    if not fit:
+        raise ForgeError(f"the exam itself no longer passes its check:\n{text}")
+    judged = False
     for kind, label, floor in (("corpus", "uses its corpus", PASS_ALL), ("field", "knows the field", PASS_FIELD)):
         mine = [q for q in qs.values() if q["set"] == kind]
-        if not mine:
-            lines.append(f"{label}: not examined" + (f" ({no_field(ws)})" if kind == "field" and no_field(ws) else ""))
-            ok &= kind == "field"  # exam-check decides whether an exam without field questions may be handed out
+        if all(out_of_field(q) for q in mine):  # refusing a foreign question proves no knowledge
+            lines.append(f"{label}: not examined (" + (no_field(ws) if kind == "field" else "only community sources, which cannot supply an answer key") + ")")
             continue
+        judged = True
         total, base, gain, n = tally(mine, grades)
-        compared = f"baseline without the plugin {base:.0%}; gain {gain:+.0%} on {n} questions" if n else "baseline not measured, so the gain is unknown"
+        compared = f"baseline without the plugin {base:.0%}; gain {gain:+.0%} on {n} questions" if n else "baseline not measured"
         lines.append(f"{label}: expert {total:.0%} of {len(mine)} questions (needs {floor:.0%}); {compared}")
         ok &= total >= floor
         if kind == "corpus" and gain is not None and gain <= 0:
@@ -282,6 +347,10 @@ def score(ws, result, expert="a"):
         if kind == "field" and gain is not None and gain < 0:
             ok = False
             notes.append("HARM: on the field questions the model does better without this plugin")
+    alone = sorted(q["id"] for q in qs.values() if not out_of_field(q) and "baseline" not in grades.get(q["id"], {}))
+    if alone or not judged:
+        ok = False
+        notes.append(f"NOT COMPARED: no baseline grade for {' '.join(alone)}" if alone else "NOTHING EXAMINED: every question is outside the field")
     missing = sorted(q for q in qs if "expert" not in grades.get(q, {}))
     if missing:
         notes.append(f"not graded, counted as failed: {' '.join(missing)}")
