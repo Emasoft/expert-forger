@@ -1,6 +1,7 @@
 """Examine the forged expert: questions with evidence, answers graded by rule and judge, gain over no plugin."""
 import json
 import re
+import shlex
 import shutil
 from collections import defaultdict
 from pathlib import Path
@@ -241,7 +242,11 @@ def export(ws, plugin):
     """Hand the exam out as official eval cases. The baseline arm answers the same question without the plugin."""
     lock(ws)  # first: it checks the ids that become folder names
     write_cases(ws, plugin)
-    return f"{len(load(ws))} cases in {plugin / 'evals'}; run: claude plugin eval {plugin} --trust-plugin --max-cost-usd 5 --runs 1"
+    result, results = shlex.quote(str(ws.exam / "result.json")), shlex.quote(str(ws.exam / "results"))
+    # By default the results land in the plugin. They hold every key and must not ship, nor lie where an expert can read them.
+    return (f"{len(load(ws))} cases in {plugin / 'evals'}; run, then score:\n"
+            f"claude plugin eval {shlex.quote(str(plugin))} --trust-plugin --runs 1 --max-cost-usd 5 --no-publish --output-dir {results} --json {result}\n"
+            f"expert-forge exam-score --result {result}")
 
 
 def from_eval(path):

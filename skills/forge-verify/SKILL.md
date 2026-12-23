@@ -33,8 +33,8 @@ Choose one way to run it:
 
 **A. Official evals** (isolated sessions, real baseline). It calls models on the user's account: name the cost ceiling and get a yes first when you can ask.
 ```bash
-expert-forge exam-export
-claude plugin eval <ws>/out/pg-expert --trust-plugin --runs 1 --max-cost-usd 5 --json <ws>/exam/result.json
+expert-forge exam-export     # prints the next two commands with their paths; run them as printed
+claude plugin eval <ws>/out/pg-expert --trust-plugin --runs 1 --max-cost-usd 5 --no-publish --output-dir <ws>/exam/results --json <ws>/exam/result.json
 expert-forge exam-score --result <ws>/exam/result.json
 ```
 

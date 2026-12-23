@@ -4,10 +4,12 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import time
 import unittest
 import unittest.mock
+from pathlib import Path
 
 from helper import ROOT, ForgeCase
 
@@ -456,6 +458,19 @@ class Exam(Built):
         self.assertIn("0.01", (case / "graders/answer.md").read_text())
         exam.sheet(self.ws)
         self.assertNotIn("0.01", (self.ws.exam / "sheet.md").read_text())
+
+    def test_the_printed_eval_command_leads_to_a_score(self):
+        draft.assemble(self.ws, False)
+        self.keys()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(cli.main(["-w", str(self.ws.root), "exam-export"]), 0)
+        run, then = (shlex.split(line) for line in out.getvalue().strip().split("\n")[1:])
+        self.assertEqual(run[:4], ["claude", "plugin", "eval", str(self.out)])
+        result = run[run.index("--json") + 1]
+        self.assertEqual(then[1:], ["-w", str(self.ws.root), "exam-score", "--result", result])
+        self.assertNotIn(self.out, Path(run[run.index("--output-dir") + 1]).parents, "results hold the keys and must not land in the plugin")
+        self.assertIn("--no-publish", run)
 
     def scored(self):
         """An exam run by subagents, scored through the command line."""
