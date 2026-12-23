@@ -1,10 +1,10 @@
 ---
 trdd-id: 0BLCWCGX
 title: Check or strip what follows the Not covered heading
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:31:23+0100
-updated: 2026-12-23T13:41:05+0100
+updated: 2026-12-23T13:41:43+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -40,3 +40,4 @@ allow only list items ending `?` (or matching map questions) under that heading,
 ## Approval log
 
 - 2026-12-23T12:31:23+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T13:41:43+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column dev).

@@ -1,10 +1,10 @@
 ---
 trdd-id: OB59I291
 title: Track unanswered map questions as gaps and stop calling the run complete in silence
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T11:49:32+0100
-updated: 2026-12-23T13:40:47+0100
+updated: 2026-12-23T13:41:40+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -37,3 +37,4 @@ Give each map question an id. The merger states per question: answered (with sta
 ## Approval log
 
 - 2026-12-23T11:49:32+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T13:41:40+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column dev).

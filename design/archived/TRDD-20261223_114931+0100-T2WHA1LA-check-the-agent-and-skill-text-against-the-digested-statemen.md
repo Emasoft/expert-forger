@@ -1,10 +1,10 @@
 ---
 trdd-id: T2WHA1LA
 title: Check the agent and skill text against the digested statements
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T11:49:31+0100
-updated: 2026-12-23T13:41:10+0100
+updated: 2026-12-23T13:41:38+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -38,3 +38,4 @@ Drafted sentences carry the same `<!-- a:... -->` marks as merged text, or name 
 ## Approval log
 
 - 2026-12-23T11:49:31+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T13:41:38+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column dev).
