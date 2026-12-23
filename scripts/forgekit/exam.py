@@ -319,7 +319,7 @@ def fingerprints(ws):
 
 
 def record(ws, event, **more):
-    """The history of the exam. The audit shows all of it, so a pass cannot hide the attempts before it."""
+    """The history of the exam, shown whole in the audit. A run that nobody tried to score leaves no trace here."""
     append_jsonl(ws.exam / "history.jsonl", {"event": event, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **more})
 
 
@@ -428,7 +428,7 @@ def by_topic(ws, qs, grades):
     for t in read_map(ws):
         for kind, label in (("corpus", "uses its corpus"), ("field", "knows the field")):
             mine = [grades.get(q["id"], {}) for q in qs if q["topic"] == t["topic"] and q["set"] == kind]
-            base = [g["baseline"] for g in mine if "baseline" in g]
+            base = [grades[q["id"]]["baseline"] for q in qs if q["topic"] == t["topic"] and q["set"] == kind and not out_of_field(q) and "baseline" in grades.get(q["id"], {})]
             if mine:
                 rows.append([t["title"], label, len(mine), round(sum(g.get("expert", 0.0) for g in mine), 1), round(sum(base), 1), len(base)])
     return rows
@@ -441,20 +441,24 @@ def report(ws):
         if e["event"] == "hand-out":
             rounds.append((e, []))
         else:
-            last = e
             if not rounds:
                 rounds.append((None, []))
+            if e["event"] == "refused":
+                rounds[-1][1].append("a score was refused")
+                continue
+            last, scored_round = e, len(rounds)
             rounds[-1][1].append(("passed" if e["passed"] else "not passed") + ": " + "; ".join(e["result"]))
     if not rounds:
         return []
     out = ["", "## Exam", ""]
     if last:
-        out += [last["conditions"], "", "| Topic | Part | Questions | Expert passed | Without the plugin |", "|---|---|---|---|---|"]
+        which = f"Results of hand-out {scored_round}." + (" A later hand-out has no valid score." if scored_round < len(rounds) else "")
+        out += [f"{which} {last['conditions']}", "", "| Topic | Part | Questions | Expert passed | Without the plugin |", "|---|---|---|---|---|"]
         out += [f"| {title} | {part} | {n} | {expert:g} | {f'{base:g} of {graded}' if graded else 'not graded'} |" for title, part, n, expert, base, graded in last["topics"]]
         out += [""]
     before = None
     for n, (given, scores) in enumerate(rounds, 1):
-        came = "; scored again, ".join(scores) or "no valid score"
+        came = "; then ".join(scores) or "no valid score"
         if not given:
             out.append(f"- An earlier hand-out that is not on record; {came}")
             continue

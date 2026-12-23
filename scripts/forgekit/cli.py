@@ -88,7 +88,8 @@ def run(a):
         try:
             return logged("exam-score", exam.score(ws, a.result and Path(a.result), a.expert, by))
         except ForgeError as e:
-            log_check(ws, "exam-score", 2, f"no valid score: {e}")  # an earlier pass must not stay on record
+            log_check(ws, "exam-score", 2, "no valid score: " + str(e).replace(f"{ws.root}/", ""))  # an earlier pass must not stay on record
+            exam.record(ws, "refused")
             raise
 
     steps = {

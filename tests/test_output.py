@@ -509,7 +509,24 @@ class Exam(Built):
         self.assertRegex(text, r"- Hand-out 1, \S+, to subagents: 2 questions; no valid score\n- Hand-out 2, \S+, to subagents: 2 questions, question or key changed: q1; passed: uses its corpus: expert 100%")
         self.assertIn("| Vacuum tuning | uses its corpus | 2 | 2 | 1 of 2 |", text)
         self.score_again()
-        self.assertRegex(self.audited(), r"passed: uses its corpus: .*; scored again, passed: uses its corpus")
+        self.assertRegex(self.audited(), r"passed: uses its corpus: .*; then passed: uses its corpus")
+
+    def test_results_name_their_hand_out_and_refused_scores_stay_visible(self):
+        self.put([self.qs[0], {**self.qs[1], "must": ["says that this is outside its field or not covered"]}])
+        draft.assemble(self.ws, False)
+        self.graded([True, True], [False, True])
+        self.score_again()
+        text = self.audited()
+        self.assertIn("Results of hand-out 1.", text)
+        self.assertIn("| 2 | 2 | 0 of 1 |", text, "refusing a foreign question says nothing about the baseline")
+        exam.sheet(self.ws)
+        with contextlib.redirect_stderr(io.StringIO()):
+            os.utime(self.ws.exam / "answers-a.md", (1, 1))
+            self.assertEqual(cli.main(["-w", str(self.ws.root), "exam-score", *BY]), 2)
+        text = self.audited()
+        self.assertIn("Results of hand-out 1. A later hand-out has no valid score.", text)
+        self.assertRegex(text, r"- Hand-out 2, \S+, to subagents: 2 questions; a score was refused")
+        self.assertNotIn(str(self.tmp), text)
 
     def test_a_score_of_subagents_needs_their_models(self):
         self.scored()
