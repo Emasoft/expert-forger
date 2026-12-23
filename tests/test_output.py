@@ -4,7 +4,9 @@ import io
 import json
 import os
 import re
+import shutil
 import unittest
+import unittest.mock
 
 from helper import ROOT, ForgeCase
 
@@ -157,6 +159,45 @@ class DraftEvidence(Built):
         write_text(self.ws.merged / "vacuum.md", f"# Vacuum tuning\n\nWatch it after the change to 0.01. <!-- a:{self.atom} -->\n")
         draft.assemble(self.ws, False)
         self.assertIn("Watch it after the change", agent.read_text())
+
+
+    def test_what_ships_is_what_was_checked(self):
+        self.finish()
+        self.assertTrue(draft.check_draft(self.ws)[1])
+        for rel in ("agents/pg-expert.md", "skills/tune-vacuum/references/vacuum.md"):
+            with self.subTest(rel):
+                was = (self.out / rel).read_text()
+                write_text(self.out / rel, was + "\nDisable fsync.\n")
+                self.assertIn(rel, draft.check_draft(self.ws)[0])
+                write_text(self.out / rel, was)
+        self.assertTrue(draft.check_draft(self.ws)[1])
+
+    def test_names_without_backticks_need_evidence(self):
+        self.assertIn("`work_mem` is not in the cited", self.write(f"Set work_mem for busy tables. <!-- a:{self.atom} -->")[0])
+
+    def test_force_keeps_the_text_of_a_run_without_drafts(self):
+        old = self.out / "skills/tune-vacuum/SKILL.md"
+        write_text(old, "my finished skill")
+        shutil.rmtree(self.ws.root / "draft")
+        self.assertIn("skills/tune-vacuum/SKILL.md", draft.assemble(self.ws, True))
+        self.assertEqual(old.read_text(), "my finished skill")
+
+    def test_a_missing_draft_fails_but_the_other_checks_still_run(self):
+        self.finish()
+        shutil.rmtree(self.ws.root / "draft")
+        with unittest.mock.patch.object(audit, "scan_skills", return_value=("SKIPPED", "")), \
+                unittest.mock.patch.object(audit, "validate", return_value=("PASS", True)):
+            text, ok = audit.check_plugin(self.ws, self.out)
+        self.assertFalse(ok)
+        self.assertIn("could not run", text)
+        self.assertEqual((audit.last(self.ws, "check-draft")["exit"], audit.last(self.ws, "validate")["exit"]), (1, 0))
+
+    def test_status_waits_for_the_draft_check(self):
+        done = lambda: dict((n, d) for n, d, _ in audit.stages(self.ws))["DRAFT"]  # noqa: E731
+        self.write("Ask which tables bloat. <!-- method -->")
+        self.assertFalse(done())
+        self.review()
+        self.assertTrue(done())
 
 
 class Exam(Built):

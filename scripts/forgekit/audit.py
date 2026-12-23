@@ -59,7 +59,10 @@ def check_plugin(ws, plugin):
     """The output checks. AUDIT.md quotes these results and nothing else."""
     lines, good = [], True
     if plugin.resolve().is_relative_to(ws.out.resolve()):  # a plugin from elsewhere has no drafts here
-        text, ok = check_draft(ws)
+        try:
+            text, ok = check_draft(ws)
+        except ForgeError as e:
+            text, ok = f"check-draft could not run: {e}", False
         log_check(ws, "check-draft (agent and skill text)", 0 if ok else 1, text.split("\n")[0])
         lines.append(text)
         good &= ok

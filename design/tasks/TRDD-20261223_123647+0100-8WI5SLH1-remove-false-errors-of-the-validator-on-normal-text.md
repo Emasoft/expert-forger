@@ -23,7 +23,7 @@ priority: 3
 ## Problem
 Severity low. Finding F44 of the second audit (digest-output.md, 2026-12-23). File names are relative to `scripts/forgekit/` unless a folder is given.
 
-low. validate.py:214, 154. `CLI validate <plug> --strict` -> exit 1 each: skill text a path below the home folder of a service account -> `warn ... holds a home-folder path of a real machine`; command text `ps aux | awk "{print $1}"` -> `ERROR commands/c.md: arguments are 0-based: ...`; skill text ``The `walwriter` agent`` -> `warn ... names agent `walwriter`, which is not in this plugin`.
+low. validate.py:214, 154. `CLI validate <plug> --strict` -> exit 1 each: skill text `/home/` + `postgres/data/` (joined, one path) -> `warn ... holds a home-folder path of a real machine`; command text `ps aux | awk "{print $1}"` -> `ERROR commands/c.md: arguments are 0-based: ...`; skill text ``The `walwriter` agent`` -> `warn ... names agent `walwriter`, which is not in this plugin`.
 
 ## Design
 allow system home paths; ignore `$n` in code spans; narrow the name match.

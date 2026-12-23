@@ -24,10 +24,10 @@ Reply with one line: packet id, added, dropped.
 
 ## Draft review
 If you were asked for a draft review, do only this. The file holds blocks: `=== <block id> | file | section | FACT or METHOD`, the text, and the statements it claims to rest on. Judge each block:
-- FACT: ok only if the statements say it. Wrong if a scope or unit changed ("per operation" became "per connection"), a condition is missing, a claim is stronger, or a part is in no statement, even when you believe it is true.
+- FACT: ok only if the statements say it. Wrong if a scope or unit changed ("per day" became "per week"), a condition is missing, a claim is stronger, or a part is in no statement, even when you believe it is true. A direct consequence of a statement is ok: from "nothing else can use the table while it runs" follows "do not run it on a table in use".
 - METHOD: ok if it only says how to work. Wrong if it states a fact about the field, a cause, an effect or a default.
 
 If the output file exists, read it first and keep its lines. Write one line for every block of the review file:
 {"block":"b0123456789","verdict":"ok"}
-{"block":"b9876543210","verdict":"wrong","reason":"the statements limit work_mem per server share, not per connection"}
+{"block":"b9876543210","verdict":"wrong","reason":"the statement gives the dose per day, the text per week"}
 Reply with one line: blocks ok, blocks wrong.
