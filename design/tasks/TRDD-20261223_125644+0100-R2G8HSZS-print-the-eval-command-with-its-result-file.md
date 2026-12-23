@@ -4,7 +4,7 @@ title: Print the eval command with its result file
 column: testing
 status: tasked
 created: 2026-12-23T12:56:44+0100
-updated: 2026-12-23T17:30:57+0100
+updated: 2026-12-23T17:37:00+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:56:44+0100
 priority: 3
-implementation-commits: [b3206d0]
+implementation-commits: [b3206d0, c0fcc9b]
 ---
 
 # Print the eval command with its result file

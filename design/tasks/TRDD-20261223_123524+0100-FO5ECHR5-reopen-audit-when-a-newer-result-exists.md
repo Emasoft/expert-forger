@@ -4,7 +4,7 @@ title: Reopen AUDIT when a newer result exists
 column: todo
 status: tasked
 created: 2026-12-23T12:35:24+0100
-updated: 2026-12-23T12:35:24+0100
+updated: 2026-12-23T17:37:01+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -26,6 +26,7 @@ Severity medium. Finding F34 of the second audit (digest-output.md, 2026-12-23).
 
 medium. Stale AUDIT.md counts as done. audit.py:127
 Change grades, `exam-score` (new result), `status` -> `[x] AUDIT`, COMPLETE; AUDIT.md still shows old `baseline 33%; gain +67%`. Same after a later FAILED score: AUDIT keeps the old PASS.
+Second case (2026-12-23): `exam-sheet` removes the exam cases from the plugin, but the old AUDIT.md still names the command that runs them, and `status` shows AUDIT done.
 
 ## Design
 AUDIT done only if newer than checks.jsonl and the plugin.
