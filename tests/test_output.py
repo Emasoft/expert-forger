@@ -42,6 +42,10 @@ class Built(ForgeCase):
                      "skills": [{"name": "tune-vacuum", "description": "Tune autovacuum. Use when tables bloat or \"autovacuum is slow\".", "topics": ["vacuum"]}]}
         write_json(self.ws.plan, self.plan)
         self.out = self.ws.out / "pg-expert"
+        # Two questions prove nothing. The interval is tested apart; here any lead counts as a gain.
+        certain = unittest.mock.patch.object(exam, "Z", 0)
+        certain.start()
+        self.addCleanup(certain.stop)
         self.blank = {}
 
     def write(self, line, rule=None):
@@ -274,6 +278,40 @@ class DraftEvidence(Built):
         self.assertTrue(done())
 
 
+class Verdict(unittest.TestCase):
+    """What a gain is worth, by the interval of Bonett and Price (2012) (TRDD-GPT8FB6G)."""
+
+    def said(self, wins, losses, same):
+        return exam.verdict(*exam.interval([1.0] * wins + [-1.0] * losses + [0.0] * same))
+
+    def test_the_interval_is_the_published_one(self):
+        """Values from the formula of the R package contingencytables, Wald_CI_BonettPrice_paired_2x2."""
+        for (wins, losses, same), (low, high) in {(4, 2, 13): (-0.166, 0.356), (5, 0, 15): (0.012, 0.443), (2, 0, 0): (-0.349, 1.0)}.items():
+            got = exam.interval([1.0] * wins + [-1.0] * losses + [0.0] * same)
+            self.assertAlmostEqual(got[0], low, 3)
+            self.assertAlmostEqual(got[1], high, 3)
+
+    def test_three_verdicts(self):
+        self.assertEqual(self.said(4, 2, 13), "not decided", "the trial: 17 right answers against 15 of 19")
+        self.assertEqual(self.said(5, 0, 15), "gain shown")
+        self.assertEqual(self.said(4, 0, 16), "not decided")
+        self.assertEqual(self.said(2, 0, 0), "not decided", "all of two questions prove nothing")
+        self.assertEqual(self.said(0, 0, 20), "not decided")
+        self.assertEqual(self.said(0, 0, 40), "no gain shown")
+        self.assertEqual(self.said(0, 6, 14), "harm shown")
+
+    def test_more_runs_do_not_count_as_more_questions(self):
+        self.assertLess(exam.interval([1 / 3] * 6 + [0.0] * 4)[0], 0)
+        self.assertGreater(exam.interval([1.0] * 6 + [0.0] * 4)[0], 0)
+
+    def test_questions_needed(self):
+        self.assertEqual(exam.needed([1.0] * 4 + [-1.0] * 2 + [0.0] * 13), 216)
+        self.assertEqual(exam.needed([1.0, 1.0]), 5)
+        self.assertIsNone(exam.needed([0.0] * 9))
+        self.assertEqual(exam.smallest_gain(20), 5)
+        self.assertIsNone(exam.smallest_gain(3))
+
+
 class Exam(Built):
     def setUp(self):
         super().setUp()
@@ -320,7 +358,7 @@ class Exam(Built):
         self.assertFalse(ok)
         self.assertIn("NO GAIN", text)
         self.assertIn("weak topic vacuum", self.grade([True, False], [False, False])[0])
-        self.assertIn("counted as failed: q2", self.grade([True], [])[0])
+        self.assertIn("counted as failed: q2", self.grade([True], [False])[0])
 
     def test_answers_must_fit_the_exam_that_was_handed_out(self):
         self.assertTrue(self.grade([True, True], [True, False])[1])
@@ -399,7 +437,12 @@ class Exam(Built):
 
     def test_no_pass_without_a_full_baseline(self):
         for baseline in ([], [False]):
-            text, ok = self.grade([True, True], baseline)
+            self.graded([True, True], baseline)
+            if not baseline:
+                with self.assertRaisesRegex(ForgeError, "never graded: answers-b.md"):
+                    exam.score(self.ws, None)
+                (self.ws.exam / "answers-b.md").unlink()
+            text, ok = exam.score(self.ws, None)
             self.assertFalse(ok)
             self.assertIn("NOT COMPARED: no baseline grade for", text)
 
@@ -505,7 +548,7 @@ class Exam(Built):
         self.put([{**self.qs[0], "must": ["scale factor of 0.01 on busy tables"]}, self.qs[1]])
         self.scored()
         text = self.audited()
-        self.assertIn("By subagents: one run per question and arm; examinees haiku, grader sonnet stand-in, as stated by the forger.", text)
+        self.assertIn("By subagents: 1 run per question and arm; examinees haiku, grader sonnet stand-in, as stated by the forger.", text)
         self.assertRegex(text, r"- Hand-out 1, \S+, to subagents: 2 questions; no valid score\n- Hand-out 2, \S+, to subagents: 2 questions, question or key changed: q1; passed: uses its corpus: expert 100%")
         self.assertIn("| Vacuum tuning | uses its corpus | 2 | 2 | 1 of 2 |", text)
         self.score_again()
@@ -527,6 +570,48 @@ class Exam(Built):
         self.assertIn("Results of hand-out 1. A later hand-out has no valid score.", text)
         self.assertRegex(text, r"- Hand-out 2, \S+, to subagents: 2 questions; a score was refused")
         self.assertNotIn(str(self.tmp), text)
+
+    def test_only_a_shown_gain_passes(self):
+        """The same answers with the real interval, on two questions and on eight."""
+        with unittest.mock.patch.object(exam, "Z", 1.96):
+            text, ok = self.grade([True, True], [False, False])
+            self.assertFalse(ok)
+            self.assertIn("gain +100% on 2 questions (95% interval -35% to +100%): not decided", text)
+            self.assertIn("NOT DECIDED: this lead can be chance", text)
+            self.assertIn("NOT DECIDED: these questions show neither", self.grade([True, True], [True, True])[0])
+            self.assertIn("on 2 questions no gain can be shown", exam.check(self.ws)[0])
+            self.put([{**self.qs[0], "id": f"q{i}", "question": f"Which setting, case {i}?"} for i in range(1, 9)])
+            self.graded([True] * 8, [False] * 6 + [True] * 2)
+            self.score_again()
+            self.assertIn("a gain shows from 5 more right answers than without the plugin (62%)", exam.check(self.ws)[0])
+        self.assertRegex(self.audited(), r"gain \+75% on 8 questions \(95% interval \+\d+% to \+100%\): gain shown")
+
+    def runs(self, **passes):
+        self.keys()
+        exam.sheet(self.ws)
+        for arm in passes:
+            write_text(self.ws.exam / f"answers-{arm}.md", "".join(f"## {q['id']}\nAn answer.\n\n" for q in exam.load(self.ws)))
+        for n in "123":  # one grader for each run
+            write_text(self.ws.exam / f"grades-{n}.jsonl", "".join(json.dumps({"id": f"q{i}", "arm": arm, "pass": bool(p)}) + "\n" for arm, ps in passes.items() if arm[1:] == n for i, p in enumerate(ps, 1)))
+
+    def test_several_runs_by_subagents(self):
+        draft.assemble(self.ws, False)
+        self.runs(a1=(1, 1), a2=(1, 0), a3=(1, 1), b1=(1, 0), b2=(0, 0), b3=(0, 0))
+        text, ok = exam.score(self.ws, None)
+        self.assertIn("expert 83% of 2 questions", text)
+        self.assertIn("baseline without the plugin 17%; gain +67% on 2 questions", text)
+        self.assertIn("By subagents: 3 runs per question and arm;", self.audited())
+        self.assertIn("| 2 | 1.7 | 0.3 of 2 |", self.audited())
+        (self.ws.exam / "grades-3.jsonl").unlink()
+        with self.assertRaisesRegex(ForgeError, "never graded: answers-a3.md, answers-b3.md; grade every run"):
+            exam.score(self.ws, None)
+
+    def test_a_question_missing_in_one_run_does_not_count_as_graded(self):
+        self.runs(a1=(1, 1), a2=(1,), b1=(0, 0), b2=(0,))
+        text, ok = exam.score(self.ws, None)
+        self.assertFalse(ok)
+        self.assertIn("counted as failed: q2", text)
+        self.assertIn("no baseline grade for q2", text)
 
     def test_a_score_of_subagents_needs_their_models(self):
         self.scored()

@@ -1,10 +1,11 @@
 """Examine the forged expert: questions with evidence, answers graded by rule and judge, gain over no plugin."""
 import json
+import math
 import re
 import shlex
 import shutil
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from . import digest, ingest, sources
@@ -14,6 +15,8 @@ from .sources import RANK
 PASS_ALL = 0.85   # share of questions the expert must pass
 PASS_TOPIC = 0.6  # floor for each core topic
 PASS_FIELD = 0.6  # share of the questions from the map alone; the expert must also do no worse than the bare model
+WORTH = 0.1       # a gain below this is not worth a plugin
+Z = 1.96          # width of a 95% interval in standard errors
 
 
 def load(ws):
@@ -78,6 +81,9 @@ def check(ws, reason=None):
         problems += check_meaning(ws, [(q, [f"quote: {k['quote']}" for k in q["key"]] + [f"section {i}: {pages[i]}" for i in dict.fromkeys(k["chunk"] for k in q["key"])] if q["set"] == "field"
                                         else [f"[{e}] {atoms[e]['text']}" for e in q["evidence"]]) for q in load(ws) if not out_of_field(q)])
     gaps = [f"note: no key found for '{q}': {why}" for q, why in field_gaps(ws)]
+    pairs = sum(not out_of_field(q) for q in load(ws) if q["set"] == "corpus") or sum(not out_of_field(q) for q in load(ws))
+    lead = smallest_gain(pairs)
+    gaps.append(f"note: on {pairs} questions " + (f"a gain shows from {lead} more right answers than without the plugin ({lead / pairs:.0%}); more questions show smaller gains" if lead else "no gain can be shown; ask more"))
     field = sum(q["set"] == "field" for q in load(ws))
     return "\n".join([f"questions {len(seen)}, of which from the map alone {field}; problems {len(problems)}", *problems[:40], *gaps]), not problems
 
@@ -246,7 +252,7 @@ def export(ws, plugin):
     result, results = shlex.quote(str(ws.exam / "result.json")), shlex.quote(str(ws.exam / "results"))
     # By default the results land in the plugin. They hold every key and must not ship, nor lie where an expert can read them.
     return (f"{len(load(ws))} cases in {plugin / 'evals'}; run, then score:\n"
-            f"claude plugin eval {shlex.quote(str(plugin))} --trust-plugin --runs 1 --max-cost-usd 5 --no-publish --output-dir {results} --json {result}\n"
+            f"claude plugin eval {shlex.quote(str(plugin))} --trust-plugin --runs 3 --max-cost-usd 5 --no-publish --output-dir {results} --json {result}\n"
             f"expert-forge exam-score --result {result}")
 
 
@@ -270,12 +276,12 @@ def from_eval(path):
         raise ForgeError(f"{path}: no graded exam case in this result file")
     return found
 
-def answered(ws, arm):
-    """{question id: answer} from the file an examinee wrote under the headings of the sheet."""
+def answered(ws, arm, graded):
+    """{question id: answer} from the file an examinee wrote under the headings of the sheet. `graded`: the file with its grades."""
     path = ws.exam / f"answers-{arm}.md"
     if not path.exists():
         raise ForgeError(f"{path} not found: grades without answers prove nothing")
-    if path.stat().st_mtime > (ws.exam / "grades.jsonl").stat().st_mtime:
+    if path.stat().st_mtime > graded.stat().st_mtime:
         raise ForgeError(f"{path.name} changed after it was graded; grade it again")
     known = "|".join(re.escape(q["id"]) for q in load(ws))  # an answer may have headings of its own
     parts = re.split(rf"(?m)^## +({known})[ \t]*$", path.read_text(encoding="utf-8"))
@@ -283,25 +289,40 @@ def answered(ws, arm):
 
 
 def from_grades(ws, expert):
-    """Read grades.jsonl written by the forge-grader agent. It knows the arms only by letter; `expert` names the plugin's."""
-    rows, found = read_jsonl(ws.need(ws.exam / "grades.jsonl", "start the forge-grader agent first")), {}
-    known = {q["id"] for q in load(ws)}
-    for g in rows:
-        if not isinstance(g, dict) or not isinstance(g.get("arm"), str) or not isinstance(g.get("pass"), bool) or g.get("id") not in known:
-            raise ForgeError(f"grades.jsonl: bad row {str(g)[:80]}")
-    arms = sorted({g["arm"] for g in rows})
-    if expert not in arms:
-        raise ForgeError(f"grades.jsonl has no arm '{expert}'; name the plugin's arm with --expert")
-    if len(arms) > 2:
-        raise ForgeError(f"grades.jsonl has {len(arms)} arms; the exam compares the expert with one baseline")
-    said = {arm: answered(ws, arm) for arm in arms}
-    for g in rows:
-        name = "expert" if g["arm"] == expert else "baseline"
-        if name in found.setdefault(g["id"], {}):
-            raise ForgeError(f"grades.jsonl grades {g['id']} twice for arm {g['arm']}")
-        if g["pass"] and not said[g["arm"]].get(g["id"]):
-            raise ForgeError(f"grades.jsonl passes {g['id']} for arm {g['arm']}, which gave no answer to it")
-        found[g["id"]][name] = float(g["pass"])
+    """Read what the forge-grader agents wrote: {question: {"expert": share of runs passed, "baseline": ...}}.
+
+    A grader knows an answer file only by its name: a letter for the system, and a number when it ran several times
+    (`a1`, `a2`). `expert` is the plugin's letter. A question that a run left ungraded has no grade at all for that system.
+    """
+    files = sorted(ws.exam.glob("grades*.jsonl"))
+    if not files:
+        raise ForgeError(f"{ws.exam / 'grades.jsonl'} not found; start the forge-grader agent first")
+    known, passes, source = {q["id"] for q in load(ws)}, {}, {}
+    for path in files:
+        for g in read_jsonl(path):
+            if not isinstance(g, dict) or not isinstance(g.get("arm"), str) or not isinstance(g.get("pass"), bool) or g.get("id") not in known:
+                raise ForgeError(f"{path.name}: bad row {str(g)[:80]}")
+            if g["id"] in passes.setdefault(g["arm"], {}):
+                raise ForgeError(f"{path.name} grades {g['id']} twice for arm {g['arm']}")
+            passes[g["arm"]][g["id"]], source[g["arm"]] = g["pass"], path
+    systems = defaultdict(list)
+    for arm in sorted(passes):
+        systems[re.sub(r"\d+$", "", arm)].append(arm)
+    if expert not in systems:
+        raise ForgeError(f"the grades have no arm '{expert}'; name the plugin's arm with --expert")
+    if len(systems) > 2:
+        raise ForgeError(f"the grades have {len(systems)} arms; the exam compares the expert with one baseline")
+    ungraded = [p.name for p in sorted(ws.exam.glob("answers-*.md")) if p.stem.partition("-")[2] not in passes]
+    if ungraded:  # a run left out because it went badly would make the score a choice
+        raise ForgeError(f"never graded: {', '.join(ungraded)}; grade every run, also a bad one")
+    found, said = defaultdict(dict), {arm: answered(ws, arm, source[arm]) for arm in passes}
+    for arm, marks in passes.items():
+        for name in (i for i, ok in marks.items() if ok and not said[arm].get(i)):
+            raise ForgeError(f"{source[arm].name} passes {name} for arm {arm}, which gave no answer to it")
+    for letter, runs in systems.items():
+        for name in known:
+            if all(name in passes[run] for run in runs):
+                found[name]["expert" if letter == expert else "baseline"] = sum(passes[run][name] for run in runs) / len(runs)
     return found
 
 
@@ -347,25 +368,58 @@ def check_lock(ws, qs, answered):
 
 
 def tally(qs, grades):
-    """(share passed by the expert, share passed by the baseline or None, gain or None, questions both answered)."""
+    """(share passed by the expert, share passed by the baseline or None, expert minus baseline for each question both answered)."""
     # A model without the plugin has no field to stay in, so scope questions say nothing about the gain.
     both = [grades[q["id"]] for q in qs if {"expert", "baseline"} <= grades.get(q["id"], {}).keys() and not out_of_field(q)]
     total = sum(grades.get(q["id"], {}).get("expert", 0.0) for q in qs) / len(qs)
-    if not both:
-        return total, None, None, 0
-    base = sum(g["baseline"] for g in both) / len(both)
-    return total, base, sum(g["expert"] for g in both) / len(both) - base, len(both)
+    return total, sum(g["baseline"] for g in both) / len(both) if both else None, [g["expert"] - g["baseline"] for g in both]
 
 
-def conditions(result, by):
+def interval(diffs):
+    """95% interval of the mean difference between two answers to the same question, after Bonett and Price (2012).
+
+    One made-up win and one made-up loss keep a handful of equal answers from looking like certainty. The questions are
+    the sample: several runs make each difference steadier, but do not stand for more questions.
+    """
+    diffs = [*diffs, 1.0, -1.0]
+    mean = sum(diffs) / len(diffs)
+    half = Z * math.sqrt((sum(d * d for d in diffs) / len(diffs) - mean * mean) / len(diffs))
+    return max(-1.0, mean - half), min(1.0, mean + half)
+
+
+def verdict(low, high):
+    return "gain shown" if low > 0 else "harm shown" if high < 0 else "no gain shown" if high < WORTH else "not decided"
+
+
+def needed(diffs):
+    """About how many questions show a gain four times out of five, if it is as large and as uneven as in this sample. None if there is no lead."""
+    mean = sum(diffs) / len(diffs)
+    if mean <= 0:
+        return None
+    return max(5, math.ceil((1.96 + 0.84) ** 2 * (sum(d * d for d in diffs) / len(diffs) - mean * mean) / mean ** 2))  # on fewer than five not even all of them convince
+
+
+def smallest_gain(n):
+    """How many more right answers than the baseline show a gain on n questions, if no question is lost. None: not even all."""
+    return next((k for k in range(1, n + 1) if interval([1.0] * k + [0.0] * (n - k))[0] > 0), None)
+
+
+def plural(counts):
+    """'3 runs', or '2 to 3 runs' when not every arm had the same."""
+    low, high = min(counts), max(counts)
+    return (str(low) if low == high else f"{low} to {high}") + (" run" if high == 1 else " runs")
+
+
+def conditions(ws, result, by):
     """How the exam was run, in one sentence. `by` holds the models of an exam by subagents, which no file records."""
     if not result:
         who = f"examinees {by['model']}, grader {by['grader']}, as stated by the forger" if by else "models not stated"
-        return f"By subagents: one run per question and arm; {who}."
+        arms = Counter(re.sub(r"\d+$", "", p.stem) for p in ws.exam.glob("answers-*.md"))
+        return f"By subagents: {plural(arms.values())} per question and arm; {who}."
     data = read_json(result)
     suite, arms = data.get("suite") or {}, [runs or [] for case in data.get("cases", []) for runs in (case.get("arms") or {}).values()]
-    counts, failed = sorted({len(runs) for runs in arms}), sum(bool(run.get("error")) for runs in arms for run in runs)
-    times = f"{' to '.join(map(str, sorted({counts[0], counts[-1]})))} run{'' if counts == [1] else 's'} per question and arm" if counts else "number of runs not recorded"
+    failed = sum(bool(run.get("error")) for runs in arms for run in runs)
+    times = f"{plural([len(runs) for runs in arms])} per question and arm" if arms else "number of runs not recorded"
     text = (f"By official evals: {times}; examinees {suite.get('modelOverride') or 'with the default model'}, judge {suite.get('judgeModel') or 'with the default model'}; "
             f"Claude Code {data.get('claudeVersion', 'of unknown version')}.")
     return text + (f" {failed} of {sum(map(len, arms))} runs ended with an error and still count." if failed else "")
@@ -376,7 +430,7 @@ def score(ws, result, expert="a", by=None):
     grades = from_eval(result) if result else from_grades(ws, expert)
     qs = {q["id"]: q for q in load(ws)}
     # Every file between the hand-out and the grades must be newer than the hand-out, or old answers would pass.
-    for given in [Path(result)] if result else [ws.exam / "grades.jsonl", *sorted(ws.exam.glob("answers-*.md"))]:
+    for given in [Path(result)] if result else [*sorted(ws.exam.glob("grades*.jsonl")), *sorted(ws.exam.glob("answers-*.md"))]:
         check_lock(ws, qs, given)
     ok, lines, notes = True, [], []
     text, fit = check(ws)
@@ -388,17 +442,25 @@ def score(ws, result, expert="a", by=None):
         if all(out_of_field(q) for q in mine):  # refusing a foreign question proves no knowledge
             lines.append(f"{label}: not examined (" + (no_field(ws) if kind == "field" else "only community sources, which cannot supply an answer key") + ")")
             continue
-        judged = True
-        total, base, gain, n = tally(mine, grades)
-        compared = f"baseline without the plugin {base:.0%}; gain {gain:+.0%} on {n} questions" if n else "baseline not measured"
+        first, judged = not judged, True
+        total, base, diffs = tally(mine, grades)
+        compared = "baseline not measured"
+        if diffs:
+            gain, n, bounds = sum(diffs) / len(diffs), len(diffs), interval(diffs)
+            said = verdict(*bounds)
+            compared = f"baseline without the plugin {base:.0%}; gain {gain:+.0%} on {n} questions (95% interval {bounds[0]:+.0%} to {bounds[1]:+.0%}): {said}"
+            if first and said != "gain shown":  # the part that must prove the plugin's worth: the corpus, or the field where the corpus has no key
+                ok = False
+                more = needed(diffs)
+                notes.append({"not decided": "NOT DECIDED: " + (f"this lead can be chance; if it is real, it takes about {more} questions to show it" if more else "these questions show neither a gain nor that there is none"),
+                              "no gain shown": f"NO GAIN: if the plugin adds anything on these questions, it is less than {WORTH:.0%}",
+                              "harm shown": "HARM: on these questions the model does better without this plugin"}[said])
+            elif not first and gain < 0:
+                ok = False
+                notes.append("HARM: on the field questions the model does better without this plugin" if said == "harm shown"
+                             else "MAY HARM: on the field questions the model did better without this plugin; that can be chance")
         lines.append(f"{label}: expert {total:.0%} of {len(mine)} questions (needs {floor:.0%}); {compared}")
         ok &= total >= floor
-        if kind == "corpus" and gain is not None and gain <= 0:
-            ok = False
-            notes.append("NO GAIN: on these questions the model does as well without this plugin")
-        if kind == "field" and gain is not None and gain < 0:
-            ok = False
-            notes.append("HARM: on the field questions the model does better without this plugin")
     alone = sorted(q["id"] for q in qs.values() if not out_of_field(q) and "baseline" not in grades.get(q["id"], {}))
     if alone or not judged:
         ok = False
@@ -418,7 +480,7 @@ def score(ws, result, expert="a", by=None):
             notes.append(f"{label}: {' '.join(failed)}")
     passed = bool(ok and not weak and not missing)
     write_json(ws.exam / "scored.json", fingerprints(ws))
-    record(ws, "score", passed=passed, conditions=conditions(result, by), result=lines, topics=by_topic(ws, qs.values(), grades))
+    record(ws, "score", passed=passed, conditions=conditions(ws, result, by), result=lines, topics=by_topic(ws, qs.values(), grades))
     return "\n".join(lines + notes), passed
 
 

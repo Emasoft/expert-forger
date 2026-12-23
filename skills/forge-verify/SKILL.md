@@ -24,7 +24,7 @@ The exam has two parts, scored apart. **Uses its corpus**: questions from verifi
 1. Start `forge-examiner`: read `<ws>/map.tsv`, `<ws>/atoms.jsonl` and `<ws>/topics/`, write `<ws>/exam/questions.jsonl`.
 2. For each core topic, and each common topic that rests on skills or tutorials only, search the web for one official page that is not in the corpus: `expert-forge exam-source <url> --kind official --version 17`. Books, papers and standards count too. The command refuses a page the corpus holds. Do not read these pages, and never add them to the corpus afterwards: they would stop testing it.
 3. Start another `forge-examiner` with the words "field exam": read `<ws>/map.tsv`, `<ws>/brief.json` and `<ws>/exam/key/packets/`, write `<ws>/exam/field.jsonl`.
-4. `expert-forge exam-check`. A `note: no key found` asks for another page, if one exists. If a topic, or the whole field, has no official source: `exam-check --no-field "reason"`; what was not asked stands in the audit.
+4. `expert-forge exam-check`. A `note: no key found` asks for another page, if one exists. If a topic, or the whole field, has no official source: `exam-check --no-field "reason"`; what was not asked stands in the audit. The last note says how large a gain must be to show on this many questions. If that is more than you can expect, have more questions written now: after the hand-out it is too late.
 5. When only the keys wait, start `forge-verifier` with the words "key review", `<ws>/exam/key-review.md` to read and `<ws>/exam/key-review.jsonl` to write. Correct or drop the keys it calls wrong, then check again. An exam that fails its check cannot be handed out or scored.
 
 From the hand-out (`exam-sheet` or `exam-export`) on, the questions and the keys are frozen: any later edit voids the answers. Hand out again before every new run and score every run, also a bad one: the script cannot see a run that you do not score, and picking the best of several is cheating.
@@ -34,16 +34,19 @@ Choose one way to run it:
 **A. Official evals** (isolated sessions, real baseline). It calls models on the user's account: name the cost ceiling and get a yes first when you can ask.
 ```bash
 expert-forge exam-export     # prints the next two commands with their paths; run them as printed
-claude plugin eval <ws>/out/pg-expert --trust-plugin --runs 1 --max-cost-usd 5 --no-publish --output-dir <ws>/exam/results --json <ws>/exam/result.json
+claude plugin eval <ws>/out/pg-expert --trust-plugin --runs 3 --max-cost-usd 5 --no-publish --output-dir <ws>/exam/results --json <ws>/exam/result.json
 expert-forge exam-score --result <ws>/exam/result.json
 ```
+
+A run that hits the ceiling gives no score and is still paid. Price one case first: add `--case "exam-<id>" --runs 1` and other result paths, multiply by the number of cases and by 3, and set the ceiling from that. When it is too much, take fewer runs, not fewer questions.
 
 **B. Subagents in this session.** Cheaper, less isolated.
 1. `expert-forge exam-sheet` writes the questions without answers, and takes older exam cases with their keys out of the plugin.
 2. Start two `general-purpose` agents with the same model, neither told about the other:
    - expert: "Read <ws>/out/pg-expert/agents/pg-expert.md and act as that agent. Its skills are the folders in <ws>/out/pg-expert/skills: open them with Read as it directs. Read nothing else in <ws> except exam/sheet.md. Answer every question in <ws>/exam/sheet.md; write the answers under the same headings to <ws>/exam/answers-a.md."
    - baseline: "Answer every question in <ws>/exam/sheet.md from what you know. Open no other file and use no web tool. Write the answers under the same headings to <ws>/exam/answers-b.md."
-3. Start `forge-grader` with `questions.jsonl` and `field.jsonl` as the key, both answer files as arms `a` and `b`, output `<ws>/exam/grades.jsonl`. Do not say which is which.
+   For several runs start fresh agents for each and number the files: `answers-a1.md`, `answers-b1.md`, `answers-a2.md` and so on. Three runs steady the score; more questions do more for it.
+3. Start `forge-grader` with `questions.jsonl` and `field.jsonl` as the key, both answer files as arms `a` and `b`, output `<ws>/exam/grades.jsonl`. Do not say which is which. With several runs, one grader for each pair: `answers-a1.md` and `answers-b1.md` to `grades-1.jsonl`. A run without grades stops the score.
 4. `expert-forge exam-score --expert a --model haiku --grader "forge-grader, haiku"`. Name the model the examinees really ran on, and who really graded, also when it was a stand-in: the audit repeats it.
 
 ## 3. Repair
@@ -55,7 +58,7 @@ The score names weak topics and failed questions. Find where the answer was lost
 
 Fix the cause for the whole topic. Never write the expected answer into the plugin because a question asked for it: that games the exam. Repeat only after `expert-forge bump EXAM`; after 3 loops report the score as it is. The audit lists every hand-out, what came of it, and which questions or keys changed in between.
 
-`NO GAIN` means the plugin adds nothing on these questions. If they were fair, the honest result is that the model already knew this field, or that the corpus was too basic. `HARM` means the model knows the field better without the plugin: do not hand it over as an expert. Tell the user.
+Only `gain shown` is a success. `NOT DECIDED` means the lead can be chance: say that, never "it improves the model by 11%". Its remedy is a new exam with more questions, not another run of the same ones until the number fits. `NO GAIN` means the plugin adds less than 10 points on these questions. If they were fair, the honest result is that the model already knew this field, or that the corpus was too basic. `HARM` means the model does better without the plugin: do not hand it over as an expert. Tell the user.
 
 ## 4. Audit
 ```bash

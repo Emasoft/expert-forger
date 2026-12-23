@@ -24,7 +24,7 @@ Exit 0: passed. 1: a check failed, read its output. 2: the step could not run. `
 To check a plugin that was not forged here: `expert-forge validate <path> --strict`, then `forge-verify` for the exam idea. To improve a forged expert, add sources or fix the weak topics the exam names; finished packets are not digested again.
 
 ## Before spending
-After `expert-forge packets`, tell the user the topics, the number of packets and the input tokens, and get a yes if the total is over 300,000 tokens and you can ask. Reading costs about the packet tokens once for the digest, again for the share that is verified, and less for merging. To spend less, use `scope`, not a smaller share of each book.
+After `expert-forge packets`, tell the user the topics, the number of packets and the input tokens, and get a yes if the total is over 300,000 tokens and you can ask. Each packet is read at least twice, for the digest and by a second reader; merging costs less. To spend less, use `scope`, not a smaller share of each book.
 
 ## Workers
 | Worker | Per | Model |
