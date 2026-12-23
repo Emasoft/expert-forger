@@ -1,10 +1,10 @@
 ---
 trdd-id: YXVEHBNH
 title: Run a complete forge with the plugin's own agents
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T11:49:41+0100
-updated: 2026-12-23T17:27:04+0100
+updated: 2026-12-23T20:52:39+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: spike
@@ -26,6 +26,7 @@ Goal in the user's words (2026-12-23): "the plugin must read and digest books or
 
 ## Design
 Forge one small field end to end through `/expert-forger:forge` with the plugin loaded, with a token ceiling agreed with the user first. Record per stage: workers, tokens, retries, manual interventions. Open a card for each defect.
+Decided by the user on 2026-12-23, by choosing from offered answers: token limit "Up to 4 million", field "SQLite performance". Offered with: 'I would stop at the limit and report how far it got.'
 
 ## Acceptance
 - [ ] A run reaches COMPLETE using only the plugin's agents
@@ -35,3 +36,4 @@ Forge one small field end to end through `/expert-forger:forge` with the plugin 
 ## Approval log
 
 - 2026-12-23T11:49:41+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T20:52:39+0100 — column → dev by main-agent@expert-forger.
