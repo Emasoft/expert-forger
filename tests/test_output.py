@@ -157,6 +157,7 @@ class Exam(Built):
         self.assertTrue(audit.examined(self.ws, self.out))
         audit.audit(self.ws, self.out)
         self.assertTrue(audit.examined(self.ws, self.out), "writing the audit is not an edit of the expert")
+        self.assertIn("gain +50%", (self.out / "AUDIT.md").read_text())
         later = (self.ws.exam / "locked.json").stat().st_mtime + 5
         os.utime(self.out / "agents/pg-expert.md", (later, later))
         self.assertFalse(audit.examined(self.ws, self.out))

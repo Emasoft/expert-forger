@@ -71,7 +71,9 @@ def run(a):
     ws = find_workspace(a.workspace)
 
     def logged(name, result):
-        log_check(ws, name, 0 if result[1] else 1, result[0].split("\n")[0])
+        # The exam line is worth little without the gain over no plugin, which stands on its second line.
+        lines = result[0].split("\n")[:2 if name == "exam-score" else 1]
+        log_check(ws, name, 0 if result[1] else 1, "; ".join(lines))
         return result
 
     def scored(fn):
