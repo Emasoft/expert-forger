@@ -4,7 +4,7 @@ title: Say which file a verifier reads and which it writes
 column: dev
 status: tasked
 created: 2026-12-23T22:07:48+0100
-updated: 2026-12-23T23:15:34+0100
+updated: 2026-12-23T23:23:53+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T22:07:48+0100
 priority: 2
+implementation-commits: [96b4a58]
 ---
 
 # Say which file a verifier reads and which it writes
