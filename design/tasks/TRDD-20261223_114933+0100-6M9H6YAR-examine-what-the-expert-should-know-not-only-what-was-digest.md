@@ -1,10 +1,10 @@
 ---
 trdd-id: 6M9H6YAR
 title: Examine what the expert should know, not only what was digested
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T11:49:33+0100
-updated: 2026-12-23T11:49:33+0100
+updated: 2026-12-23T14:09:05+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -35,3 +35,4 @@ Add a second question set written from the map and the brief alone, by a worker 
 ## Approval log
 
 - 2026-12-23T11:49:33+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T14:09:05+0100 — column → dev by main-agent@expert-forger.
