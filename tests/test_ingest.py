@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import unittest
+from collections import Counter
 
 from helper import ForgeCase, make_pdf, make_zip
 
@@ -149,7 +150,7 @@ class Formats(ForgeCase):
         first, second = text.split("\f")
         self.assertIn("needs no optical recognition", first)
         self.assertIn("wraparound", second)
-        self.assertEqual(flags, ["ocr:1 pages"])
+        self.assertEqual(flags, ["ocr:1 pages", "no outline: headings guessed"])
         self.assertIn("empty:1 of 2 pages", convert.convert(self.tmp / "mixed.pdf", ocr=False)[1])
 
     def test_pdf_text_is_never_read_as_markdown(self):
@@ -163,6 +164,16 @@ class Formats(ForgeCase):
     def test_header_of_a_chapter_is_removed(self):
         pages = [f"{'Routine Database' if n > 20 else 'Installation'}\nMaintenance {n}\nUnique sentence number {'abcdefghij'[n % 10] * 5}{'klmnopqrst'[n // 10] * 5}.\nend {n}" for n in range(1, 41)]
         self.assertNotIn("Routine Database", "\n".join(convert.drop_running_lines(pages)))
+
+    def test_repeated_table_cells_and_titles_are_not_headers(self):
+        titles = {1: [(1, "Appendix C. SQL Keywords")], 20: [(2, "Notes")]}
+        pages = [f"SQL Keywords\nword{n} reserved\nmiddle\nReserved" for n in range(1, 21)]
+        pages[19] = "SQL Keywords\n## Notes\ntext\nReserved"
+        removed = Counter()
+        text = "\n".join(convert.drop_running_lines(["Other book page one two", *pages[1:]] + [f"filler {n}" * 3 for n in range(60)], titles, removed))
+        self.assertEqual(text.count("\nReserved"), 19)
+        self.assertIn("## Notes", text)
+        self.assertEqual(dict(removed), {"sql keywords": 19})
 
     def test_unreadable_files_are_gaps(self):
         (self.tmp / "in").mkdir()

@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import zipfile
+from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
 from xml.etree import ElementTree
@@ -222,10 +223,24 @@ def ocr_page(path, page, lang):
         return r.stdout if r.returncode == 0 else ""
 
 
-def drop_running_lines(pages):
-    """Remove headers and footers: short lines that repeat at the edge of nearby pages once digits are ignored.
+def active_titles(pages, titles):
+    """For each page, the titles in force on it: the open chapter, section and so on, plus those that start there."""
+    out, chain = [], {}
+    for n in range(1, pages + 1):
+        here = list(chain.values())
+        for level, title in titles.get(n, []):
+            chain = {k: v for k, v in chain.items() if k < level}
+            chain[level] = title
+            here.append(title)
+        out.append(" | ".join(" ".join(re.findall(r"\w+", t.lower())) for t in here))
+    return out
 
-    Nearby, because the header of a book changes with the chapter.
+
+def drop_running_lines(pages, titles=None, removed=None):
+    """Remove headers and footers: short lines at the edge of a page that repeat on nearby pages.
+
+    Repetition alone is not proof: a table that runs over many pages repeats its cells at the edges too. With an
+    outline, a line must also be part of a title in force on that page, or stand on a third of all pages.
     """
     if len(pages) < 6:
         return pages
@@ -239,17 +254,31 @@ def drop_running_lines(pages):
         return re.sub(r"\d+|\b[ivxlc]+\b", "#", line.strip().lower())
 
     keys = [{i: key(lines[i]) for i in edges(lines)} for lines in split]
+    sets = [set(k.values()) for k in keys]
+    total = Counter(k for s in sets for k in s)
+    force = active_titles(len(pages), titles) if titles else None
     out = []
     for n, lines in enumerate(split):
-        near = [set(k.values()) for k in keys[max(0, n - 6):n + 7]]
+        near = sets[max(0, n - 6):n + 7]
 
-        def running(k):
-            # Left and right pages carry different headers, so three pages in thirteen are enough.
-            return k == "#" or (4 <= sum(c.isalpha() for c in k) and len(k) < 90 and sum(k in s for s in near) >= 3)
+        def running(i):
+            k = keys[n][i]
+            if k == "#":
+                return True
+            if sum(c.isalpha() for c in k) < 4 or len(k) >= 90 or lines[i].startswith("#"):  # placed titles stay
+                return False
+            if total[k] >= max(4, len(pages) * 0.3):
+                return True
+            words = " ".join(re.findall(r"\w+", lines[i].lower()))
+            if force:
+                return sum(k in s for s in near) >= 2 and re.search(rf"\b{re.escape(words)}\b", force[n]) is not None
+            return sum(k in s for s in near) >= 5
 
-        out.append("\n".join(l for i, l in enumerate(lines) if not (i in keys[n] and running(keys[n][i]))))
+        gone = {i for i in keys[n] if running(i)}
+        if removed is not None:
+            removed.update(keys[n][i] for i in gone if keys[n][i] != "#")
+        out.append("\n".join(l for i, l in enumerate(lines) if i not in gone))
     return out
-
 
 def bookmarks(path):
     """The outline stored in the PDF: exact titles, levels and pages. Empty when there is none."""
@@ -271,7 +300,7 @@ def plain(page):
     return re.sub(r"(?m)^(?=#{1,6}\s|=+\s*$|-{3,}\s*$|`{3}|~{3})", " ", page)
 
 
-def place_bookmarks(page, titles):
+def place_bookmarks(page, titles, lost=None):
     """Turn the lines that carry each title into a heading. A title may be wrapped over up to three lines."""
     lines, at = page.split("\n"), 0
     for level, title in titles:
@@ -287,6 +316,8 @@ def place_bookmarks(page, titles):
                     break
             if hit:
                 break
+        if lost is not None and not hit:
+            lost.append(title)
         i, j = hit or (at, at - 1)  # a title that is only in the outline goes before the text of its page
         lines[i:j + 1] = [f"{'#' * level} {title}"]
         at = i + 1
@@ -343,15 +374,21 @@ def from_pdf(path, lang="eng", ocr=True):
         flags.append(f"empty:{len(empty)} of {len(pages)} pages")
     if pages and len(empty) == len(pages):
         raise Unreadable("no text on any page; scanned PDF that needs tesseract and pdftoppm")
-    pages = drop_running_lines(pages)
-    pages = [plain(re.sub(r"(\w)[-\u00ad]\n(?=[a-z])", r"\1", p)) for p in pages]
-    titles = {}
+    pages = [plain(p) for p in pages]
+    titles, lost, removed = {}, [], Counter()
     for page, level, title in bookmarks(path):
         titles.setdefault(page, []).append((level, title))
     if titles:
-        pages = [place_bookmarks(p, titles.get(n, [])) for n, p in enumerate(pages, 1)]
-    else:
+        pages = [place_bookmarks(p, titles.get(n, []), lost) for n, p in enumerate(pages, 1)]
+    pages = drop_running_lines(pages, titles, removed)
+    pages = [re.sub(r"(\w)[-\u00ad]\n(?=[a-z])", r"\1", p) for p in pages]
+    if not titles:
+        flags.append("no outline: headings guessed")
         pages = [mark_headings(p) for p in pages]
+    if lost:
+        flags.append(f"{len(lost)} of {sum(map(len, titles.values()))} outline titles not found in the text, placed by page")
+    if removed:
+        flags.append(f"{sum(removed.values())} header or footer lines removed, for example " + "; ".join(f"\"{k}\" x{n}" for k, n in removed.most_common(4)))
     return "\f".join(pages), flags
 
 
