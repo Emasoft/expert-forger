@@ -6,7 +6,7 @@ version: 0.1.0
 
 # Hook Development for Claude Code Plugins
 
-> **Paths in this guide:** on loading, Claude Code replaces the variable for the plugin folder with its value, here `${CLAUDE_PLUGIN_ROOT}`. No backslash prevents that. Wherever this value stands below, write the variable in your plugin: a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}`. The same holds for `{CLAUDE_PLUGIN_DATA}` and `{CLAUDE_PROJECT_DIR}`. Files under `references/` and `examples/` show the variables as they are.
+> **Paths in this guide:** `<PLUGIN_ROOT>`, `<PLUGIN_DATA>` and `<PROJECT_DIR>` stand for variables: write a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}`, `{CLAUDE_PLUGIN_DATA}` or `{CLAUDE_PROJECT_DIR}`. They are not written out here because Claude Code would fill in the folders of this machine when it loads the guide. Files under `references/` and `examples/` show the real form.
 
 ## Overview
 
@@ -50,7 +50,7 @@ Execute bash commands for deterministic checks:
 ```json
 {
   "type": "command",
-  "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/validate.sh",
+  "command": "bash \"<PLUGIN_ROOT>\"/scripts/validate.sh",
   "timeout": 60
 }
 ```
@@ -102,7 +102,7 @@ Command hooks also accept `async: true` (run in the background, cannot block) an
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/validate.sh"
+            "command": "\"<PLUGIN_ROOT>\"/hooks/validate.sh"
           }
         ]
       }
@@ -263,7 +263,7 @@ Execute when a Claude Code session begins or resumes. Use to load context and se
       "hooks": [
         {
           "type": "command",
-          "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/load-context.sh"
+          "command": "bash \"<PLUGIN_ROOT>\"/scripts/load-context.sh"
         }
       ]
     }
@@ -345,12 +345,12 @@ Available in all command hooks:
 - `$CLAUDE_ENV_FILE` - SessionStart, Setup, CwdChanged and FileChanged only: persist env vars here
 - `$CLAUDE_CODE_REMOTE` - `"true"` in remote web environments
 
-**Always use ${CLAUDE_PLUGIN_ROOT} in hook commands for portability:**
+**Always use <PLUGIN_ROOT> in hook commands for portability:**
 
 ```json
 {
   "type": "command",
-  "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/validate.sh"
+  "command": "bash \"<PLUGIN_ROOT>\"/scripts/validate.sh"
 }
 ```
 
@@ -389,7 +389,7 @@ In plugins, define hooks in `hooks/hooks.json`:
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/load-context.sh",
+            "command": "bash \"<PLUGIN_ROOT>\"/scripts/load-context.sh",
             "timeout": 10
           }
         ]
@@ -625,7 +625,7 @@ Test command hooks directly:
 
 ```bash
 echo '{"tool_name": "Write", "tool_input": {"file_path": "/test"}}' | \
-  bash "${CLAUDE_PLUGIN_ROOT}"/scripts/validate.sh
+  bash "<PLUGIN_ROOT>"/scripts/validate.sh
 
 echo "Exit code: $?"
 ```
@@ -661,7 +661,7 @@ Other events: Setup, UserPromptExpansion, PermissionRequest, PermissionDenied, P
 
 **DO:**
 - ✅ Use prompt-based hooks for complex logic
-- ✅ Use ${CLAUDE_PLUGIN_ROOT} for portability
+- ✅ Use <PLUGIN_ROOT> for portability
 - ✅ Validate all inputs in command hooks
 - ✅ Quote all bash variables
 - ✅ Set appropriate timeouts
@@ -717,7 +717,7 @@ To implement hooks in a plugin:
 2. Decide between prompt-based (flexible) or command (deterministic) hooks
 3. Write hook configuration in `hooks/hooks.json`
 4. For command hooks, create hook scripts
-5. Use ${CLAUDE_PLUGIN_ROOT} for all file references
+5. Use <PLUGIN_ROOT> for all file references
 6. Validate configuration with `scripts/validate-hook-schema.sh hooks/hooks.json`
 7. Test hooks with `scripts/test-hook.sh` before deployment
 8. Test in Claude Code with `claude --debug`

@@ -1164,12 +1164,14 @@ class Platform(ForgeCase):
         text, ok = self.plugin({"agents/a.md": self.agent()["agents/a.md"] + f"\nRun `python3 \"${{CLAUDE_PLUGIN_ROOT}}/scripts/plan.py\"` and see {ROOT}-notes.\n"})
         self.assertNotIn("holds the folder", text)
 
-    def test_a_guide_says_what_loading_does_to_its_paths(self):
+    def test_a_guide_never_shows_a_folder_of_this_machine(self):
+        """Loading fills in every ${CLAUDE_...} of a skill or an agent; only the lines that name the forger's own command want that."""
         for path in [*ROOT.glob("skills/*/SKILL.md"), *ROOT.glob("agents/*.md")]:
-            body = frontmatter(path.read_text(encoding="utf-8"))[1]
-            uses = [line for line in body.split("\n") if "${CLAUDE_PLUGIN_ROOT}" in line and "in this file stands for" not in line]
-            if uses:
-                self.assertIn("a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}", body, path)
+            for line in frontmatter(path.read_text(encoding="utf-8"))[1].split("\n"):
+                if "in this file stands for" not in line and "show you the forger's folder" not in line:
+                    self.assertNotRegex(line, r"\$\{CLAUDE_\w+\}", path)
+        text, ok = self.plugin({"agents/a.md": self.agent()["agents/a.md"] + "\nRun `<PLUGIN_ROOT>/scripts/plan.py`.\n"})
+        self.assertFalse(ok, "an author may copy the stand-in too")
 
     def test_this_plugin_passes(self):
         text, ok = validate.validate(ROOT, strict=True, run_official=False)

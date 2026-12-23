@@ -2,6 +2,7 @@
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from .core import as_list, frontmatter, tokens
@@ -178,12 +179,18 @@ def check_hooks(rep, root):
         rep.error(path, f"not in the plugin format {{\"hooks\": {{...}}}}: {e!r}")
 
 
+def names_folder(text, folder):
+    """Whether a text holds this very folder or a path inside it, and not another one whose name only starts the same."""
+    return any(not re.match(r"[\w-]", rest) for rest in text.split(folder)[1:])
+
+
 def validate(root, strict=False, run_official=True):
-    root, given = Path(root).resolve(), str(Path(root).absolute())
+    here, root, given = Path(__file__).parents[2], Path(root).resolve(), str(Path(root).absolute())
     rep = Report(root)
-    forger = Path(__file__).resolve().parents[2]
+    called = Path(sys.argv[0]).absolute()
+    forger = {str(here.absolute()), str(here.resolve()), *([str(called.parents[1])] if called.name == "expert-forge" else [])}  # with and without links in the path
     # Skills are filled in on loading, so an author may copy a finished path. The forger's own notes may name its folder.
-    fixed = None if root == forger else re.compile("(?:" + "|".join(map(re.escape, {str(forger), str(root), given})) + r")(?![\w-])")
+    local = set() if str(root) in forger else forger | {str(root), given}
     if not (root / ".claude-plugin/plugin.json").exists():
         return f"FAIL {root.name}: .claude-plugin/plugin.json not found", False
     skills = {p.parent.name: p for p in sorted(root.glob("skills/*/SKILL.md"))}
@@ -219,8 +226,10 @@ def validate(root, strict=False, run_official=True):
                 rep.error(path, f"line {text.count(chr(10), 0, a) + 1}: possible secret ({rule})")
             if re.search(r"/(Users|home)/(?!(me|user|username|name|you|dev|alice)\b)[a-z][\w.-]+/", text):
                 rep.warn(path, "holds a home-folder path of a real machine")
-            if fixed and fixed.search(text):
+            if any(names_folder(text, folder) for folder in local):
                 rep.error(path, "holds the folder of the forger or of this plugin as it is on this machine; write ${CLAUDE_PLUGIN_ROOT}, which Claude Code fills in on loading")
+            if local and ("<PLUGIN_ROOT>" in text or "<PLUGIN_DATA>" in text):
+                rep.warn(path, "holds <PLUGIN_ROOT> or <PLUGIN_DATA>, which the guides of the forger write for ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_PLUGIN_DATA}")
     code, detail = official(root) if run_official else ("SKIPPED", "by request")
     if code not in (0, "UNAVAILABLE", "SKIPPED"):
         rep.errors.append(f"claude plugin validate: exit {code}: {detail}")

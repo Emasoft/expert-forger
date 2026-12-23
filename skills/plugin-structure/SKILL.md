@@ -6,7 +6,7 @@ version: 0.1.0
 
 # Plugin Structure for Claude Code
 
-> **Paths in this guide:** on loading, Claude Code replaces the variable for the plugin folder with its value, here `${CLAUDE_PLUGIN_ROOT}`. No backslash prevents that. Wherever this value stands below, write the variable in your plugin: a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}`. The same holds for `{CLAUDE_PLUGIN_DATA}` and `{CLAUDE_PROJECT_DIR}`. Files under `references/` and `examples/` show the variables as they are.
+> **Paths in this guide:** `<PLUGIN_ROOT>`, `<PLUGIN_DATA>` and `<PROJECT_DIR>` stand for variables: write a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}`, `{CLAUDE_PLUGIN_DATA}` or `{CLAUDE_PROJECT_DIR}`. They are not written out here because Claude Code would fill in the folders of this machine when it loads the guide. Files under `references/` and `examples/` show the real form.
 
 ## Overview
 
@@ -16,7 +16,7 @@ Claude Code plugins follow a standardized directory structure with automatic com
 - Conventional directory layout for automatic discovery
 - Manifest-driven configuration in `.claude-plugin/plugin.json`
 - Component-based organization (commands, agents, skills, hooks)
-- Portable path references using `${CLAUDE_PLUGIN_ROOT}`
+- Portable path references using `<PLUGIN_ROOT>`
 - Explicit vs. auto-discovered component loading
 
 ## Directory Structure
@@ -231,7 +231,7 @@ hooks/
       "matcher": "Write|Edit",
       "hooks": [{
         "type": "command",
-        "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/validate.sh\"",
+        "command": "bash \"<PLUGIN_ROOT>/hooks/scripts/validate.sh\"",
         "timeout": 30
       }]
     }]
@@ -259,7 +259,7 @@ The top-level `"hooks"` key is required in `hooks/hooks.json`; a file with only 
   "mcpServers": {
     "server-name": {
       "command": "node",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/servers/server.js"],
+      "args": ["<PLUGIN_ROOT>/servers/server.js"],
       "env": {
         "API_KEY": "${API_KEY}"
       }
@@ -272,13 +272,13 @@ The top-level `"hooks"` key is required in `hooks/hooks.json`; a file with only 
 
 ## Portable Path References
 
-### ${CLAUDE_PLUGIN_ROOT}
+### <PLUGIN_ROOT>
 
-Use the `${CLAUDE_PLUGIN_ROOT}` variable for all intra-plugin path references. `${CLAUDE_PLUGIN_DATA}` is a directory that survives updates (dependencies, caches, state) and `${CLAUDE_PROJECT_DIR}` is the project root:
+Use the `<PLUGIN_ROOT>` variable for all intra-plugin path references. `<PLUGIN_DATA>` is a directory that survives updates (dependencies, caches, state) and `<PROJECT_DIR>` is the project root:
 
 ```json
 {
-  "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/run.sh\""
+  "command": "bash \"<PLUGIN_ROOT>/scripts/run.sh\""
 }
 ```
 
@@ -302,19 +302,19 @@ Use the `${CLAUDE_PLUGIN_ROOT}` variable for all intra-plugin path references. `
 
 **In manifest JSON fields** (hooks, MCP servers):
 ```json
-"command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/tool.sh\""
+"command": "\"<PLUGIN_ROOT>/scripts/tool.sh\""
 ```
 
 **In component files** (commands, agents, skills):
 ```markdown
-Reference scripts at: ${CLAUDE_PLUGIN_ROOT}/scripts/helper.py
+Reference scripts at: <PLUGIN_ROOT>/scripts/helper.py
 ```
 
 **In executed scripts**:
 ```bash
 #!/bin/bash
 # Exported to hook, MCP and LSP processes, not to commands Claude runs through the Bash tool
-source "${CLAUDE_PLUGIN_ROOT}/lib/common.sh"
+source "<PLUGIN_ROOT>/lib/common.sh"
 ```
 
 ## File Naming Conventions
@@ -407,7 +407,7 @@ Claude Code automatically discovers and loads components:
 
 ### Portability
 
-1. **Always use ${CLAUDE_PLUGIN_ROOT}**: Never hardcode paths
+1. **Always use <PLUGIN_ROOT>**: Never hardcode paths
 2. **Test on multiple systems**: Verify on macOS, Linux, Windows
 3. **Document dependencies**: List required tools and versions
 4. **Avoid system-specific features**: Use portable bash/Python constructs
@@ -473,7 +473,7 @@ my-plugin/
 - Run `claude plugin validate <plugin-dir>`
 
 **Path resolution errors**:
-- Replace all hardcoded paths with `${CLAUDE_PLUGIN_ROOT}`
+- Replace all hardcoded paths with `<PLUGIN_ROOT>`
 - Verify paths are relative and start with `./` in manifest
 - Check that referenced files exist at specified paths
 - Test with `echo $CLAUDE_PLUGIN_ROOT` in hook scripts

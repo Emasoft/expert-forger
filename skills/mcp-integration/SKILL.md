@@ -6,7 +6,7 @@ version: 0.1.0
 
 # MCP Integration for Claude Code Plugins
 
-> **Paths in this guide:** on loading, Claude Code replaces the variable for the plugin folder with its value, here `${CLAUDE_PLUGIN_ROOT}`. No backslash prevents that. Wherever this value stands below, write the variable in your plugin: a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}`. The same holds for `{CLAUDE_PLUGIN_DATA}` and `{CLAUDE_PROJECT_DIR}`. Files under `references/` and `examples/` show the variables as they are.
+> **Paths in this guide:** `<PLUGIN_ROOT>`, `<PLUGIN_DATA>` and `<PROJECT_DIR>` stand for variables: write a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}`, `{CLAUDE_PLUGIN_DATA}` or `{CLAUDE_PROJECT_DIR}`. They are not written out here because Claude Code would fill in the folders of this machine when it loads the guide. Files under `references/` and `examples/` show the real form.
 
 ## Overview
 
@@ -30,8 +30,8 @@ Create `.mcp.json` at plugin root (server entry snippets further down go under `
 {
   "mcpServers": {
     "database-tools": {
-      "command": "${CLAUDE_PLUGIN_ROOT}/servers/db-server",
-      "args": ["--config", "${CLAUDE_PLUGIN_ROOT}/config.json"],
+      "command": "<PLUGIN_ROOT>/servers/db-server",
+      "args": ["--config", "<PLUGIN_ROOT>/config.json"],
       "env": {
         "DB_URL": "${DB_URL}"
       }
@@ -55,7 +55,7 @@ Add `mcpServers` field to plugin.json:
   "version": "1.0.0",
   "mcpServers": {
     "plugin-api": {
-      "command": "${CLAUDE_PLUGIN_ROOT}/servers/api-server",
+      "command": "<PLUGIN_ROOT>/servers/api-server",
       "args": ["--port", "8080"]
     }
   }
@@ -172,10 +172,10 @@ Connect to WebSocket MCP servers for real-time bidirectional communication.
 
 All MCP configurations support environment variable substitution:
 
-**${CLAUDE_PLUGIN_ROOT}** - Plugin directory (always use for portability):
+**<PLUGIN_ROOT>** - Plugin directory (always use for portability):
 ```json
 {
-  "command": "${CLAUDE_PLUGIN_ROOT}/servers/my-server"
+  "command": "<PLUGIN_ROOT>/servers/my-server"
 }
 ```
 
@@ -189,7 +189,7 @@ All MCP configurations support environment variable substitution:
 }
 ```
 
-**Also available:** `${VAR:-default}` fallbacks, `${CLAUDE_PLUGIN_DATA}` (persistent data folder), `${CLAUDE_PROJECT_DIR}`, and `${user_config.KEY}` for values declared in `userConfig`. In a remote server's `url` and `headers`, Claude Code's own and cloud-provider credential variables (such as `ANTHROPIC_API_KEY`) read as empty.
+**Also available:** `${VAR:-default}` fallbacks, `<PLUGIN_DATA>` (persistent data folder), `<PROJECT_DIR>`, and `${user_config.KEY}` for values declared in `userConfig`. In a remote server's `url` and `headers`, Claude Code's own and cloud-provider credential variables (such as `ANTHROPIC_API_KEY`) read as empty.
 
 **Best practice:** Document all required environment variables in plugin README.
 
@@ -500,12 +500,12 @@ Look for:
 - [ ] Authentication configured
 - [ ] Environment variables documented
 - [ ] HTTPS/WSS used (not HTTP/WS)
-- [ ] ${CLAUDE_PLUGIN_ROOT} used for paths
+- [ ] <PLUGIN_ROOT> used for paths
 
 ### Best Practices
 
 **DO:**
-- ✅ Use ${CLAUDE_PLUGIN_ROOT} for portable paths
+- ✅ Use <PLUGIN_ROOT> for portable paths
 - ✅ Document required environment variables
 - ✅ Use secure connections (HTTPS/WSS)
 - ✅ Pre-allow specific MCP tools in commands
@@ -551,7 +551,7 @@ To add MCP integration to a plugin:
 
 1. Choose MCP server type (stdio, SSE, HTTP, ws)
 2. Create `.mcp.json` at plugin root with configuration
-3. Use ${CLAUDE_PLUGIN_ROOT} for all file references
+3. Use <PLUGIN_ROOT> for all file references
 4. Document required environment variables in README
 5. Test locally with `/mcp` command
 6. Pre-allow MCP tools in relevant commands

@@ -6,7 +6,7 @@ version: 0.2.0
 
 # Command Development for Claude Code
 
-> **Paths in this guide:** on loading, Claude Code replaces the variable for the plugin folder with its value, here `${CLAUDE_PLUGIN_ROOT}`. No backslash prevents that. Wherever this value stands below, write the variable in your plugin: a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}`. The same holds for `{CLAUDE_PLUGIN_DATA}` and `{CLAUDE_PROJECT_DIR}`. Files under `references/` and `examples/` show the variables as they are.
+> **Paths in this guide:** `<PLUGIN_ROOT>`, `<PLUGIN_DATA>` and `<PROJECT_DIR>` stand for variables: write a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}`, `{CLAUDE_PLUGIN_DATA}` or `{CLAUDE_PROJECT_DIR}`. They are not written out here because Claude Code would fill in the folders of this machine when it loads the guide. Files under `references/` and `examples/` show the real form.
 
 `\$0` and `\$ARGUMENTS` in this file carry a backslash so that loading the skill does not replace them. Leave the backslash out in a real command.
 
@@ -583,7 +583,7 @@ PR #\$0 Workflow:
 
 ### CLAUDE_PLUGIN_ROOT Variable
 
-Plugin commands can use `${CLAUDE_PLUGIN_ROOT}`, which Claude Code replaces with the plugin's absolute path when it loads the command. It is not set in the environment of commands Claude runs through the Bash tool.
+Plugin commands can use `<PLUGIN_ROOT>`, which Claude Code replaces with the plugin's absolute path when it loads the command. It is not set in the environment of commands Claude runs through the Bash tool.
 
 **Purpose:**
 
@@ -600,7 +600,7 @@ description: Analyze using plugin script
 allowed-tools: Bash(node:*)
 ---
 
-Run analysis: BANG`node ${CLAUDE_PLUGIN_ROOT}/scripts/analyze.js \$0`
+Run analysis: BANG`node <PLUGIN_ROOT>/scripts/analyze.js \$0`
 
 Review results and report findings.
 ```
@@ -610,19 +610,19 @@ Review results and report findings.
 ```markdown
 # Execute plugin script
 
-BANG`bash ${CLAUDE_PLUGIN_ROOT}/scripts/script.sh`
+BANG`bash <PLUGIN_ROOT>/scripts/script.sh`
 
 # Load plugin configuration
 
-@${CLAUDE_PLUGIN_ROOT}/config/settings.json
+@<PLUGIN_ROOT>/config/settings.json
 
 # Use plugin template
 
-@${CLAUDE_PLUGIN_ROOT}/templates/report.md
+@<PLUGIN_ROOT>/templates/report.md
 
 # Access plugin resources
 
-@${CLAUDE_PLUGIN_ROOT}/docs/reference.md
+@<PLUGIN_ROOT>/docs/reference.md
 ```
 
 **Why use it:**
@@ -672,7 +672,7 @@ argument-hint: [environment]
 allowed-tools: Read, Bash(*)
 ---
 
-Load configuration: @${CLAUDE_PLUGIN_ROOT}/config/\$0-deploy.json
+Load configuration: @<PLUGIN_ROOT>/config/\$0-deploy.json
 
 Deploy to \$0 using configuration settings.
 Monitor deployment and report status.
@@ -686,7 +686,7 @@ description: Generate docs from template
 argument-hint: [component]
 ---
 
-Template: @${CLAUDE_PLUGIN_ROOT}/templates/docs.md
+Template: @<PLUGIN_ROOT>/templates/docs.md
 
 Generate documentation for \$0 following template structure.
 ```
@@ -699,9 +699,9 @@ description: Complete build workflow
 allowed-tools: Bash(*)
 ---
 
-Build: BANG`bash ${CLAUDE_PLUGIN_ROOT}/scripts/build.sh`
-Test: BANG`bash ${CLAUDE_PLUGIN_ROOT}/scripts/test.sh || true`
-Package: BANG`bash ${CLAUDE_PLUGIN_ROOT}/scripts/package.sh`
+Build: BANG`bash <PLUGIN_ROOT>/scripts/build.sh`
+Test: BANG`bash <PLUGIN_ROOT>/scripts/test.sh || true`
+Package: BANG`bash <PLUGIN_ROOT>/scripts/package.sh`
 
 Review outputs and report workflow status.
 ```
@@ -733,8 +733,8 @@ The agent will analyze:
 
 Agent uses plugin resources:
 
-- ${CLAUDE_PLUGIN_ROOT}/config/rules.json
-- ${CLAUDE_PLUGIN_ROOT}/checklists/review.md
+- <PLUGIN_ROOT>/config/rules.json
+- <PLUGIN_ROOT>/checklists/review.md
 ```
 
 **Key points:**
@@ -798,7 +798,7 @@ allowed-tools: Bash(node:*), Read
 Target: @\$0
 
 Phase 1 - Static Analysis:
-BANG`node ${CLAUDE_PLUGIN_ROOT}/scripts/lint.js \$0 || true`
+BANG`node <PLUGIN_ROOT>/scripts/lint.js \$0 || true`
 
 Phase 2 - Deep Review:
 Launch code-reviewer agent for detailed analysis.
@@ -807,7 +807,7 @@ Phase 3 - Standards Check:
 Use coding-standards skill for validation.
 
 Phase 4 - Report:
-Template: @${CLAUDE_PLUGIN_ROOT}/templates/review.md
+Template: @<PLUGIN_ROOT>/templates/review.md
 
 Compile findings into report following template.
 ```
@@ -868,8 +868,8 @@ allowed-tools: Bash(test:*)
 
 Validate plugin setup:
 
-- Script: BANG`test -x ${CLAUDE_PLUGIN_ROOT}/bin/analyze && echo "✓" || echo "✗"`
-- Config: BANG`test -f ${CLAUDE_PLUGIN_ROOT}/config.json && echo "✓" || echo "✗"`
+- Script: BANG`test -x <PLUGIN_ROOT>/bin/analyze && echo "✓" || echo "✗"`
+- Config: BANG`test -f <PLUGIN_ROOT>/config.json && echo "✓" || echo "✗"`
 
 If all checks pass, run analysis.
 Otherwise, report missing components.
@@ -883,7 +883,7 @@ description: Build with error handling
 allowed-tools: Bash(*)
 ---
 
-Execute build: BANG`bash ${CLAUDE_PLUGIN_ROOT}/scripts/build.sh 2>&1 || echo "BUILD_FAILED"`
+Execute build: BANG`bash <PLUGIN_ROOT>/scripts/build.sh 2>&1 || echo "BUILD_FAILED"`
 
 If build succeeded:
 Report success and output location
