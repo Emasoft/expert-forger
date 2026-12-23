@@ -26,6 +26,8 @@ To check a plugin that was not forged here: `expert-forge validate <path> --stri
 ## Before spending
 After `expert-forge packets`, tell the user the topics, the number of packets and the input tokens, and get a yes if the total is over 300,000 tokens and you can ask. Each packet is read at least twice, for the digest and by a second reader; merging costs less. To spend less, use `scope`, not a smaller share of each book.
 
+Every request reads the whole conversation again, so a long run in one session gets dearer with each step. The run is in files: when MERGE passes, propose to go on in a new session with `/expert-forger:forge <subject>`, which resumes it.
+
 ## Workers
 | Worker | Per | Model |
 |---|---|---|
