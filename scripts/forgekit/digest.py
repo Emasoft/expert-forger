@@ -422,15 +422,18 @@ def write_sheets(ws, blocks, size=8000):
 
 
 def matter(raw):
-    """What a worker's line is about: the refused lines it says it corrects, its own id, and whether an expert must know it."""
+    """What a worker's line is about: the refused lines it says it corrects, its own id, whether an expert must know it, its chunk, and whether it is a verdict."""
     try:
         a = json.loads(raw)
     except ValueError:
         a = None
-    a = a if isinstance(a, dict) else {}
+    if isinstance(a, dict):
+        verdict, said = "verdict" in a or "chunk" not in a and ("atom" in a or "block" in a), str(a.get("verdict")).lower()
+    else:  # a line that broke off tells by its first key what it was: the word can stand in a statement too
+        a, verdict, said = {}, bool(re.match(r'[\s{]*"(atom|block|verdict)"', raw)), "ok" if re.search(r'"verdict"\s*:\s*"ok"', raw, re.I) else ""
     named = re.findall(r"\br[0-9a-f]{8}\b", str(a.get("fixes") or ""))
-    drops = str(a.get("verdict", "ok")).lower() != "ok"  # a reader wanted a statement out, and it is still in
-    return named, "r" + short_hash(norm(str(a.get("text") or raw)), 8), bool(named) or drops or bool(re.search(r'"value"\s*:\s*"high"', raw, re.I)), str(a.get("chunk")), "verdict" in a
+    drops = verdict and said != "ok"  # a reader wanted a statement out, and it is still in
+    return named, "r" + short_hash(norm(str(a.get("text") or raw)), 8), bool(named) or drops or bool(re.search(r'"value"\s*:\s*"high"', raw, re.I)), str(a.get("chunk")), verdict
 
 
 def refusal(why, raw, slips):
@@ -486,11 +489,11 @@ def written(raw):
 
 def bad_verdict(a, ids):
     """Why the verdict of a second reader cannot count, or None. `ids` are the statements that the packet has or had."""
-    one, said = a.get("atom") or a.get("block"), str(a["verdict"]).lower()
+    one, said = a.get("atom") or a.get("block"), str(a.get("verdict")).lower()
     if not isinstance(one, str):
         return "'atom' must be one id"
     if said not in ("ok", "drop", "wrong"):  # "wrong" and "block" are the form of the other reviews
-        return f"verdict '{a['verdict']}' is not ok or drop"
+        return f"verdict '{a.get('verdict')}' is not ok or drop"
     if said != "ok" and not str(a.get("reason") or "").strip():
         return "a drop needs a reason"
     return f"{one} is no statement of this packet" if said != "ok" and one not in ids else None
@@ -512,7 +515,7 @@ def check_atoms(ws, save=True):
     for r in read_jsonl(ws.root / "rejected.jsonl"):
         line = r["line"].encode("utf-8", "replace")
         refused[r["packet"]].append(line)
-        slips.update(r["id"].split() if "verdict" in (written(line)[0] or {}) else [])
+        slips.update(r["id"].split() if matter(r["line"])[4] else [])
     if not any(ws.atom_files.glob("p*.jsonl")):
         raise ForgeError(f"no atoms yet; workers write {ws.atom_files}/<packet>.jsonl")
     source = functools.lru_cache(None)(lambda cid: flat(chunks[cid]["text"]))
@@ -535,7 +538,7 @@ def check_atoms(ws, save=True):
                 if why:
                     rejects.append(refusal(why, raw, slips))
                     continue
-                if "verdict" in a:
+                if matter(raw)[4]:
                     why = bad_verdict(a, ids)
                     if why:
                         rejects.append(refusal(why, raw, slips))

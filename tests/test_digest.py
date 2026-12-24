@@ -217,6 +217,28 @@ class Atoms(ForgeCase):
         self.write({"atom": one, "verdict": "drop", "reason": "x", "fixes": open_ones["drop"]}, self.atom(value="low", fixes=lost), kind=".verify")
         self.assertNotIn("neither corrected nor given up", digest.check_atoms(self.ws)[0], "and a corrected statement still settles its own")
 
+    def test_a_drop_that_broke_off_stays_open(self):
+        """It is no valid JSON, or lacks its verdict, so it was reported once and then forgotten, and the statement stayed in (TRDD-I575PTHN)."""
+        self.write(self.atom(topic="indexes", value="low", text="Choose a partial index for a sparse predicate.", quote="A partial index suits a sparse predicate"))
+        self.read_twice()
+        one = read_jsonl(self.ws.atoms)[0]["id"]
+        path = self.ws.atom_files / "p001.verify.jsonl"
+        for line, stays in ((f'{{"atom": "{one}", "verdict": "drop", "reason": "the sour', True), (f'{{"atom": "{one}", "verdict": "ok"', False), (f'{{"atom": "{one}", "ver', True),
+                            (f'{{"atom": "{one}", "reason": "the source says otherwise"}}', True), (f'{{"atom": "{one}", "verdict": "drop", "reason": "\\ud800"}}', True)):
+            (self.ws.root / "rejected.jsonl").unlink(missing_ok=True)  # each case alone
+            write_text(path, line + "\n")
+            self.assertFalse(digest.check_atoms(self.ws)[1])
+            self.assertEqual(digest.check_atoms(self.ws)[1], not stays, line)
+            slip = next((r["id"] for r in read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")), None)
+            if stays:
+                self.write({**self.atom(topic="indexes", value="low", text="A partial index suits a sparse predicate.", quote="A partial index suits a sparse predicate"), "fixes": slip}, kind=".verify")
+                self.assertFalse(digest.check_atoms(self.ws)[1], "only a drop mends a drop")
+                self.write({"atom": one, "verdict": "drop", "reason": "x", "fixes": slip}, kind=".verify")
+                text, ok = digest.check_atoms(self.ws)
+                self.assertTrue(ok, text)
+        broken = f'{{"chunk": "{self.chunk["id"]}", "text": "The "verdict" of the planner'
+        self.assertFalse(digest.matter(broken)[4], "a statement that broke off is no verdict")
+
     def test_a_refused_statement_never_takes_the_id_of_a_drop(self):
         """The other way round: a new faulty statement named the drop, and went with it when the drop was finished."""
         self.write(self.atom(topic="indexes", value="low", text="Choose a partial index for a sparse predicate.", quote="A partial index suits a sparse predicate"))
