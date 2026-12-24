@@ -26,7 +26,8 @@ def build():
             for k in ("title", "date", "version", "license", "origin"):
                 p.add_argument(f"--{k}")
 
-    cmd("init", "create ./forge/NAME", ("name", {}), ("--subject", {"required": True}), ("--audience", {"default": ""}), ("--task", {"action": "append", "default": []}))
+    cmd("init", "create ./forge/NAME", ("name", {}), ("--subject", {"required": True}), ("--audience", {"default": ""}), ("--task", {"action": "append", "default": []}),
+        ("--examine", {"metavar": "PLUGIN", "help": "examine this finished plugin, which was not forged here, instead of forging one"}))
     cmd("discover-local", "rank installed skills, agents and commands", ("terms", {"nargs": "+"}), ("--root", {"action": "append"}), ("--limit", {"type": int, "default": 25}))
     cmd("discover-github", "search GitHub repositories and SKILL.md files", ("terms", {"nargs": "+"}), ("--limit", {"type": int, "default": 15}))
     cmd("add", "add a file, folder or URL", ("target", {}), meta=True)
@@ -71,7 +72,7 @@ def run(a):
     c = a.cmd
     if c == "init":
         ws = find_workspace(a.workspace or f"forge/{a.name}")
-        return sources.init(ws, a.name, a.subject, a.audience, a.task), True
+        return sources.init(ws, a.name, a.subject, a.audience, a.task, a.examine), True
     if c == "discover-local":
         return sources.discover_local(a.terms, a.root, a.limit), True
     if c == "discover-github":

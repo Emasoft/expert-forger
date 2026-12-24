@@ -1,10 +1,10 @@
 ---
 trdd-id: RCZG2VPV
 title: Make forge-audit work for a plugin that was not forged here
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T11:49:47+0100
-updated: 2026-12-23T11:49:47+0100
+updated: 2026-12-24T02:59:11+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -33,3 +33,4 @@ Either let the exam run without a workspace, with questions from the plugin's st
 ## Approval log
 
 - 2026-12-23T11:49:47+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T02:59:11+0100 — column → dev by main-agent@expert-forger.

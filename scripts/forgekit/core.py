@@ -87,6 +87,23 @@ def read_json(path):
         raise ForgeError(f"{path}: {e}") from e
 
 
+def foreign(ws):
+    """The finished plugin that this workspace only examines (`init --examine`), or None in a run that forges one."""
+    given = read_json(ws.brief).get("examines") if ws.brief.exists() else None
+    if given and not Path(given).is_dir():
+        raise ForgeError(f"{given} is gone; examine the plugin where it is now, in a new workspace")
+    return Path(given) if given else None
+
+
+def plugin_name(plugin):
+    """The name in the manifest: an installed plugin lies in a folder named after its version."""
+    try:
+        name = json.loads((plugin / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["name"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return plugin.name
+    return name if isinstance(name, str) and NAME.match(name) else plugin.name
+
+
 def write_json(path, value):
     write_text(path, json.dumps(value, indent=1, ensure_ascii=False) + "\n")
 

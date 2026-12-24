@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from . import digest, ingest, sources
-from .core import (ANSWER, NAME, ForgeError, Workspace, append_jsonl, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, short_hash, tokens, unproven, write_json, write_text)
+from .core import (ANSWER, NAME, ForgeError, Workspace, append_jsonl, foreign, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, short_hash, tokens, unproven, write_json, write_text)
 from .sources import RANK
 
 PASS_ALL = 0.85   # share of questions the expert must pass
@@ -23,11 +23,18 @@ SOLID = 3         # a gain that fewer changed verdicts would take back is called
 
 def load(ws):
     """All questions, marked by set: `corpus` rests on digested statements, `field` was written from the map alone."""
-    qs = [{**q, "set": "corpus"} for q in read_jsonl(ws.need(ws.exam / "questions.jsonl", "start the forge-examiner agent first"))]
+    known = not foreign(ws)  # without digested statements only the field can be asked about
+    qs = [{**q, "set": "corpus"} for q in read_jsonl(ws.need(ws.exam / "questions.jsonl", "start the forge-examiner agent first"))] if known else []
     qs += [{**q, "set": "field"} for q in field_rows(ws) if not q.get("missing")]
     if not qs:
-        raise ForgeError("questions.jsonl is empty")
+        raise ForgeError("questions.jsonl is empty" if known else f"no question in {ws.exam / 'field.jsonl'}: add official pages with expert-forge exam-source, then start the field exam")
     return qs
+
+
+def refuse_evals(ws):
+    """Official evals write their cases into the plugin and load it. Neither may happen to a plugin that is only examined."""
+    if foreign(ws):
+        raise ForgeError("this plugin was not forged here. Official evals would write into its folder and load it, with its hooks and servers: examine it with exam-sheet, where subagents only read its text")
 
 
 def check(ws, reason=None):
@@ -147,8 +154,9 @@ def field_rows(ws):
 
 def field_gaps(ws):
     """Map questions for which the examiner found no key in the key pages: (question, what is missing)."""
-    asked = {t["topic"]: digest.questions(t) for t in read_map(ws)}
-    return [(asked[r["topic"]][r["map"] - 1], r["missing"]) for r in field_rows(ws)
+    rows = field_rows(ws)
+    asked = {t["topic"]: digest.questions(t) for t in read_map(ws)} if rows else {}
+    return [(asked[r["topic"]][r["map"] - 1], r["missing"]) for r in rows
             if r.get("missing") and r.get("topic") in asked and isinstance(r.get("map"), int) and 0 < r["map"] <= len(asked[r["topic"]])]
 
 
@@ -275,6 +283,7 @@ def check_cases(ws, result, kind):
 
 def export(ws, plugin):
     """Hand the exam out as official eval cases. The baseline arm answers the same question without the plugin."""
+    refuse_evals(ws)
     lock(ws, "official evals")  # first: it checks the ids that become folder names
     write_cases(ws, plugin)
     bind(ws, plugin, "exam")
@@ -322,7 +331,8 @@ def given_away(ws):
 
     A word that the questions, the keys or every arm use belongs to the field and tells nothing.
     """
-    names = {p.name for p in ws.out.glob("*/skills/*") if "-" in p.name} | {f"{p.stem}.md" for p in ws.merged.glob("*.md")} | {"SKILL.md", "references/"}
+    skills = [p for home in ([foreign(ws)] if foreign(ws) else ws.out.glob("*")) for p in home.glob("skills/*")]
+    names = {p.name for p in skills if "-" in p.name} | {f.name for p in skills for f in p.rglob("*.md")} | {f"{p.stem}.md" for p in ws.merged.glob("*.md")} | {"SKILL.md", "references/"}
     asked = norm(" ".join(t for q in load(ws) for t in (q["question"], *q["must"], *(q.get("must_not") or []))))
     found = defaultdict(lambda: defaultdict(set))  # arm letter -> word -> (arm, question)
     for path in ws.exam.glob("answers-*.md"):
@@ -646,7 +656,8 @@ def score(ws, result, expert="a", by=None, raw=None):
     for kind, label, floor in (("corpus", "uses its corpus", PASS_ALL), ("field", "knows the field", PASS_FIELD)):
         mine = [q for q in qs.values() if q["set"] == kind]
         if all(out_of_field(q) for q in mine):  # refusing a foreign question proves no knowledge
-            lines.append(f"{label}: not examined (" + (no_field(ws) if kind == "field" else "only community sources, which cannot supply an answer key") + ")")
+            why = no_field(ws) if kind == "field" else "what this plugin was built from is not known" if foreign(ws) else "only community sources, which cannot supply an answer key"
+            lines.append(f"{label}: not examined ({why})")
             continue
         first, judged = not judged, True
         total, base, diffs = tally(mine, grades)
@@ -691,7 +702,7 @@ def score(ws, result, expert="a", by=None, raw=None):
             topic[q["topic"]].append(grades.get(q["id"], {}).get("expert", 0.0))
     weak = {t: sum(v) / len(v) for t, v in topic.items() if sum(v) / len(v) < (PASS_TOPIC if t in core else 0.5)}
     notes += [f"weak topic {t}: {v:.0%}" for t, v in sorted(weak.items(), key=lambda x: x[1])]
-    for kind, label in (("corpus", "failed questions"), ("field", "failed field questions, where the corpus is thin or wrong")):
+    for kind, label in (("corpus", "failed questions"), ("field", f"failed field questions, where the {'plugin' if foreign(ws) else 'corpus'} is thin or wrong")):
         failed = [q["id"] for q in qs.values() if q["set"] == kind and grades.get(q["id"], {}).get("expert", 0) < 1]
         if failed:
             notes.append(f"{label}: {' '.join(failed)}")

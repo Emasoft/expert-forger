@@ -7,10 +7,12 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from .core import ForgeError, checked, log_check, read_json, read_jsonl, read_map, write_json, write_text
+from .core import ForgeError, checked, foreign, log_check, plugin_name, read_json, read_jsonl, read_map, write_json, write_text
 from .digest import OUT, across, check_atoms, check_merge, compared, firm_ids, high_drops, no_news, open_questions, over_ceiling, pending, settled_across, to_confirm, unconfirmed, unfounded, unpacked
 from .draft import check_draft, check_overlap, copied_runs, restricted
 from .exam import field_gaps, field_rows, no_field, report as exam_report, ship_cases
+from .gate import clean
+from .sources import UNKNOWN
 from .validate import validate
 
 MAX_LOOPS = 3
@@ -49,12 +51,28 @@ def scan_skills(plugin):
 
 
 def output(ws, given=None):
-    if given:
-        return Path(given)
+    own = foreign(ws)
+    if own and given and Path(given).expanduser().resolve() != own:
+        raise ForgeError(f"this workspace examines {own}; open another one for {given}")
+    if own or given:
+        return own or Path(given)
     found = sorted(p.parent.parent for p in ws.out.glob("*/.claude-plugin/plugin.json"))
     if len(found) != 1:
         raise ForgeError(f"expected one plugin under {ws.out}, found {len(found)}")
     return found[0]
+
+
+def steering(plugin):
+    """Passages that try to steer the model which reads them, and links out of the plugin. In an exam from outside, a worker acts on this text."""
+    found = []
+    for f in sorted(p for part in ("agents", "commands", "skills") for p in [plugin / part, *(plugin / part).rglob("*")]):
+        if f.is_symlink():
+            if not f.resolve().is_relative_to(plugin.resolve()):
+                found.append(f"{f.relative_to(plugin)}: a link to a place outside the plugin")
+        elif f.is_file() and f.suffix in (".md", ".txt"):
+            found += [f"{f.relative_to(plugin)}: {hit['rule']}: '{hit['excerpt']}'" for hit in clean(f.read_text(encoding="utf-8", errors="replace"))[1]
+                      if hit["action"] in ("withheld", "quarantined", "defused", "removed")]
+    return "\n".join([f"passages that try to steer a reader, or lead out of the plugin: {len(found)}", *found[:30]]), not found
 
 
 def check_plugin(ws, plugin):
@@ -70,10 +88,17 @@ def check_plugin(ws, plugin):
         lines.append(text)
         good &= ok
 
+    outside = foreign(ws)
+    if outside:
+        run("steering passages", lambda: steering(plugin))
     if plugin.resolve().is_relative_to(ws.out.resolve()):  # a plugin from elsewhere has no drafts here
         run("check-draft (agent and skill text)", lambda: check_draft(ws))
     run("validate --strict", lambda: validate(plugin, strict=True))
-    run("check-overlap (licences)", lambda: check_overlap(ws, plugin))
+    if outside:  # nothing to compare with is no pass
+        log_check(ws, "check-overlap (licences)", "SKIPPED", "the sources of this plugin are not known")
+        lines.append("check-overlap: SKIPPED: the sources of this plugin are not known")
+    else:
+        run("check-overlap (licences)", lambda: check_overlap(ws, plugin))
     code, detail = scan_skills(plugin)
     log_check(ws, "skill-scanner (Cisco, local)", code, detail)
     lines.append(f"skill-scanner: {code}: {detail}")
@@ -92,7 +117,12 @@ def newest(path):
 def edited(plugin):
     """Last change to what the expert is made of. README, audit and exam cases are for people and for the exam, not parts of it."""
     aside = {plugin / "README.md", plugin / "AUDIT.md"}
-    return max((p.stat().st_mtime for p in plugin.rglob("*") if p.is_file() and p not in aside and "evals" not in p.relative_to(plugin).parts), default=0)
+
+    def part(path):
+        inside = path.relative_to(plugin).parts  # an examined plugin can be a checkout, with this very run in its forge folder
+        return path.is_file() and path not in aside and "evals" not in inside and inside[0] not in (".git", "forge")
+
+    return max((p.stat().st_mtime for p in plugin.rglob("*") if part(p)), default=0)
 
 
 def passed(ws):
@@ -111,6 +141,23 @@ def last(ws, name):
     return next((c for c in reversed(read_jsonl(ws.checks)) if c["check"].startswith(name)), None)
 
 
+def when(row):
+    """The time of a row of the check log, in seconds. It has no fractions, so it can lie up to a second before the check."""
+    return time.mktime(time.strptime(row["at"][:19], "%Y-%m-%dT%H:%M:%S"))
+
+
+def outside_stages(ws, plugin, mapped):
+    """The stages of an examination from outside. The plugin is not ours to repair, so a result on record is enough, passed or not, if it is about the plugin as it is now."""
+    row, changed, given, told = last(ws, "validate"), edited(plugin), ws.exam / "locked.json", ws.root / "AUDIT.md"
+    scored = (ws.exam / "scored.json").exists() and given.exists() and given.stat().st_mtime >= changed  # a new hand-out removes the score
+    return [
+        ("CHECK", bool(row) and row["exit"] in (0, 1) and when(row) + 1 >= changed, "expert-forge check-plugin (skill forge-verify, part 6)"),
+        ("MAP", mapped, "write map.tsv from what the plugin promises (skill forge-verify, part 6)"),
+        ("EXAM", scored, "examine its expert with field questions only (skill forge-verify, part 6)"),
+        ("AUDIT", told.exists() and newest(told) >= newest(ws.checks), "expert-forge audit"),
+    ]
+
+
 def stages(ws):
     """Each stage is done when its check passes, not when a file exists. A stage older than its input is stale."""
     def check(fn):
@@ -123,10 +170,12 @@ def stages(ws):
         mapped = bool(read_map(ws))
     except ForgeError:
         mapped = False
+    if foreign(ws):
+        return outside_stages(ws, foreign(ws), mapped)
     outs = sorted(ws.out.glob("*/.claude-plugin/plugin.json"))
     packs = any(ws.packets.glob("p*.json"))
     good = {n: (last(ws, n) or {}).get("exit") == 0 for n in ("validate", "check-overlap")}
-    checked = max([time.mktime(time.strptime(c["at"][:19], "%Y-%m-%dT%H:%M:%S")) for c in read_jsonl(ws.checks) if c["check"].startswith("validate")] or [0])
+    checked = max([when(c) for c in read_jsonl(ws.checks) if c["check"].startswith("validate")] or [0])
     drafted = edited(outs[0].parent.parent) if outs else 0
     sourced = any(not r.get("skip") for r in read_jsonl(ws.sources_db))
     rows = [
@@ -188,20 +237,46 @@ def bump(ws, stage):
 
 # ---------------------------------------------------------------- audit
 
+def not_run(results):
+    return [f"- Check did not run: {k}: {c['detail']}" for k, c in results.items() if c["exit"] in ("UNAVAILABLE", "TIMEOUT", "SKIPPED")]
+
+
+def exam_gaps(ws, plugin):
+    """What the exam and the practice left open."""
+    gaps = []
+    if not passed(ws):
+        gaps.append("- The expert has no valid passed exam: its competence is unproven.")
+    elif not examined(ws, plugin):
+        gaps.append("- The plugin was changed after its exam: the score describes an earlier state.")
+    tried = ws.exam / "try-cases.json"
+    if (last(ws, "exam-practice") or {}).get("exit") not in (0, 1):
+        gaps.append("- Never tried with the plugin loaded: whether its skills start when they should, and whether it does its tasks. The exam tests knowledge.")
+    elif not tried.exists() or tried.stat().st_mtime < edited(plugin):
+        gaps.append("- The plugin was changed after its practice: whether its skills start was tried on an earlier state.")
+    if last(ws, "exam-score") and no_field(ws):
+        part = "only in part" if any(not r.get("missing") for r in field_rows(ws)) else "not"
+        gaps.append(f"- Knowledge of the field{'' if foreign(ws) else ' beyond the corpus'} was {part} examined: {no_field(ws)}")
+    return gaps + [f"- Not examined, no key in the official pages used: {q} ({why})" for q, why in field_gaps(ws)]
+
+
 def audit(ws, plugin):
     """Facts only. Judgment goes in the last section, which is left for the author."""
+    results = {}
+    for c in read_jsonl(ws.checks):
+        results[c["check"]] = c
+    out = [f"# Audit: {plugin_name(plugin)}", "", f"Generated by expert-forge on {time.strftime('%Y-%m-%d')} from the run records.", "",
+           "## Checks", "", "| Check | Exit | Result | When |", "|---|---|---|---|"]
+    out += [f"| {k} | {c['exit']} | {str(c['detail']).replace('|', '/')} | {c['at'][:16]} |" for k, c in results.items()]
+    out += exam_report(ws)
+    if foreign(ws):  # into the workspace: the folder of somebody else's plugin stays as it is
+        gaps = [f"- This plugin was not forged in this run, but examined from outside. What it was built from is not known. {UNKNOWN}", *not_run(results), *exam_gaps(ws, plugin)]
+        write_text(ws.root / "AUDIT.md", "\n".join([*out, "", "## Gaps", "", *gaps, ""]))
+        return f"{ws.root / 'AUDIT.md'}: {len(results)} checks, {len(gaps)} gaps"
     report, atoms, chunks = read_jsonl(ws.ingest_report), read_jsonl(ws.atoms), read_jsonl(ws.chunks)
     index = restricted(ws)[0]  # the audit ships, and a script may not copy what the experts had to put in new words
     atoms = [{**a, "text": f"{' '.join(a['text'].split()[:8])} ... (not repeated: its source allows no copy)"} if copied_runs(a["text"], index) else a for a in atoms]
     src, topics = read_jsonl(ws.sources_db), read_map(ws)
     count = Counter(a["topic"] for a in atoms)
-    results = {}
-    for c in read_jsonl(ws.checks):
-        results[c["check"]] = c
-    out = [f"# Audit: {plugin.name}", "", f"Generated by expert-forge on {time.strftime('%Y-%m-%d')} from the run records.", "",
-           "## Checks", "", "| Check | Exit | Result | When |", "|---|---|---|---|"]
-    out += [f"| {k} | {c['exit']} | {str(c['detail']).replace('|', '/')} | {c['at'][:16]} |" for k, c in results.items()]
-    out += exam_report(ws)
     cases = ship_cases(ws, plugin)
     if cases:
         out += ["", "## Repeat the exam", "", f"`evals/` holds the exam: {cases} questions with their keys. This runs each question once with and once without the plugin, on your account. "
@@ -236,22 +311,10 @@ def audit(ws, plugin):
     gaps += [f"- How a file was read: {r['file']}: {'; '.join(r['notes'])}" for r in report if r["status"] == "read" and r["notes"]]
     gaps += [f"- Source skipped: {r['origin'] if r['origin'].startswith('http') else 'local file'}: {r['skip']}" for r in src if r.get("skip")]
     gaps += [f"- Out of scope by choice: {r['pattern']}: {r['reason']}" for r in read_jsonl(ws.scope)]
-    gaps += [f"- Check did not run: {k}: {c['detail']}" for k, c in results.items() if c["exit"] in ("UNAVAILABLE", "TIMEOUT", "SKIPPED")]
+    gaps += not_run(results)
     aliases = read_json(ws.aliases) if ws.aliases.exists() else {}
     gaps += [f"- Proposed topic left out as outside the field: {k.removeprefix('new:')}" for k, v in aliases.items() if v == OUT]
-    if not passed(ws):
-        gaps.append("- The expert has no valid passed exam: its competence is unproven.")
-    elif not examined(ws, plugin):
-        gaps.append("- The plugin was changed after its exam: the score describes an earlier state.")
-    tried = ws.exam / "try-cases.json"
-    if (last(ws, "exam-practice") or {}).get("exit") not in (0, 1):
-        gaps.append("- Never tried with the plugin loaded: whether its skills start when they should, and whether it does its tasks. The exam tests knowledge.")
-    elif not tried.exists() or tried.stat().st_mtime < edited(plugin):
-        gaps.append("- The plugin was changed after its practice: whether its skills start was tried on an earlier state.")
-    if results.get("exam-score") and no_field(ws):
-        part = "only in part" if any(not r.get("missing") for r in field_rows(ws)) else "not"
-        gaps.append(f"- Knowledge of the field beyond the corpus was {part} examined: {no_field(ws)}")
-    gaps += [f"- Not examined, no key in the official pages used: {q} ({why})" for q, why in field_gaps(ws)]
+    gaps += exam_gaps(ws, plugin)
     refused = Counter(r["why"].split(":")[0] for r in read_jsonl(ws.root / "rejected.jsonl"))
     if refused:
         gaps.append(f"- Statements refused by the evidence check: {sum(refused.values())} ({'; '.join(f'{k} x{n}' for k, n in refused.most_common(4))}). "

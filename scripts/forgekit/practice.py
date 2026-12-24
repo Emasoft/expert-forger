@@ -11,7 +11,7 @@ from pathlib import Path
 from . import digest
 from .core import NAME, ForgeError, read_json, read_jsonl, read_map, write_json, write_text
 from .draft import load_plan
-from .exam import bind, check_cases, remove_cases
+from .exam import bind, check_cases, refuse_evals, remove_cases
 
 START = 0.8    # share of phrases that start the right skill, and of near misses that do not
 TASKS = 0.6    # share of tasks done
@@ -119,6 +119,7 @@ def write_cases(ws, plugin, agent):
 
 def export(ws, plugin):
     """Ask for the cases, check them, and hand them out: (text, ok)."""
+    refuse_evals(ws)
     plan, topics = load_plan(ws)
     if not rows_of(ws):
         packet(ws, plan, topics)

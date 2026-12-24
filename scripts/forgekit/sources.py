@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from .core import (NAME, ForgeError, append_jsonl, short_hash, frontmatter, read_json, read_jsonl, tokens, write_json,
+from .core import (NAME, ForgeError, append_jsonl, short_hash, frontmatter, plugin_name, read_json, read_jsonl, tokens, write_json,
                    write_jsonl, write_text)
 from .licence import detect, parts, reuse_mode
 
@@ -29,20 +29,40 @@ DOC_EXT = {".md", ".mdx", ".markdown", ".rst", ".txt", ".adoc", ".ipynb", ".pdf"
 CODE_HOMES = {"scripts", "hooks", "references", "examples", "templates", "assets", "agents", "commands", "skills", "rules"}
 MAX_FILE = 200 * 1024 * 1024
 MAX_URL = 60 * 1024 * 1024
+# What an examination from outside leaves open. The audit repeats it.
+UNKNOWN = "So nobody can say here whether its rules rest on evidence, how well it uses what it was built from, or whether it repeats text that its sources do not allow to copy."
 
 
-def init(ws, name, subject, audience, tasks):
+def init(ws, name, subject, audience, tasks, examine=None):
     if not NAME.match(name):
         raise ForgeError("the name must be kebab-case, for example postgres-tuning-expert")
     if ws.brief.exists():
         raise ForgeError(f"{ws.brief} exists; continue that run or choose another name")
+    plugin = examinable(examine) if examine else None
     ws.sources.mkdir(parents=True, exist_ok=True)
     # The corpus can hold copyrighted books and private notes: keep the whole workspace out of any repository.
     write_text(ws.root / ".gitignore", "*\n")
     write_json(ws.brief, {"name": name, "subject": subject, "audience": audience, "tasks": tasks,
-                          "created": time.strftime("%Y-%m-%d")})
+                          "created": time.strftime("%Y-%m-%d"), **({"examines": str(plugin)} if plugin else {})})
     write_text(ws.map, "topic\tpriority\ttitle\tquestions\n")
-    return f"workspace {ws.root}; next: fill {ws.map.name} (topic, core|common|rare, title, questions split by ' | ')"
+    if not plugin:
+        return f"workspace {ws.root}; next: fill {ws.map.name} (topic, core|common|rare, title, questions split by ' | ')"
+    twins = [p.parents[1] for p in ws.root.parent.glob(f"*/out/{plugin_name(plugin)}")]
+    return "\n".join([f"workspace {ws.root}, to examine {plugin}. Nothing is written into that folder, and the plugin is not loaded.",
+                      f"What it was built from is not known. {UNKNOWN}",
+                      *(f"note: {run} forged a plugin of this name. If this is a copy of it, that run can check all of this: use -w {run}" for run in twins),
+                      "next: expert-forge check-plugin"])
+
+
+def examinable(target):
+    """The folder of a finished plugin from elsewhere. One that was forged here has a run that can check more."""
+    plugin = Path(target).expanduser().resolve()
+    if not [*plugin.glob("agents/*.md"), *plugin.glob("skills/*/SKILL.md")]:
+        raise ForgeError(f"{target} holds no agents/*.md and no skills/*/SKILL.md: nothing in it can take an exam")
+    run = plugin.parents[1] if len(plugin.parents) > 1 else plugin
+    if plugin.parent.name == "out" and (run / "brief.json").exists():
+        raise ForgeError(f"{plugin.name} was forged in {run}, which can check more than an examination from outside: go on there with -w {run}")
+    return plugin
 
 
 # ---------------------------------------------------------------- copying
