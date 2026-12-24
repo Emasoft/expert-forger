@@ -11,7 +11,7 @@ import unittest
 from helper import MAP, ROOT, ForgeCase
 
 from forgekit import audit, cli, digest, draft, exam, practice, sources
-from forgekit.core import ForgeError, content_words, norm, opening, read_json, read_jsonl, short_hash, unproven, write_text
+from forgekit.core import ForgeError, content_words, length, norm, opening, read_json, read_jsonl, short_hash, unproven, write_text
 
 TEXT = ("# Vacuum\n\nThe autovacuum scale factor of 0.2 is too high for tables over 100M rows; set it to 0.01 on each large table.\n\n"
         "# Indexes\n\nA partial index suits a sparse predicate because it stores only the matching rows and stays small in memory.")
@@ -668,6 +668,19 @@ class Unspaced(ForgeCase):
             self.assertIn("language", digest.doubts({"text": text, "quote": "自动清理进程会定期回收已删除行占用的空间"}, chunk))
         self.assertEqual(digest.doubts({"text": "A partial index suits a sparse predicate.", "quote": "A partial index suits a sparse predicate"}, {"text": TEXT}), "")
         self.assertEqual(len(content_words("清理进程") & content_words("定期清理进程表")), 3)
+
+    def test_numbers_in_words_are_evidence(self):
+        """'两个月' stood in the source, and '2 months' was refused (TRDD-F6G3AALD)."""
+        for source, text in (("两个月内提交", "Send it within 2 months."), ("保留三十天", "Kept for 30 days."), ("超过两千万行", "Above 20000000 rows."), ("超过两千万行", "Above 20 million rows."), ("一百二十五个", "125 of them"), ("二〇二四年", "since 2024"),
+                             ("1.5亿行", "150000000 rows"), ("三万亿", "3000000000000 of them"), ("十二个", "12 of them"), ("データを二十日間", "for 20 days")):
+            self.assertEqual(unproven(text, source), [], (source, text))
+        self.assertEqual(unproven("Send it within 3 months and 45 days.", "两个月内提交"), ["3 months", "45 days"])
+        chunk = {"text": "两个月内提交简要说明。其他文件应当在五天之内补交。\n\n表格最多有七页。", "reuse": "verbatim"}
+        self.assertIn("7 does not stand beside", digest.doubts({"text": "Send the form within 7 days.", "quote": "两个月内提交简要说明"}, chunk).replace("7 days", "7"))
+
+    def test_a_reason_in_chinese_has_words(self):
+        self.assertEqual([length(t) >= 4 for t in ("不同的条件下都成立，一个是默认值", "两者都对", "one two three four", "too short")], [True, False, True, False])
+        self.assertIsNone(digest.drop_problem("a1", "doubtful: 官方文档说明相反的行为而且版本不同", set(), set(), set()))
 
     def test_copied_text_is_found(self):
         copied = self.judged(self.ZH[:60], self.ZH[:30], reuse="summarize")

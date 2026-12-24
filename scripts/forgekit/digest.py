@@ -6,7 +6,7 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 
-from .core import (ALONE, ANSWER, NAME, NUMBER, STOP, ForgeError, append_jsonl, content_words, short_hash, longest_run, measures, norm, numbers, read_json, read_jsonl,
+from .core import (ALONE, ANSWER, NAME, NUMBER, STOP, ForgeError, append_jsonl, content_words, length, short_hash, longest_run, measures, norm, numbers, read_json, read_jsonl,
                    odd_lines, read_map, review_verdicts, terms, tokens, unproven, unspaced, weight, write_json, write_jsonl, write_text)
 from .sources import RANK
 
@@ -337,8 +337,10 @@ def passage(parts, quote):
 def doubts(a, chunk):
     """Signs that a statement says something else than its source. Only a reader can decide, so these never reject."""
     said, text, out = passage(re.split(r"\n\s*\n|(?<=[.!?:])\s+", chunk["text"]), a["quote"]), a["text"], []
+    far = unproven(text, said, words=True)
+    beside = [f"{', '.join(far)} does not stand beside the quote"] * bool(far)
     if unspaced(said) or unspaced(text):
-        return "no script knows the signs of a changed meaning in this language: compare it with its source"
+        return "; ".join(["no script knows the signs of a changed meaning in this language: compare it with its source", *beside])
     words = content_words(text)
     if len(words & content_words(said)) < 0.2 * len(words):
         out.append("shares few words with its quote")
@@ -349,10 +351,7 @@ def doubts(a, chunk):
         out.append(", ".join(f"'{w}'" for w in stronger) + " is not in the source sentence")
     if HEDGED.search(said) and not HEDGED.search(text):
         out.append(f"the source says '{HEDGED.search(said).group()}'")
-    far = unproven(text, said, words=True)
-    if far:
-        out.append(f"{', '.join(far)} does not stand beside the quote")
-    return "; ".join(out)
+    return "; ".join(out + beside)
 
 
 def second_reading(ws, rows, chunks, doubt, save):
@@ -1017,7 +1016,7 @@ def settled_across(ws):
     path, out = ws.root / "across.tsv", {}
     for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
         one, _, reason = line.partition("\t")
-        if len(reason.split()) >= 4:  # "different conditions" names none
+        if length(reason) >= 4:  # "different conditions" names none
             out[one.strip()] = " ".join(reason.split())
     return out
 
@@ -1166,7 +1165,7 @@ def drop_problem(aid, reason, here, cited, firm):
         return f"{aid} is dropped as {'a duplicate of' if kind == 'duplicate' else 'overruled by'} {other.group() if other else 'nothing'}, which is not cited"
     if kind == "obsolete" and not re.search(r"\d", rest):
         return f"{aid} is dropped as obsolete: name the version"
-    if kind == "doubtful" and (aid in firm or len(rest.split()) < 4):
+    if kind == "doubtful" and (aid in firm or length(rest) < 4):
         return f"{aid} is dropped as doubtful: " + ("a firm source says it, so it can only be overruled" if aid in firm else "say in four words or more what speaks against it")
     return None
 
@@ -1230,7 +1229,7 @@ def check_merge(ws, save=True):
             body = CITE.sub("", para).strip()
             if not ids:
                 rest = re.sub(r"(?m)^#{1,6} .*$", "", body).strip()
-                opens = len(rest.split()) <= 25 and (rest.endswith(":") or re.fullmatch(r"\*\*[^*\n]+\*\*", rest))
+                opens = length(rest) <= 25 and (rest.endswith(":") or re.fullmatch(r"\*\*[^*\n]+\*\*", rest))
                 if lead or rest and not opens:
                     problems.append(f"uncited paragraph: '{' '.join((lead or rest).split()[:8])}...'")
                 lead = rest if opens else ""  # "Choose one fix:" or a bold label belongs to the block below it
@@ -1243,9 +1242,9 @@ def check_merge(ws, save=True):
             if extra:
                 problems.append(f"numbers without evidence {', '.join(extra)} in '{' '.join(body.split()[:8])}...'")
             cited |= ids
-            length = int(weight(norm(body).split()))
-            if len(ids) > 2 and length < DENSE * len(ids):
-                problems.append(f"{len(ids)} statements behind {length} words: '{' '.join(body.split()[:8])}...'; say what each of them says")
+            said_in = int(weight(norm(body).split()))
+            if len(ids) > 2 and said_in < DENSE * len(ids):
+                problems.append(f"{len(ids)} statements behind {said_in} words: '{' '.join(body.split()[:8])}...'; say what each of them says")
             said = {w[:5] for w in terms(body)}  # word stems, roughly: "indexes" for "index"
             for i in ids & atoms.keys():
                 meant = {w[:5] for w in content_words(atoms[i]["text"])}

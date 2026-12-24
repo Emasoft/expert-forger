@@ -172,6 +172,11 @@ def weight(words):
     return sum(SHARE if ALONE.match(w) else 1 for w in words)
 
 
+def length(text):
+    """How many words a text has, also one without spaces."""
+    return max(len(text.split()), weight(norm(text).split()))
+
+
 def unspaced(text):
     """Whether a text is mainly written without spaces between words."""
     words = norm(text).split()
@@ -231,6 +236,34 @@ def measures(text):
         yield digits.replace(",", "") or COUNTS[word.lower()], UNITS.get((unit or after).lower()), bool(word)
 
 
+DIGITS = {c: n for n, group in enumerate(("零〇", "一", "二两兩", "三", "四", "五", "六", "七", "八", "九")) for c in group}
+TENS = {"十": 10, "百": 100, "千": 1000, "万": 10 ** 4, "萬": 10 ** 4, "亿": 10 ** 8, "億": 10 ** 8}
+SPELLED = re.compile(rf"(\d+(?:\.\d+)?)?([{''.join([*DIGITS, *TENS])}]+)")
+
+
+def spelled(text):
+    """Numbers written in Chinese characters, such as 两千万, in digits; large ones also in thousands, millions and billions, as an English text gives them."""
+    for digits, signs in SPELLED.findall(text):
+        total, part, one, row = 0, 0, float(digits) if digits else None, False
+        for c in signs:
+            if c in DIGITS:
+                one, row = (one * 10 if row else 0) + DIGITS[c], True  # 二〇二四 is a row of digits
+                continue
+            row = False
+            if TENS[c] < 10 ** 4:
+                part += (1 if one is None else one) * TENS[c]
+            elif part or one is not None or not total:
+                total += (part + (one or 0) or 1) * TENS[c]
+                part = 0
+            else:  # 三万亿
+                total *= TENS[c]
+            one = None
+        value = total + part + (one or 0)
+        for scale in (1, 10 ** 3, 10 ** 6, 10 ** 9):
+            if scale == 1 or value >= scale:
+                yield f"{round(value / scale, 6):f}".rstrip("0").rstrip(".") or "0"
+
+
 def unproven(text, proof, counts=True, words=False):
     """Numbers of `text` that `proof` does not hold, or holds only with other units.
 
@@ -243,6 +276,8 @@ def unproven(text, proof, counts=True, words=False):
         known.setdefault(n, set()).add(unit)
     for n in numbers(proof):  # also those inside a name, such as sha256
         known.setdefault(n, {None})
+    for n in spelled(proof):
+        known.setdefault(n, set()).add(None)
     text = PLACE.sub(" ", text)
     lost = {n: n for n in numbers(text) if n not in known}
     for n, unit, word in measures(text):
