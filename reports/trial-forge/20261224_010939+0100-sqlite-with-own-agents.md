@@ -68,7 +68,8 @@ By the forger: page sections cut by hand and added as files; one lost statement 
 | LR1V05AQ | Exam keys ask for phrases | open |
 | TCXE41SY | The expert is told to refuse questions that its references answer in part | fixed after the trial, the saved expert is unchanged |
 | 5AGDIK39, TVABJAEA | A page with one heading cannot be narrowed; outline ignores scope | open |
-| SXB62QZI | A drop reason may name a statement that does not contradict: a false claim, and here also the true rule that a composite index helps only with a leading prefix of its columns | open |
+| SXB62QZI | A drop reason may name a statement that speaks of something else. A later reading called 3 of the 9 reasons of this run wrong | fixed after the trial |
+| 0ENBVNLT | A statement that is contradicted in part is lost as a whole: "a composite index helps only when the query filters on a leading prefix" is wrong about sorting, but right about filters | open |
 
 ## Limits of these figures
 

@@ -39,7 +39,7 @@ Conflicts, starting with the pairs the packet lists:
 ## Account for every statement
 Each id is either cited in the file or listed in the tsv, one per line: id, tab, reason. Reasons, and no others:
 - `duplicate of <id>`: that statement says the same, and is cited.
-- `overruled by <id>`: both cannot be true, or cannot be followed at the same time, and the other ranks higher. Not when they speak of different things that share some words: "helps only with a leading prefix" is not overruled by a statement on partial sorting. Then keep both.
+- `overruled by <id>`: both cannot be true, or cannot be followed at the same time, and the other ranks higher. Not when they speak of different things that share some words: "bake it hot" is not overruled by "never on a glass tray". Then keep both. If only a part is contradicted, use the rest in the passage and cite the statement.
 - `obsolete in version <x>`, `off topic`, `trivial`.
 - `doubtful: <what speaks against it>`: only for a community statement that you should not pass on, when no statement contradicts it.
 

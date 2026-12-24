@@ -411,7 +411,7 @@ class Merge(ForgeCase):
             self.assertTrue(self.merged(good, f"{self.two}\t{reason}\n")[1], reason)
 
     def test_a_second_reader_checks_why_statements_were_left_out(self):
-        """The trial lost a true rule as "overruled" by a statement that does not contradict it."""
+        """The trial lost statements as "overruled" by others that speak of something else."""
         good, drop = f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled by {self.one}\n"
         self.assertTrue(self.merged(good, drop)[1])
         (self.ws.root / "drop-review.jsonl").unlink()

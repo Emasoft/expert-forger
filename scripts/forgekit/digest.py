@@ -885,7 +885,7 @@ def drop_problem(aid, reason, cited, firm):
 def drop_review(ws, atoms, save):
     """(problems by topic, statements that wait for a second reader). A merger can call anything overruled, and a script cannot see that it is not.
 
-    In the first complete run five statements were "overruled", and at most two of them by a statement that contradicts them.
+    In the first complete run five statements were "overruled"; a reader found that in two cases the other statement speaks of something else.
     A duplicate whose words stand in the other statement needs no reader.
     """
     verdicts, odd = review_verdicts(ws.root / "drop-review.jsonl")
