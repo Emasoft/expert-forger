@@ -38,7 +38,8 @@ def build():
     cmd("ingest", "convert, gate and chunk the corpus", ("--max-tokens", {"type": int, "default": 800}), ("--lang", {"default": "eng", "help": "tesseract language"}), ("--no-ocr", {"action": "store_true"}))
     cmd("outline", "structure and token cost of the corpus", ("--depth", {"type": int, "default": 2}), ("--source", {}))
     cmd("scope", "exclude headings or files that match", ("pattern", {}), ("reason", {}), ("--source", {}))
-    cmd("packets", "write packets for the digest workers", ("--size", {"type": int, "default": 10000}))
+    cmd("packets", "write packets for the digest workers, and say what the run will cost", ("--size", {"type": int, "default": 10000}))
+    cmd("ceiling", "stop before the workers start if the run is expected to use more tokens", ("tokens", {"type": int, "help": "0 for none"}), ("reason", {"help": "who set it, and why; the audit repeats it"}))
     cmd("check-atoms", "verify what the digest workers wrote")
     cmd("audit-list", "packets to read a second time", ("--share", {"type": float, "default": 0.3, "help": "share of the packets without a high-value or doubtful statement, thinnest first"}))
     cmd("alias", "map a proposed topic to a known one", ("new", {}), ("topic", {}))
@@ -110,7 +111,8 @@ def run(a):
         "ingest": lambda: ingest.ingest(ws, a.max_tokens, a.lang, not a.no_ocr),
         "outline": lambda: (digest.outline(ws, a.depth, a.source), True),
         "scope": lambda: (digest.scope(ws, a.pattern, a.reason, a.source), True),
-        "packets": lambda: (digest.packets(ws, a.size), True),
+        "packets": lambda: digest.packets(ws, a.size),
+        "ceiling": lambda: (digest.ceiling(ws, a.tokens, a.reason), True),
         "check-atoms": lambda: logged("check-atoms (evidence)", lambda: digest.check_atoms(ws)),
         "audit-list": lambda: (digest.audit_list(ws, a.share), True),
         "alias": lambda: (digest.alias(ws, a.new, a.topic), True),

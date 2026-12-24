@@ -122,7 +122,7 @@ def export(ws, plugin):
     plan, topics = load_plan(ws)
     if not rows_of(ws):
         packet(ws, plan, topics)
-        return (f"start forge-examiner with the words \"practice\": read {ws.exam / 'practice.md'}, {ws.atoms} and {ws.topics}, write {ws.exam / 'practice.jsonl'}; then run exam-practice again"), False
+        return (f"start forge-examiner with the words \"practice\", then \"Read: {ws.exam / 'practice.md'}, {ws.atoms}, {ws.topics}\" and \"Write (may not exist yet): {ws.exam / 'practice.jsonl'}\"; then run exam-practice again"), False
     problems, notes = check(ws)
     if problems:
         return "\n".join([f"practice cases: problems {len(problems)}", *problems[:40], *notes]), False

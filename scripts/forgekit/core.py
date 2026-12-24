@@ -186,6 +186,35 @@ STOP = set("the a an of to in is are be and or for on with by it as at from that
            "will not no do does if when then than into its their your you use used using".split())
 
 
+# On every sheet for a second reader: far from its instructions a reader took the form of another review.
+ANSWER = "Write one line for each block: {\"block\":\"<id>\",\"verdict\":\"ok\"} or {\"block\":\"<id>\",\"verdict\":\"wrong\",\"reason\":\"...\"}"
+
+
+def review_verdicts(path):
+    """({block: verdict}, lines that do not count) from the file of a second reader. "atom" stands for "block" and "drop" for "wrong"."""
+    said, odd = {}, []
+    for raw in Path(path).read_text(encoding="utf-8").split("\n") if Path(path).exists() else []:
+        raw = raw.strip()
+        if not raw or raw.startswith("```"):
+            continue
+        try:
+            row = json.loads(raw)
+        except ValueError:
+            row = None
+        row = row if isinstance(row, dict) else {}
+        block, verdict = row.get("block") or row.get("atom"), {"ok": "ok", "wrong": "wrong", "drop": "wrong"}.get(str(row.get("verdict")).lower())
+        if isinstance(block, str) and verdict:
+            said[block] = {"verdict": verdict, "reason": str(row.get("reason") or "")}
+        else:
+            odd.append(raw)
+    return said, odd
+
+
+def odd_lines(path, odd):
+    """One sentence for the check that waits for these answers, or nothing."""
+    return f"; {len(odd)} lines of {Path(path).name} do not count, the first: {odd[0][:160]}" if odd else ""
+
+
 def content_words(text):
     return {w for w in norm(text).split() if len(w) > 2 and w not in STOP}
 

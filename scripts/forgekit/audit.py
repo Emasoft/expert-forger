@@ -8,8 +8,8 @@ from collections import Counter
 from pathlib import Path
 
 from .core import ForgeError, checked, log_check, read_json, read_jsonl, read_map, write_json, write_text
-from .digest import OUT, check_atoms, check_merge, compared, firm_ids, high_drops, no_news, open_questions, pending, to_confirm, unconfirmed, unfounded, unpacked
-from .draft import check_draft, check_overlap
+from .digest import OUT, check_atoms, check_merge, compared, firm_ids, high_drops, no_news, open_questions, over_ceiling, pending, to_confirm, unconfirmed, unfounded, unpacked
+from .draft import check_draft, check_overlap, copied_runs, restricted
 from .exam import field_gaps, field_rows, no_field, report as exam_report, ship_cases
 from .validate import validate
 
@@ -133,7 +133,7 @@ def stages(ws):
         ("MAP", mapped, "write map.tsv (skill forge-source)"),
         ("SOURCES", sourced, "add sources (skill forge-source)"),
         ("INGEST", ws.chunks.exists() and newest(ws.chunks) >= newest(ws.sources_db), "expert-forge ingest"),
-        ("PACKETS", packs and check(lambda w: ("", not any(unpacked(w)))), "expert-forge packets (skill forge-digest)"),
+        ("PACKETS", packs and check(lambda w: ("", not any(unpacked(w)) and not over_ceiling(w))), "expert-forge packets (skill forge-digest); start no worker before it passes"),
         ("DIGEST", packs and not pending(ws) and check(lambda w: check_atoms(w, save=False)), "digest packets, then expert-forge check-atoms, which names what is left (skill forge-digest)"),
         ("TOPICS", any(ws.topics.glob("*.md")) and newest(ws.topics) >= max([newest(p) for p in ws.atom_files.glob("*.jsonl")] or [0]), "expert-forge topics"),
         ("MERGE", check(check_merge), "merge topics, then expert-forge check-merge"),
@@ -191,6 +191,8 @@ def bump(ws, stage):
 def audit(ws, plugin):
     """Facts only. Judgment goes in the last section, which is left for the author."""
     report, atoms, chunks = read_jsonl(ws.ingest_report), read_jsonl(ws.atoms), read_jsonl(ws.chunks)
+    index = restricted(ws)[0]  # the audit ships, and a script may not copy what the experts had to put in new words
+    atoms = [{**a, "text": f"{' '.join(a['text'].split()[:8])} ... (not repeated: its source allows no copy)"} if copied_runs(a["text"], index) else a for a in atoms]
     src, topics = read_jsonl(ws.sources_db), read_map(ws)
     count = Counter(a["topic"] for a in atoms)
     results = {}
@@ -252,6 +254,7 @@ def audit(ws, plugin):
         gaps.append(f"- Statements refused by the evidence check: {sum(refused.values())} ({'; '.join(f'{k} x{n}' for k, n in refused.most_common(4))}). "
                     "Corrected versions, if any, are among the statements kept.")
     gaps += [f"- High-value statement refused ({r['why']}) and given up: {r['reason']}" for r in read_jsonl(ws.root / "given-up.jsonl")]
+    gaps += [f"- Token ceiling set to {r['ceiling'] or 'none'}: {r['reason']}" for r in read_jsonl(ws.root / "ceilings.jsonl")]
     loops = read_json(ws.loops) if ws.loops.exists() else {}
     gaps += [f"- {k} needed {n} fix loops" + (" and did not pass" if n > MAX_LOOPS else "") for k, n in loops.items()]
     out += ["", "## Gaps", "", *(gaps or ["- None recorded."]), ""]

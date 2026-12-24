@@ -42,7 +42,20 @@ epub, docx, pptx, html, notebooks, subtitles and source code need nothing. Prote
 
 ## Cost
 
-Digestion reads the corpus at least twice with a small model, except for sections without anything important; what the second reader adds or leaves undecided is read once more with the text around it. Merging and the exam use a mid-size model. The forger states the token count before it starts. As a rough guide, a 500-page book is about 250,000 tokens.
+Digestion reads the corpus at least twice with a small model, except for sections without anything important; what the second reader adds or leaves undecided is read once more with the text around it. Merging and the exam use a mid-size model. The forger states the expected use before the workers start, and `expert-forge ceiling` holds the run when that is over your limit.
+
+Measured on one small forge (SQLite performance, 24,500 tokens of source text, 5 topics, 2026-12-24), in new input and output tokens plus a tenth of what is read again from the cache:
+
+| Part | Million tokens |
+|---|---|
+| The forger's own session (Sonnet) | 2.7 |
+| Digest and second reading (Haiku) | 0.8 |
+| Merging (Sonnet) | 0.2 |
+| Reviews of the draft and the exam keys (Haiku) | 0.2 |
+| Exam: questions, answers, grading, practice cases | 0.7 |
+| **Together** (the parts are rounded) | **4.5** |
+
+The run took two sessions on two versions of the plugin, and a review tool of the machine made workers do part of their work twice (0.5 million). Text costs about 20 tokens for each token read, so a 500-page book (about 250,000 tokens) adds about 5 million. That is an estimate; no book has been measured.
 
 ## Limits
 

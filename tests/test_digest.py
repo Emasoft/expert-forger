@@ -180,13 +180,71 @@ class Atoms(ForgeCase):
         self.write(self.atom(text="A partial index suits a sparse predicate well.", quote="A partial index suits a sparse predicate", value="low"))
         self.assertTrue(digest.check_atoms(self.ws)[1], "plain statements of low value need no second reader")
 
-    def test_a_sheet_shows_the_code_below_the_quote(self):
-        source = digest.passage(list(digest.paragraphs("Far above.\n\nIntro.\n\nIndex only the open rows.\n\nExample 2.\n\nSuppose a table.\n\n```\n\nCREATE INDEX a;\n\nCREATE INDEX b;\n```\n\nFar below.")), "Index only the open rows", around=1)
-        self.assertNotIn("Far above", source)
-        self.assertIn("CREATE INDEX b;", source)
-        self.assertNotIn("Far below", source)
-        near = digest.passage(["Index only the open rows.", "```\na;\n```", "Something else.", "```\nb;\n```"], "Index only the open rows", around=1)
-        self.assertNotIn("b;", near, "code beside the quote is enough")
+    def test_a_sheet_shows_the_whole_section_once(self):
+        """The head of a list limits every item, and a reader who does not see it calls a true statement wrong (TRDD-2HD0XNQ5)."""
+        self.add("opt.md", "# Optimize\n\nIn the current version a table is analyzed only if all of these are true:\n\n1. Bit 2 of the mask is set.\n\n2. The table is no view.\n\n"
+                 "3. One of the following holds:\n\n   - An index has no statistics yet.\n\n   - The row count grew tenfold.\n\nFar below.")
+        self.chunk = self.ingest()[1][-1]
+        self.packets()
+        write_text(self.ws.atom_files / "p001.jsonl", json.dumps({"chunk": read_json(self.ws.packets / "p001.json")["chunks"][0], "none": "not needed"}) + "\n")
+        rows = [self.atom(text="Optimize may analyze a table when an index has no statistics yet.", quote="An index has no statistics yet"),
+                self.atom(text="Optimize may analyze a table when its row count grew tenfold.", quote="The row count grew tenfold")]
+        write_text(self.ws.atom_files / "p002.jsonl", "".join(json.dumps(a) + "\n" for a in rows))
+        write_text(self.ws.atom_files / "p002.verify.jsonl", "")
+        digest.check_atoms(self.ws)
+        sheet, = (self.ws.root / "second-reading").glob("s*.md")
+        self.assertEqual(sheet.read_text().count("only if all of these are true:"), 1)
+        self.assertIn("(the same text as in the block above)", sheet.read_text())
+
+    def waiting_sheet(self):
+        self.write(self.atom())
+        digest.check_atoms(self.ws)
+        self.write(kind=".verify")
+        digest.check_atoms(self.ws)
+        sheet, = (self.ws.root / "second-reading").glob("s*.md")
+        return sheet, read_jsonl(self.ws.atoms)[0]["id"]
+
+    def test_the_form_of_the_packet_review_counts_on_a_sheet(self):
+        for said, ok in (({"atom": "", "verdict": "ok"}, True), ({"atom": "", "verdict": "drop", "reason": "misread"}, False)):
+            with self.subTest(said):
+                sheet, aid = self.waiting_sheet()
+                self.assertIn('{"block":"<id>","verdict":"ok"}', sheet.read_text(), "the form of the answer stands on the sheet")
+                write_text(sheet.with_suffix(".jsonl"), json.dumps({**said, "atom": aid}) + "\n")
+                self.assertEqual(digest.check_atoms(self.ws)[1], ok)
+                self.assertEqual(len(read_jsonl(self.ws.atoms)), int(ok))
+                for f in (self.ws.root / "second-reading").iterdir():
+                    f.unlink()
+
+    def test_a_statement_added_on_a_sheet_is_not_lost_unseen(self):
+        """The first reader of the trial wrote a verdict and a new statement: only the verdict can count there."""
+        sheet, aid = self.waiting_sheet()
+        write_text(sheet.with_suffix(".jsonl"), json.dumps({"block": aid, "verdict": "ok"}) + '\n{"chunk": "p003", "text": "one more"}\n')
+        text, ok = digest.check_atoms(self.ws)
+        self.assertTrue(ok)
+        self.assertIn(f'{sheet.stem}.jsonl answers its sheet; 1 lines of {sheet.stem}.jsonl do not count, the first: {{"chunk": "p003"', text)
+
+    def test_a_packet_review_may_use_the_form_of_a_sheet(self):
+        self.write(self.atom(), {"chunk": self.chunk["id"], "none": "nothing else"})
+        digest.check_atoms(self.ws)
+        aid = read_jsonl(self.ws.atoms)[0]["id"]
+        self.write({"block": aid, "verdict": "ok"}, kind=".verify")
+        self.assertTrue(digest.check_atoms(self.ws)[1])
+        self.write({"block": aid, "verdict": "wrong", "reason": "misread"}, kind=".verify")
+        digest.check_atoms(self.ws)
+        self.assertEqual(read_jsonl(self.ws.atoms), [])
+
+    def test_an_answer_that_does_not_count_is_named_and_put_aside(self):
+        sheet, aid = self.waiting_sheet()
+        write_text(sheet.with_suffix(".jsonl"), '{"chunk": "p003", "text": "one more"}\n{"block": "' + aid + '", "verd')
+        self.assertIn(f"{sheet.stem}.jsonl", "".join(p.name for p in sheet.parent.iterdir()))
+        digest.check_atoms(self.ws, save=False)
+        self.assertTrue(sheet.with_suffix(".jsonl").exists(), "status changes nothing")
+        text = digest.check_atoms(self.ws)[0]
+        self.assertIn(f"{sheet.stem}.jsonl gives no verdict for {aid}; they wait for another reader; 2 lines of {sheet.stem}.jsonl do not count, the first: {{\"chunk\": \"p003\"", text)
+        self.assertFalse(sheet.with_suffix(".jsonl").exists(), "or nobody would be asked again")
+        self.assertTrue(sheet.exists())
+        write_text(sheet.with_suffix(".jsonl"), json.dumps({"block": aid, "verdict": "ok"}) + "\n")
+        self.assertTrue(digest.check_atoms(self.ws)[1])
 
     def test_high_value_statements_are_read_twice(self):
         self.write(self.atom())
@@ -226,11 +284,29 @@ class Atoms(ForgeCase):
         self.assertIn("Often it does not exist yet, and then reading it fails. That is normal", agent)
         self.assertIn("Write (may not exist yet): <ws>/second-reading/", (ROOT / "skills/forge-router/SKILL.md").read_text(encoding="utf-8"))
 
+    def test_a_ceiling_stops_before_the_workers_start(self):
+        text, ok = digest.packets(self.ws, 10000)
+        self.assertTrue(ok)
+        self.assertIn("expected model use from here to the end of the run", text)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main(["-w", str(self.ws.root), "ceiling", "1000", "set by the user"]), 0)
+            self.assertEqual(cli.main(["-w", str(self.ws.root), "packets"]), 1)
+        self.assertIn("STOP: that is over the ceiling", out.getvalue())
+        self.assertIn("NEXT PACKETS", audit.status(self.ws), "a session that resumes must not start the workers")
+        digest.ceiling(self.ws, 0, "the user lifted it")
+        self.assertEqual([r["ceiling"] for r in read_jsonl(self.ws.root / "ceilings.jsonl")], [1000, 0])
+        self.assertTrue(digest.packets(self.ws, 10000)[1])
+        self.assertIn("NEXT DIGEST", audit.status(self.ws))
+        self.assertGreater(digest.expected(20000, 5), digest.expected(10000, 5))
+        for limit, reason in ((-1, "why"), (5, " ")):
+            with self.assertRaises(ForgeError):
+                digest.ceiling(self.ws, limit, reason)
+
     def test_finished_packets_are_not_digested_again(self):
         self.write(self.atom())
         self.add("more.md", "# More\n\nVacuum freeze prevents transaction id wraparound on old tables in every database.")
         self.ingest()
-        self.assertIn("1 to digest", digest.packets(self.ws, 10000))
+        self.assertIn("1 to digest", digest.packets(self.ws, 10000)[0])
         self.assertEqual(digest.pending(self.ws), ["p002"])
 
 

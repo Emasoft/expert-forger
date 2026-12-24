@@ -24,22 +24,22 @@ expert-forge scope "Chapter 1[89]|Acknowledg|^index" "not about tuning" --source
 ```bash
 expert-forge packets             # prints the packets to digest and the tokens
 ```
-Start one `forge-digester` per packet: read `<ws>/packets/p001.md`, write `<ws>/atoms/p001.jsonl`. Then:
+Start one `forge-digester` per packet, with `Read: <ws>/packets/p001.md` and `Write (does not exist yet): <ws>/atoms/p001.jsonl`. Then:
 
 ```bash
 expert-forge check-atoms
 ```
 The check asks for an exact quote, for numbers and units that stand in the chunk, and for an answer to every chunk. It cannot judge meaning: it only marks signs that a statement differs from its source, and names the packets whose high-value or doubtful statements nobody has read a second time. When nothing else is left, go on with step 3.
-- Rejected lines are in `atoms/p001.rejects.jsonl`, each with an id. Send the packet, the output file and the rejects file to a new digester. A few rejects of low value need no retry: the next check passes if every chunk has a result. One of high value keeps its packet open until a kept statement names its id in `fixes`, or you decide `expert-forge give-up r1b2c3d4 "the source gives no such trigger"`. Give up only what other statements cover or the source does not say; the audit lists it.
+- Rejected lines are in `atoms/p001.rejects.jsonl`, each with an id. Start a new digester with `Read: <the packet>`, `Rejects: <ws>/atoms/p001.rejects.jsonl` and `Write (keep its good lines): <ws>/atoms/p001.jsonl`. A few rejects of low value need no retry: the next check passes if every chunk has a result. One of high value keeps its packet open until a kept statement names its id in `fixes`, or you decide `expert-forge give-up r1b2c3d4 "the source gives no such trigger"`. Give up only what other statements cover or the source does not say; the audit lists it.
 - Proposed topics, one decision each: add the topic to `map.tsv` and `expert-forge alias new:x x`; or file it under a known one, `alias new:x vacuum`; or `alias new:x -` when it is outside the field (the audit lists it).
 
 ## 3. Verify
 ```bash
 expert-forge audit-list
 ```
-It lists every packet with a high-value or doubtful statement, so nearly all of them. Start one `forge-verifier` per listed packet: read `<ws>/packets/p001.md` and `<ws>/kept/p001.jsonl`, write `<ws>/atoms/p001.verify.jsonl`. Run `check-atoms` again.
+It lists every packet with a high-value or doubtful statement, so nearly all of them. Start one `forge-verifier` per listed packet, with `Read: <ws>/packets/p001.md`, `Statements: <ws>/kept/p001.jsonl` and `Write (does not exist yet): <ws>/atoms/p001.verify.jsonl`. Run `check-atoms` again.
 
-Each high-value or doubtful statement needs an "ok" of its own. Those that second readers added or left without a line then wait in `<ws>/second-reading/`. Start one `forge-verifier` per sheet with the words "statement review": read `s….md`, write `s….jsonl` beside it. Run `check-atoms` until it passes. A statement called wrong becomes a rejected line; have it corrected or given up like any other.
+Each high-value or doubtful statement needs an "ok" of its own. Those that second readers added or left without a line then wait in `<ws>/second-reading/`. Start one `forge-verifier` per sheet with the words "statement review", then `Read: <ws>/second-reading/s….md` and `Write (does not exist yet): <ws>/second-reading/s….jsonl`. Run `check-atoms` until it passes. A statement called wrong becomes a rejected line; have it corrected or given up like any other.
 
 ## 4. Topics
 ```bash
@@ -52,7 +52,7 @@ Read the table; `firm` counts statements from official, standard, changelog, boo
 `NO CHANGELOG`: add the release notes of the newest version, or old advice stays in force.
 
 ## 5. Merge
-Start one `forge-merger` per topic: read `<ws>/topics/vacuum.md` (all parts), write `<ws>/merged/vacuum.md` and beside it `vacuum.dropped.tsv`, `vacuum.questions.tsv` and `vacuum.compared.tsv`. Then:
+Start one `forge-merger` per topic, with `Read: <ws>/topics/vacuum.md` (all parts) and `Write (may not exist yet): <ws>/merged/vacuum.md`; beside it go `vacuum.dropped.tsv`, `vacuum.questions.tsv` and `vacuum.compared.tsv`. Then:
 
 ```bash
 expert-forge check-merge
