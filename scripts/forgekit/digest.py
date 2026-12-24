@@ -485,9 +485,11 @@ def check_atoms(ws, save=True):
     if any(set(read_json(f)["chunks"]) - chunks.keys() for f in ws.packets.glob("p*.json")):
         raise ForgeError("a source was removed or changed after its packets were written; run expert-forge packets")
     kept, dropped, answers, lines, bad, found, settles, name, mended = {}, {}, reader_verdicts(ws), [], 0, {}, {}, namer(ws), set()
-    refused = defaultdict(list)
+    refused, slips = defaultdict(list), set()  # slips: refused drops, which only a drop can mend
     for r in read_jsonl(ws.root / "rejected.jsonl"):
-        refused[r["packet"]].append(r["line"].encode("utf-8", "replace"))
+        line = r["line"].encode("utf-8", "replace")
+        refused[r["packet"]].append(line)
+        slips.update(r["id"].split() if "verdict" in (written(line)[0] or {}) else [])
     if not any(ws.atom_files.glob("p*.jsonl")):
         raise ForgeError(f"no atoms yet; workers write {ws.atom_files}/<packet>.jsonl")
     source = functools.lru_cache(None)(lambda cid: flat(chunks[cid]["text"]))
@@ -517,7 +519,7 @@ def check_atoms(ws, save=True):
                         continue
                     if str(a["verdict"]).lower() != "ok":
                         dropped[a.get("atom") or a.get("block")] = a["reason"]
-                    mended |= set(matter(raw)[0])
+                        mended |= slips & set(matter(raw)[0])
                     good.append(raw)
                     continue
                 cid = a.get("chunk")
@@ -544,7 +546,7 @@ def check_atoms(ws, save=True):
                 covered.add(cid)
                 good.append(raw)
                 named, own, *_ = matter(raw)
-                settles[aid] = {own, *named}
+                settles[aid] = {own, *named} - slips
                 if alias.get(a["topic"]) == OUT:
                     continue
                 kept[aid] = {"id": aid, "chunk": cid, "topic": alias.get(a["topic"], a["topic"]), "type": a["type"], "value": a["value"],

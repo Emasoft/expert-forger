@@ -172,6 +172,27 @@ class Atoms(ForgeCase):
                 self.assertIn("dropped by verifiers 1", text)
                 (self.ws.root / "rejected.jsonl").unlink()
 
+    def test_each_correction_settles_only_its_own_kind(self):
+        """An 'ok' with the id of a refused statement in it closed that one, although nobody had corrected it."""
+        self.write(self.atom(quote="set it to zero on every table"), self.atom(topic="indexes", value="low", text="Choose a partial index for a sparse predicate.", quote="A partial index suits a sparse predicate"))
+        self.read_twice()
+        lost, = (r["id"] for r in read_jsonl(self.ws.atom_files / "p001.rejects.jsonl"))
+        one = read_jsonl(self.ws.atoms)[0]["id"]
+        for verdict in ("ok", "drop"):
+            self.write({"atom": one, "verdict": verdict, "reason": "x", "fixes": lost}, {"chunk": self.chunk["id"], "none": "x"}, kind=".verify")
+            text, ok = digest.check_atoms(self.ws)
+            self.assertFalse(ok)
+            self.assertIn(lost, text)
+        digest.give_up(self.ws, lost, "not in the source")
+        self.write({"atom": "a00000000", "verdict": "drop", "reason": "x"}, kind=".verify")
+        digest.check_atoms(self.ws)
+        slip = next(r["id"] for r in read_jsonl(self.ws.atom_files / "p001.rejects.jsonl") if "verdict" in r["line"])
+        for line in ({"atom": one, "verdict": "ok", "fixes": slip}, self.atom(value="low", fixes=slip)):
+            self.write(line, kind=".verify")
+            self.assertIn(slip, digest.check_atoms(self.ws)[0], "a statement that a reader wanted out is out only by a drop")
+        self.write({"atom": one, "verdict": "drop", "reason": "x", "fixes": slip}, {"chunk": self.chunk["id"], "none": "x"}, kind=".verify")
+        self.assertNotIn(slip, digest.check_atoms(self.ws)[0])
+
     def test_a_full_packet_with_nothing_in_it_is_read_twice(self):
         """One line 'none' for each section passed a whole packet (TRDD-N7YDHNPX)."""
         self.add("long.md", "# Long\n\n" + "Every sentence here tells how a table is kept small and quick. " * 60)
