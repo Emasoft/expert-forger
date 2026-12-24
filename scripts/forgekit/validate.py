@@ -214,7 +214,8 @@ def validate(root, strict=False, run_official=True):
     ignored = set((root / ".gitignore").read_text(encoding="utf-8").split()) if (root / ".git").exists() and (root / ".gitignore").exists() else set()
     for path in sorted(root.rglob("*")):
         inside = path.relative_to(root).parts
-        if any(p.endswith("_dev") or p in (".janitor", ".claude", "forge") or (p in JUNK and p == ".git") for p in inside):
+        # Work folders beside the plugin. Further down such a name is part of it: a skill can be called `forge`.
+        if inside[0].endswith("_dev") or inside[0] in (".janitor", ".claude", ".git", "forge"):
             continue
         if path.name in JUNK and path.name in ignored:
             continue

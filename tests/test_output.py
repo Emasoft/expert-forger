@@ -1360,6 +1360,13 @@ class Platform(ForgeCase):
                 for name in files:
                     (self.tmp / "plug" / name).unlink()
 
+    def test_a_work_folder_is_skipped_only_at_the_top(self):
+        for name, seen in (("forge/run/notes.md", False), ("reports_dev/notes.md", False), ("skills/forge/SKILL.md", True), ("skills/do-it/assets_dev/notes.md", True)):
+            with self.subTest(name):
+                write_text(self.tmp / "plug" / name, "---\nname: forge\ndescription: Forge things. Use when things must be forged.\n---\nSee /" + "Users/realname/x/.\n")
+                self.assertEqual("holds a home-folder path" in self.plugin({})[0], seen)
+                (self.tmp / "plug" / name).unlink()
+
     def test_a_finished_path_of_this_machine_is_refused(self):
         """Loading a skill fills in the plugin folder, so an author sees the forger's path and may copy it (TRDD-GYIGEP8Y)."""
         for folder in (ROOT, self.tmp / "plug"):
