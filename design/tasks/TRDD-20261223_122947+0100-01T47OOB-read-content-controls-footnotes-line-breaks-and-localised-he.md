@@ -4,7 +4,7 @@ title: Read content controls, footnotes, line breaks and localised headings in d
 column: ai_review
 status: tasked
 created: 2026-12-23T12:29:47+0100
-updated: 2026-12-24T17:31:06+0100
+updated: 2026-12-24T17:37:49+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:29:47+0100
 priority: 1
-implementation-commits: [27f9921]
+implementation-commits: [27f9921, 21951c5]
 ---
 
 # Read content controls, footnotes, line breaks and localised headings in docx
@@ -50,3 +50,4 @@ recurse into sdt, map br to newline, join cell paragraphs with space, read foot/
 
 27f9921: all six cases of the card give their text once and unglued. Headings come from the outline level of the style. Compared with pandoc on its 96 test files (2883 words): missing before 192, now 45, of which 32 are descriptions of pictures that are read but left out of the count. All seven tests fail on the old code.
 Beyond the card: numbers and letters of steps, code styles, formulas with powers and fractions, drop caps, picture descriptions, hidden text for the gate, main parts with another name. Left: page headers and footers, comments of reviewers, readings above Japanese characters, roman numerals of lists (written as numbers), embedded files. README names docx as readable already; no document describes details.
+21951c5, after the review: paragraphs of a note stand apart, signs of symbol fonts are read or counted, steps show all levels, roman numerals and new starts, and hidden passages are counted in a note. Two long real forms were compared with pandoc: FedRAMP plan 10669 words on both sides, 2 differ; NIST plan 4222 words, none missing, 255 numbers more on our side. Left: numbers of headings, readings above Japanese characters, and what the first note lists except roman numerals. No whole book in Word format has been read.
