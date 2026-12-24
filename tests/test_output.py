@@ -179,6 +179,43 @@ class Unfounded(Built):
             draft.assemble(self.ws, False)
 
 
+class Malformed(Built):
+    """A slip in a file that a model wrote ended in a traceback (TRDD-LS9NT4X9)."""
+
+    def test_a_plan_of_the_wrong_shape_is_named(self):
+        skill = self.plan["skills"][0]
+        for plan, why in (([], "must hold an object"), ({**self.plan, "name": 5}, "name must be"), ({**self.plan, "skills": {"a": 1}}, "skills must be"), ({**self.plan, "skills": ["x"]}, "skills must be"), ({**self.plan, "tools": 7}, "tools must be"),
+                          ({**self.plan, "skills": [{**skill, "topics": "vacuum"}]}, "topics must be"), ({**self.plan, "skills": [{**skill, "name": None}]}, "name must be"), ({**self.plan, "agent_topics": [["vacuum"]]}, "agent_topics must be")):
+            with self.subTest(why):
+                write_json(self.ws.plan, plan)
+                with self.assertRaisesRegex(ForgeError, why):
+                    draft.assemble(self.ws, False)
+        write_json(self.ws.plan, {**self.plan, "tools": ["Skill", "Read"]})  # a list says it as well
+        draft.assemble(self.ws, False)
+        self.assertIn("tools: Skill, Read\n", (self.out / "agents/pg-expert.md").read_text())
+
+    def test_exam_files_of_the_wrong_shape_are_named(self):
+        good = {"id": "q1", "topic": "vacuum", "question": "Which scale factor?", "must": ["0.01"], "evidence": [self.atom]}
+        for row, why in (([1], "not an object"), ({**good, "topic": ["vacuum"]}, "topic"), ({k: v for k, v in good.items() if k != "topic"}, "topic"), ({k: v for k, v in good.items() if k != "id"}, "id"), ({**good, "must": "0.01"}, "must"), ({**good, "question": None}, "question")):
+            for name in ("questions.jsonl", "field.jsonl"):
+                with self.subTest(why, name=name):
+                    write_text(self.ws.exam / "questions.jsonl", json.dumps(good) + "\n")
+                    write_text(self.ws.exam / "field.jsonl", "")
+                    write_text(self.ws.exam / name, json.dumps(row) + "\n")
+                    try:
+                        text, ok = exam.check(self.ws)
+                    except ForgeError as e:
+                        text, ok = str(e), False
+                    self.assertFalse(ok)
+                    self.assertIn(why, text)
+                    for step in (exam.fingerprints, lambda ws: exam.export(ws, self.out), lambda ws: exam.score(ws, None, "a", {"model": "m", "grader": "g"})):
+                        with self.assertRaises(ForgeError):
+                            step(self.ws)
+        write_text(self.ws.exam / "practice.jsonl", json.dumps({"kind": "start", "for": ["x"], "prompt": "one two three four"}) + "\n")
+        with self.assertRaisesRegex(ForgeError, "practice.jsonl: 'for'"):
+            practice.check(self.ws)
+
+
 class Standing(Built):
     """The reader sees what nobody official confirms (TRDD-30C3C8LA)."""
 

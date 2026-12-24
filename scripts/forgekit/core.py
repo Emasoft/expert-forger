@@ -84,9 +84,12 @@ def write_text(path, text):
 
 def read_json(path):
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        value = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise ForgeError(f"{path}: {e}") from e
+    if not isinstance(value, dict):
+        raise ForgeError(f"{path} must hold an object")
+    return value
 
 
 def foreign(ws):
@@ -121,6 +124,18 @@ def read_jsonl(path):
                 rows.append(json.loads(line))
             except ValueError as e:
                 raise ForgeError(f"{path}:{n}: invalid JSON ({e})") from e
+            if not isinstance(rows[-1], dict):
+                raise ForgeError(f"{path}:{n}: not an object")
+    return rows
+
+
+def named(path, *fields):
+    """The rows of a file that a model wrote. What names a thing must be a text where it is given: a list there would end in a traceback later."""
+    rows = read_jsonl(path)
+    for n, row in enumerate(rows, 1):
+        for k in fields:
+            if row.get(k) is not None and not isinstance(row[k], str):
+                raise ForgeError(f"{Path(path).name}: '{k}' of entry {n} must be a text")
     return rows
 
 

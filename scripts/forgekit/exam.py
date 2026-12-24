@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from . import digest, ingest, sources
-from .core import (ANSWER, NAME, ForgeError, Workspace, append_jsonl, foreign, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, short_hash, tokens, unproven, write_json, write_text)
+from .core import (ANSWER, NAME, ForgeError, Workspace, append_jsonl, foreign, length, named, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, short_hash, tokens, unproven, write_json, write_text)
 from .gate import steering
 from .sources import RANK
 
@@ -22,11 +22,25 @@ SHEET = 8000      # tokens a grader gets to read at once
 SOLID = 3         # a gain that fewer changed verdicts would take back is called fragile: two graders already disagree on about one answer in twenty
 
 
-def load(ws):
-    """All questions, marked by set: `corpus` rests on digested statements, `field` was written from the map alone."""
+def misshapen(q):
+    """What is wrong with the form of a question, or None."""
+    if not isinstance(q.get("id"), str) or not NAME.match(q["id"]):
+        return "id missing or not kebab-case"
+    if not isinstance(q.get("topic"), str):
+        return "topic missing"
+    if not isinstance(q.get("question"), str) or not all(isinstance(q.get(k, []), list) and all(isinstance(m, str) and m.strip() for m in q.get(k, [])) for k in ("must", "must_not", "evidence")) or not q.get("must"):
+        return "question must be a text; must, must_not and evidence must be lists of texts, and must needs a point"
+    return None
+
+
+def load(ws, strict=True):
+    """All questions, marked by set: `corpus` rests on digested statements, `field` was written from the map alone. Only exam-check looks at those of a wrong form."""
     known = not foreign(ws)  # without digested statements only the field can be asked about
     qs = [{**q, "set": "corpus"} for q in read_jsonl(ws.need(ws.exam / "questions.jsonl", "start the forge-examiner agent first"))] if known else []
     qs += [{**q, "set": "field"} for q in field_rows(ws) if not q.get("missing")]
+    bad = [f"{q.get('id', '?')}: {misshapen(q)}" for q in qs if misshapen(q)] if strict else []
+    if bad:
+        raise ForgeError("exam questions of a wrong form; run expert-forge exam-check: " + "; ".join(bad[:5]))
     if not qs:
         raise ForgeError("questions.jsonl is empty" if known else f"no question in {ws.exam / 'field.jsonl'}: add official pages with expert-forge exam-source, then start the field exam")
     return qs
@@ -42,7 +56,7 @@ def safe_to_act_on(ws, reason=None):
     """Hold an exam from outside while the plugin holds passages that try to steer its reader. A reason counts for exactly the passages found when it was given."""
     found, path = steering(foreign(ws)) if foreign(ws) else [], ws.exam / "harmless.json"
     if reason is not None:
-        if len(reason.split()) < 4:
+        if length(reason) < 4:
             raise ForgeError("say in four words or more why these passages are harmless; the audit repeats it")
         if found:
             write_json(path, {"reason": " ".join(reason.split()), "found": found})
@@ -63,16 +77,18 @@ def check(ws, reason=None):
     firm = digest.firm_ids(ws)
     solid = {atoms[i]["topic"] for i in firm}
     problems, seen, count = [], set(), defaultdict(int)
-    for q in load(ws):
-        name = q.get("id", "?")
-        if not NAME.match(str(name)) or name in seen:
-            problems.append(f"{name}: id missing, repeated or not kebab-case")
-        seen.add(name)
-        if q.get("topic") not in topics:
-            problems.append(f"{name}: unknown topic {q.get('topic')}")
-        if not isinstance(q.get("question"), str) or not all(isinstance(q.get(k, []), list) and all(isinstance(m, str) and m.strip() for m in q.get(k, [])) for k in ("must", "must_not", "evidence")) or not q.get("must"):
-            problems.append(f"{name}: question must be a text; must, must_not and evidence must be lists of texts, and must needs a point")
+    sound = []
+    for q in load(ws, strict=False):
+        name, wrong = q.get("id", "?"), misshapen(q)
+        if wrong:
+            problems.append(f"{name}: {wrong}")
             continue
+        sound.append(q)
+        if name in seen:
+            problems.append(f"{name}: id repeated")
+        seen.add(name)
+        if q["topic"] not in topics:
+            problems.append(f"{name}: unknown topic {q['topic']}")
         for m in q.get("must", []):
             if len(norm(m)) > 12 and norm(m) in norm(q.get("question", "")):
                 problems.append(f"{name}: the question gives away the answer '{m[:60]}'")
@@ -94,7 +110,7 @@ def check(ws, reason=None):
         soft = [n for n in unproven(must, "\n".join(atoms[e]["text"] for e in cited if e in firm)) if n not in unproven(must, said)]
         if soft:
             problems.append(f"{name}: the key demands {', '.join(soft)}, which only community sources give; ask for the principle")
-    fielded = {q.get("topic") for q in load(ws) if q["set"] == "field"}
+    fielded = {q["topic"] for q in sound if q["set"] == "field"}
     for t, p in topics.items():
         need = 2 if p == "core" else 1 if p == "common" and t not in fielded else 0
         if t in solid and count[t] < min(need, sum(atoms[i]["topic"] == t for i in firm)):
@@ -104,12 +120,12 @@ def check(ws, reason=None):
         # The whole key page section goes with each quote: the next sentence can limit or reverse it.
         pages = {c["id"]: c["text"] for c in read_jsonl(key_space(ws).chunks)}
         problems += check_meaning(ws, [(q, [f"quote: {k['quote']}" for k in q["key"]] + [f"section {i}: {pages[i]}" for i in dict.fromkeys(k["chunk"] for k in q["key"])] if q["set"] == "field"
-                                        else [f"[{e}] {atoms[e]['text']}" for e in q["evidence"]]) for q in load(ws) if not out_of_field(q)])
+                                        else [f"[{e}] {atoms[e]['text']}" for e in q["evidence"]]) for q in sound if not out_of_field(q)])
     gaps = [f"note: no key found for '{q}': {why}" for q, why in field_gaps(ws)]
-    pairs = sum(not out_of_field(q) for q in load(ws) if q["set"] == "corpus") or sum(not out_of_field(q) for q in load(ws))
+    pairs = sum(not out_of_field(q) for q in sound if q["set"] == "corpus") or sum(not out_of_field(q) for q in sound)
     lead = smallest_gain(pairs)
     gaps.append(f"note: on {pairs} questions " + (f"a gain shows from {lead} more right answers than without the plugin ({lead / pairs:.0%}); more questions show smaller gains" if lead else "no gain can be shown; ask more"))
-    field = sum(q["set"] == "field" for q in load(ws))
+    field = sum(q["set"] == "field" for q in sound)
     return "\n".join([f"questions {len(seen)}, of which from the map alone {field}; problems {len(problems)}", *problems[:40], *gaps]), not problems
 
 
@@ -172,7 +188,7 @@ def shared(ws):
 
 
 def field_rows(ws):
-    return read_jsonl(ws.exam / "field.jsonl")
+    return named(ws.exam / "field.jsonl", "topic")
 
 
 def field_gaps(ws):
@@ -206,7 +222,9 @@ def check_field(ws, weak):
         if r.get("missing"):
             continue
         seen.add(r["topic"])
-        keys = [k for k in r.get("key") or [] if isinstance(k, dict)]
+        if misshapen(r):  # named among the questions
+            continue
+        keys = [k for k in r.get("key") or [] if isinstance(k, dict) and isinstance(k.get("chunk"), str)]
         lost = [k for k in keys if len(norm(str(k.get("quote", "")))) < 10 or f" {norm(str(k.get('quote', '')))} " not in f" {norm(chunks.get(k.get('chunk'), ''))} "]
         if lost or not keys:
             problems.append(f"{name}: the key needs exact quotes from key pages" + (f"; not found: '{str(lost[0].get('quote'))[:60]}' in {lost[0].get('chunk')}" if lost else ""))
@@ -465,10 +483,14 @@ def verdicts(path, wanted):
     """{block: passed} from a grader's file, or None if it is not there. Every wanted block needs exactly one clear verdict."""
     if not path.exists():
         return None
-    said = {}
-    for g in read_jsonl(path):
-        if not isinstance(g, dict) or not isinstance(g.get("pass"), bool) or g.get("block") not in wanted or g["block"] in said:
-            raise ForgeError(f"{path.name}: bad row {str(g)[:80]}; delete the file and have the sheet graded again")
+    said, again = {}, "; delete the file and have the sheet graded again"
+    try:
+        rows = named(path, "block")
+    except ForgeError as e:
+        raise ForgeError(f"bad row: {e}{again}") from e
+    for g in rows:
+        if not isinstance(g.get("pass"), bool) or g.get("block") not in wanted or g["block"] in said:
+            raise ForgeError(f"{path.name}: bad row {str(g)[:80]}{again}")
         said[g["block"]] = g["pass"]
     if len(said) < len(wanted):
         raise ForgeError(f"{path.name}: no verdict for {' '.join(sorted(wanted - said.keys()))}; delete the file and have the sheet graded again")

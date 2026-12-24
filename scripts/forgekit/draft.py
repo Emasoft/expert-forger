@@ -89,8 +89,27 @@ def one_line(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"' if re.search(r': |#|^[\[{&*!|>%@`"\']', text) else text
 
 
+def plan_shape(plan):
+    """What is wrong with the form of a plan: a model writes it, and a list for a text would end in a traceback."""
+    def texts(value):
+        return isinstance(value, list) and all(isinstance(v, str) for v in value)
+
+    skills = plan.get("skills", [])
+    out = [f"{k} must be a text" for k in ("name", "description", "version_covered", "version", "model", "author", "license") if not isinstance(plan.get(k, ""), (str, int, float) if k == "version_covered" else str)]
+    out += [f"{k} must be a list of texts" for k in ("agent_topics", "keywords") if not texts(plan.get(k, []))]
+    if not isinstance(plan.get("tools", ""), str) and not texts(plan["tools"]):
+        out.append("tools must be a text such as \"Skill, Read\"")
+    if not isinstance(skills, list) or not all(isinstance(s, dict) for s in skills):
+        return [*out, "skills must be a list of objects"]
+    out += [f"skill {n}: {k} must be a text" for n, s in enumerate(skills, 1) for k in ("name", "description", "title") if not isinstance(s.get(k, ""), str)]
+    return out + [f"skill {n}: topics must be a list of texts" for n, s in enumerate(skills, 1) if not texts(s.get("topics", []))]
+
+
 def load_plan(ws):
     plan = read_json(ws.need(ws.plan, "write the plan first (skill forge-draft)"))
+    wrong = plan_shape(plan)
+    if wrong:
+        raise ForgeError(f"{ws.plan}:\n- " + "\n- ".join(wrong))
     topics = {t["topic"]: t for t in read_map(ws)}
     problems, placed = [], defaultdict(list)
     if not NAME.match(plan.get("name", "")):
@@ -99,6 +118,7 @@ def load_plan(ws):
         if not str(plan.get(k, "")).strip():
             problems.append(f"{k} is missing")
     tools = plan.get("tools", "Skill, Read, Grep, Glob")
+    tools = tools if isinstance(tools, str) else ", ".join(tools)
     names = {t.strip() for t in tools.split(",")}
     if plan.get("skills") and "Skill" not in names:
         problems.append("tools must contain Skill, or the agent cannot load its own skills")

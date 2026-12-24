@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from . import digest
-from .core import NAME, ForgeError, read_json, read_jsonl, read_map, write_json, write_text
+from .core import NAME, ForgeError, length, named, read_json, read_jsonl, read_map, write_json, write_text
 from .draft import load_plan
 from .exam import bind, check_cases, refuse_evals, remove_cases
 
@@ -20,7 +20,7 @@ KINDS = ("start", "near-miss", "task")
 
 
 def rows_of(ws):
-    return read_jsonl(ws.exam / "practice.jsonl")
+    return named(ws.exam / "practice.jsonl", "id", "kind", "for", "topic")
 
 
 def packet(ws, plan, topics):
@@ -57,7 +57,7 @@ def check(ws):
             done.add(r["topic"])
             notes.append(f"note: no task for {r['topic']}: {r['missing']}")
             continue
-        if not NAME.match(name) or name in seen or kind not in KINDS or not isinstance(r.get("prompt"), str) or len(r["prompt"].split()) < 4:
+        if not NAME.match(name) or name in seen or kind not in KINDS or not isinstance(r.get("prompt"), str) or length(r["prompt"]) < 4:
             problems.append(f"{name}: needs a kebab-case id of its own, a kind ({', '.join(KINDS)}) and a prompt")
             continue
         seen.add(name)
@@ -145,7 +145,9 @@ def export(ws, plugin):
 
 def score(ws, results):
     """What the runs show: (text, ok). Only a case that ran counts, and all of them must have run."""
-    rows = {r["id"]: r for r in rows_of(ws) if not r.get("missing")}
+    rows = {r.get("id"): r for r in rows_of(ws) if not r.get("missing")}
+    if any(not name or r.get("kind") not in KINDS or not r.get("topic" if r.get("kind") == "task" else "for") for name, r in rows.items()):
+        raise ForgeError("practice.jsonl has changed since the cases were written, and no longer passes its check; run expert-forge exam-practice")
     got, base = {}, {}
     for path in results:
         check_cases(ws, path, "try")
