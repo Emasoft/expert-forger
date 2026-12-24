@@ -1,5 +1,6 @@
 """Turn one file into Markdown-like text. Pages of a PDF are separated by a form feed. Nothing is executed."""
 import codecs
+import difflib
 import hashlib
 import html
 import json
@@ -667,18 +668,24 @@ def lacking(lang):
     return [one for one in lang.split("+") if one not in there] if "eng" in there or "osd" in there else []
 
 
+def unnumbered(line):
+    return re.sub(r"\d+", "#", line.strip())
+
 def without_stamps(pages, path):
-    """The pages without the stamps of a scanner, which writes its name on each page: that is not the text of the scan.
+    """(the pages without the stamps of a scanner, the stamps). A scanner writes its name on each page: that is not the text of the scan.
 
     A stamp is a line that stands on most pages, numbers aside, on a page with hardly more than that, in a file with pictures. Forms and tables repeat lines too.
     """
-    def key(line):
-        return re.sub(r"\d+", "#", line.strip())
-
-    count = Counter(k for p in pages for k in {key(line) for line in p.split("\n")} if k)
+    count = Counter(k for p in pages for k in {unnumbered(line) for line in p.split("\n")} if k)
     stamps = {k for k, n in count.items() if n > 1 and 2 * n > len(pages)}
-    bare = ["\n".join(line for line in p.split("\n") if key(line) not in stamps) if solid(p) < 3 * SCANNED_BELOW else p for p in pages]
-    return bare if any(solid(b) < SCANNED_BELOW <= solid(p) or b != p and says_something(p) for b, p in zip(bare, pages)) and pictured(path) else pages
+    bare = ["\n".join(line for line in p.split("\n") if unnumbered(line) not in stamps) if solid(p) < 3 * SCANNED_BELOW else p for p in pages]
+    if any(solid(b) < SCANNED_BELOW <= solid(p) or b != p and says_something(p) for b, p in zip(bare, pages)) and pictured(path):
+        return bare, stamps
+    return [*pages], set()
+
+def unstamped(text, stamps):
+    """What OCR read, without the stamps, which it sees too and does not always spell right."""
+    return "\n".join(line for line in text.split("\n") if not difflib.get_close_matches(unnumbered(line), stamps, 1, 0.8)) if stamps else text
 
 
 def pictured(path):
@@ -954,7 +961,7 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
         except ImportError as e:
             raise Unreadable("needs pdftotext (poppler) or the pypdf package") from e
         pages = [(p.extract_text() or "") for p in pypdf.PdfReader(str(path)).pages]
-    bare = [*without_stamps(pages, path)]
+    bare, stamps = without_stamps(pages, path)
     thin = [i for i, p in enumerate(bare) if solid(p) < SCANNED_BELOW]
     problem = ""
     tools = shutil.which("tesseract") and shutil.which("pdftoppm")
@@ -964,7 +971,8 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
         flags.append(problem)
     elif thin and ocr and tools:
         texts, failed, untried, error = ocr_pages(path, thin, lang, cache)  # one page that the tools cannot draw or read must not cost the book
-        read = [i for i in texts if solid(texts[i]) > solid(pages[i])]
+        texts = {i: unstamped(t, stamps) for i, t in texts.items()}
+        read = [i for i in texts if solid(texts[i]) > solid(bare[i])]
         for i in read:
             pages[i] = bare[i] = texts[i]
         if failed:

@@ -432,6 +432,22 @@ class Formats(ForgeCase):
         self.assertEqual(convert.convert(stamped, ocr=False)[0].count("I agree"), 4, "a long form with a logo in the file is text, although all its lines repeat")
 
     @unittest.skipUnless(all(map(shutil.which, ("pdftotext", "pdftoppm", "tesseract"))), "needs poppler and tesseract")
+    def test_a_stamped_scan_gives_its_text_and_not_the_stamp(self):
+        """OCR sees the stamp too: a page with less on it than the stamp kept the stamp, and a blank page counted as read (TRDD-TM12GDUC)."""
+        lines = ["Vacuum prevents the wraparound of transaction ids.", "Chapter 3", ""]
+        make_pdf(self.tmp / "plain.pdf", ["\n" * 4 + line for line in lines], 200)
+        subprocess.run(["pdftoppm", "-r", "100", "-jpeg", str(self.tmp / "plain.pdf"), str(self.tmp / "p")], check=True)
+        make_pdf(self.tmp / "scan.pdf", [(f"Scanned with the Pocket Machine app\npage {n}", picture.read_bytes()) for n, picture in enumerate(sorted(self.tmp.glob("p-*.jpg")), 1)], 200)
+        text, notes = convert.convert(self.tmp / "scan.pdf")  # with the real tesseract
+        pages = text.split("\f")
+        for page, line in zip(pages, lines[:2]):
+            self.assertIn(line, " ".join(page.split()))
+            self.assertNotIn("Pocket", page)
+        self.assertIn("ocr:1 pages", notes)
+        self.assertIn("empty:2 of 3 pages", notes, "two words and nothing at all")
+        self.assertEqual(convert.unstamped("Scanned wlth the Pocket Machlne app\nChapter 3", {"Scanned with the Pocket Machine app"}), "Chapter 3")
+
+    @unittest.skipUnless(all(map(shutil.which, ("pdftotext", "pdftoppm", "tesseract"))), "needs poppler and tesseract")
     def test_a_short_page_keeps_its_text(self):
         short = "Never run VACUUM FULL live."
         for pages in ([short], ["This page has real text that needs no optical recognition at all.", short]):

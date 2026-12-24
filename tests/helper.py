@@ -61,21 +61,22 @@ def make_zip(path, files):
             z.writestr(name, text)
 
 
-def make_pdf(path, pages):
-    """A minimal PDF: text pages with one string per line, or a JPEG as a full page."""
+def make_pdf(path, pages, height=842):
+    """A minimal PDF: text pages with one string per line, or a JPEG as a full page, or (text, JPEG) for a text above it. OCR of a low page is quicker."""
     objs = ["<< /Type /Catalog /Pages 2 0 R >>",
             f"<< /Type /Pages /Kids [{' '.join(f'{4 + 2 * i} 0 R' for i in range(len(pages)))}] /Count {len(pages)} >>",
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
     images = []
     for i, page in enumerate(pages):
-        font = "/Font << /F1 3 0 R >>"
-        if isinstance(page, bytes):  # a JPEG fills the page, as in a scan
-            images.append(page)
-            font, stream = f"/XObject << /Im {3 + 2 * len(pages) + len(images)} 0 R >>", "q 595 0 0 842 0 0 cm /Im Do Q"
-        else:
-            rows = "".join(f"({line.replace('(', '').replace(')', '')}) Tj 0 -16 Td\n" for line in page.split("\n"))
-            stream = f"BT /F1 11 Tf 50 780 Td\n{rows}ET"
-        objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents {5 + 2 * i} 0 R /Resources << {font} >> >>")
+        text, jpeg = page if isinstance(page, tuple) else ("", page) if isinstance(page, bytes) else (page, b"")
+        font, stream = "/Font << /F1 3 0 R >>", ""
+        if jpeg:  # it fills the page, as in a scan
+            images.append(jpeg)
+            font += f" /XObject << /Im {3 + 2 * len(pages) + len(images)} 0 R >>"
+            stream = f"q 595 0 0 {height} 0 0 cm /Im Do Q\n"
+        rows = "".join(f"({line.replace('(', '').replace(')', '')}) Tj 0 -16 Td\n" for line in text.split("\n"))
+        stream += f"BT /F1 11 Tf 50 {height - 62} Td\n{rows}ET"
+        objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 {height}] /Contents {5 + 2 * i} 0 R /Resources << {font} >> >>")
         objs.append(f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream")
     for jpeg in images:
         at = next(k for k in range(2, len(jpeg)) if jpeg[k] == 0xFF and jpeg[k + 1] in (0xC0, 0xC2))
