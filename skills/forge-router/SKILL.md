@@ -24,7 +24,7 @@ Exit 0: passed. 1: a check failed, read its output. 2: the step could not run. `
 To check a plugin that was not forged here: `expert-forge validate <path> --strict`, then `forge-verify` for the exam idea. To improve a forged expert, add sources or fix the weak topics the exam names; finished packets are not digested again.
 
 ## Before spending
-After `expert-forge packets`, tell the user the topics, the number of packets and the input tokens, and get a yes if the total is over 300,000 tokens and you can ask. Each packet is read at least twice, for the digest and by a second reader; merging costs less. To spend less, use `scope`, not a smaller share of each book.
+`expert-forge packets` prints the tokens that the rest of the run is expected to use: about 3.5 million even for a small corpus, and about 20 for each token of text. Tell the user this number, the topics and the packets, and get a yes if you can ask. If the user names a limit, record it before the workers start: `expert-forge ceiling 5000000 "set by the user"`. `packets` and `status` then hold the run when the estimate is higher. Never raise it without the user's yes. It limits the estimate, not the real use, so report the real use when you can see it. To spend less, use `scope`, not a smaller share of each book.
 
 Every request reads the whole conversation again, so a long run in one session gets dearer with each step. The run is in files: when MERGE passes, propose to go on in a new session with `/expert-forger:forge <subject>`, which resumes it.
 

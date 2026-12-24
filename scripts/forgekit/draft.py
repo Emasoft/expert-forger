@@ -386,24 +386,36 @@ def sources_table(ws):
     return "\n".join(rows) + "\n"
 
 
-def check_overlap(ws, plugin):
-    """Find text copied from sources whose licence allows only a summary."""
-    index = {}
-    chunks = [c for c in read_jsonl(ws.chunks) if c["reuse"] == "summarize"]
-    n = 8
+RUN = 8  # words that the index of the copy check compares at once
+
+
+def restricted(ws):
+    """(index of every RUN words in the sources whose licence allows only a summary, number of their chunks)."""
+    index, chunks = {}, [c for c in read_jsonl(ws.chunks) if c["reuse"] == "summarize"]
     for c in chunks:
         w = norm(c["text"]).split()
-        for i in range(len(w) - n + 1):
-            index.setdefault(hash(tuple(w[i:i + n])), c["id"])
-    found = []
-    for f in sorted(p for p in plugin.rglob("*") if p.suffix in (".md", ".json", ".py", ".sh", ".txt") and p.name not in ("LICENSE", "SOURCES.md")):
-        w, run, start_id = norm(f.read_text(encoding="utf-8", errors="replace")).split(), 0, None
-        for i in range(len(w) - n + 2):
-            hit = index.get(hash(tuple(w[i:i + n]))) if i <= len(w) - n else None
-            if hit:
-                run, start_id = run + 1, start_id or hit
-                continue
-            if run and run + n - 1 >= MIN_COPY:
-                found.append(f"{f.relative_to(plugin)}: {run + n - 1} words copied from {start_id}: '{' '.join(w[i - run:i - run + 10])}...'")
-            run, start_id = 0, None
-    return "\n".join([f"copied passages: {len(found)} (checked against {len(chunks)} summarize-only chunks)", *found[:30]]), not found
+        for i in range(len(w) - RUN + 1):
+            index.setdefault(hash(tuple(w[i:i + RUN])), c["id"])
+    return index, len(chunks)
+
+
+def copied_runs(text, index):
+    """[(number of words, chunk, first words)] for each passage of a text that stands word for word in a restricted source."""
+    w, run, start_id, found = norm(text).split(), 0, None, []
+    for i in range(len(w) - RUN + 2):
+        hit = index.get(hash(tuple(w[i:i + RUN]))) if i <= len(w) - RUN else None
+        if hit:
+            run, start_id = run + 1, start_id or hit
+            continue
+        if run and run + RUN - 1 >= MIN_COPY:
+            found.append((run + RUN - 1, start_id, " ".join(w[i - run:i - run + 10])))
+        run, start_id = 0, None
+    return found
+
+
+def check_overlap(ws, plugin):
+    """Find text copied from sources whose licence allows only a summary."""
+    index, count = restricted(ws)
+    files = sorted(p for p in plugin.rglob("*") if p.suffix in (".md", ".json", ".py", ".sh", ".txt") and p.name not in ("LICENSE", "SOURCES.md"))
+    found = [f"{f.relative_to(plugin)}: {n} words copied from {cid}: '{start}...'" for f in files for n, cid, start in copied_runs(f.read_text(encoding="utf-8", errors="replace"), index)]
+    return "\n".join([f"copied passages: {len(found)} (checked against {count} summarize-only chunks)", *found[:30]]), not found

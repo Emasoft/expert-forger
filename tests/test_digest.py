@@ -284,11 +284,29 @@ class Atoms(ForgeCase):
         self.assertIn("Often it does not exist yet, and then reading it fails. That is normal", agent)
         self.assertIn("Write (may not exist yet): <ws>/second-reading/", (ROOT / "skills/forge-router/SKILL.md").read_text(encoding="utf-8"))
 
+    def test_a_ceiling_stops_before_the_workers_start(self):
+        text, ok = digest.packets(self.ws, 10000)
+        self.assertTrue(ok)
+        self.assertIn("expected model use from here to the end of the run", text)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main(["-w", str(self.ws.root), "ceiling", "1000", "set by the user"]), 0)
+            self.assertEqual(cli.main(["-w", str(self.ws.root), "packets"]), 1)
+        self.assertIn("STOP: that is over the ceiling", out.getvalue())
+        self.assertIn("NEXT PACKETS", audit.status(self.ws), "a session that resumes must not start the workers")
+        digest.ceiling(self.ws, 0, "the user lifted it")
+        self.assertEqual([r["ceiling"] for r in read_jsonl(self.ws.root / "ceilings.jsonl")], [1000, 0])
+        self.assertTrue(digest.packets(self.ws, 10000)[1])
+        self.assertIn("NEXT DIGEST", audit.status(self.ws))
+        self.assertGreater(digest.expected(20000, 5), digest.expected(10000, 5))
+        for limit, reason in ((-1, "why"), (5, " ")):
+            with self.assertRaises(ForgeError):
+                digest.ceiling(self.ws, limit, reason)
+
     def test_finished_packets_are_not_digested_again(self):
         self.write(self.atom())
         self.add("more.md", "# More\n\nVacuum freeze prevents transaction id wraparound on old tables in every database.")
         self.ingest()
-        self.assertIn("1 to digest", digest.packets(self.ws, 10000))
+        self.assertIn("1 to digest", digest.packets(self.ws, 10000)[0])
         self.assertEqual(digest.pending(self.ws), ["p002"])
 
 

@@ -11,6 +11,9 @@ from .sources import RANK
 # Order in which a merged topic reads best: what it is, how to decide, what to do, what to avoid, details last.
 TYPES = ["principle", "fact", "decision", "procedure", "rule", "pitfall", "example", "template", "constant"]
 VALUES = ("high", "medium", "low")
+# Weighted tokens (new input, output, a tenth of cache reads) that a run costs: per token of text for both readers, per topic, and for the rest,
+# most of it the forger's own session. From one trial (TRDD-YXVEHBNH): 24,513 tokens of text, 5 topics, 4.5 million measured, 4.0 by this formula.
+READ, MERGE, FIXED = 20, 30_000, 3_400_000
 COPIED_RUN = 14  # words in a row shared with a source whose licence allows only a summary
 OUT = "-"  # alias target for a proposed topic that is outside this expert's field
 CITE = re.compile(r"<!--\s*a:([\w,\s]+?)\s*-->")
@@ -121,8 +124,40 @@ def packets(ws, size):
         write_text(ws.packets / f"{pid}.md", HEAD.format(pid=pid, subject=brief["subject"], topics=listing) + "\n" + "\n\n".join(parts) + "\n")
         write_json(ws.packets / f"{pid}.json", {"id": pid, "chunks": [c["id"] for c in group], "tokens": sum(c["tokens"] for c in group)})
     todo = pending(ws)
-    cost = sum(read_json(ws.packets / f"{p}.json")["tokens"] for p in todo)
-    return f"{len(groups)} new packets; {len(todo)} to digest, about {cost} input tokens: {' '.join(todo)}"
+    text, cost = waiting_cost(ws, topics)
+    limit = over_ceiling(ws)
+    said = (f"{len(groups)} new packets; {len(todo)} to digest, {text} tokens of text: {' '.join(todo)}\n"
+            f"expected model use from here to the end of the run: about {cost / 1e6:.1f} million tokens (new input and output, and a tenth of what is read again from the cache)")
+    if limit:
+        return f"{said}\nSTOP: that is over the ceiling of {limit / 1e6:.1f} million tokens. Start no worker. Leave out text with expert-forge scope. Only the user may raise it: if you cannot ask, end here and report this. Then: expert-forge ceiling TOKENS \"who decided, and why\"", False
+    return said, True
+
+
+def waiting_cost(ws, topics):
+    """(tokens of text that wait for a digest, tokens the run is expected to use from here on)."""
+    text = sum(read_json(ws.packets / f"{p}.json")["tokens"] for p in pending(ws))
+    return text, expected(text, len(topics))
+
+
+def over_ceiling(ws):
+    """The ceiling, if the work that waits is expected to go over it. It limits an estimate: no script sees what a session has really used."""
+    limit = read_json(ws.brief).get("ceiling")
+    return limit if limit and waiting_cost(ws, read_map(ws))[1] > limit else 0
+
+
+def expected(text, topics):
+    """Tokens that a run still needs, from what the workers of a trial used (TRDD-U1V2D25E)."""
+    return int(text * READ + topics * MERGE + FIXED) if text else 0
+
+
+def ceiling(ws, limit, reason):
+    if limit < 0:
+        raise ForgeError("a ceiling is a number of tokens, or 0 for none")
+    if not reason.strip():
+        raise ForgeError("say who set the ceiling and why; the audit repeats it")
+    write_json(ws.brief, {**read_json(ws.brief), "ceiling": limit})
+    append_jsonl(ws.root / "ceilings.jsonl", {"ceiling": limit, "reason": reason.strip()})
+    return f"ceiling {limit}: packets and status hold the run before the workers start if the work that waits is expected to need more; what was used before does not count" if limit else "no ceiling"
 
 
 def pending(ws):

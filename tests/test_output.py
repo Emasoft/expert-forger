@@ -282,10 +282,23 @@ class DraftEvidence(Built):
         append_jsonl(self.ws.root / "rejected.jsonl", {"packet": "p001", "id": "r1b2c3d4", "why": "quote is not in the cited chunk", "line": '{"value": "high", "text": "Never vacuum by hand."}'})
         rid = next(iter(digest.unsettled(self.ws, set())["p001"]))
         digest.give_up(self.ws, rid, "the source does not say it")
+        digest.ceiling(self.ws, 5000000, "set by the user")
         audit.audit(self.ws, self.out)
         text = (self.out / "AUDIT.md").read_text()
         self.assertIn("High-value statement refused (quote is not in the cited chunk) and given up: the source does not say it", text)
         self.assertNotIn("Never vacuum by hand", text, "it may be false or copied")
+        self.assertIn("Token ceiling set to 5000000: set by the user", text)
+
+    def test_the_audit_copies_nothing_that_its_sources_forbid(self):
+        """The list of unconfirmed statements repeated a code line, and check-plugin then refused the plugin (TRDD-HENI5UCD)."""
+        self.finish()
+        text = "Tune it so. " + BOOK.split("\n\n")[1]
+        write_text(self.ws.atoms, "".join(json.dumps({**a, "text": text}) + "\n" for a in read_jsonl(self.ws.atoms)))
+        audit.audit(self.ws, self.out)
+        said = (self.out / "AUDIT.md").read_text()
+        self.assertIn("Tune it so.", said)
+        self.assertIn("(not repeated: its source allows no copy)", said)
+        self.assertTrue(draft.check_overlap(self.ws, self.out)[1])
 
     def test_names_without_backticks_need_evidence(self):
         self.assertIn("`work_mem` is not in the cited", self.write(f"Set work_mem for busy tables. <!-- a:{self.atom} -->")[0])
