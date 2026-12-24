@@ -7,7 +7,7 @@ import unittest
 
 from helper import ROOT, ForgeCase
 
-from forgekit import audit, cli, digest, exam, sources
+from forgekit import audit, cli, digest, exam, practice, sources
 from forgekit.core import ForgeError, read_json, read_jsonl, unproven, write_text
 
 TEXT = ("# Vacuum\n\nThe autovacuum scale factor of 0.2 is too high for tables over 100M rows; set it to 0.01 on each large table.\n\n"
@@ -695,6 +695,31 @@ class Partly(ForgeCase):
         self.merge()
         write_text(self.ws.merged / "indexes.md", f"{self.HALF} <!-- a:{self.two} -->\n")
         self.assertIn("still says so", digest.check_merge(self.ws)[0], "in the file of another topic too")
+
+    def test_a_heading_or_a_line_that_leads_in_may_not_repeat_it_either(self):
+        for before in ("Use session mode for prepared statements and for:\n\n- ", "## Prepared statements and for temporary tables\n\n", "### Prepared statements and for temporary tables\n"):
+            text, ok = self.merge(text=self.good.replace("Use session mode for", f"{before}Use session mode for"))
+            self.assertFalse(ok, before)
+            self.assertIn("still says so", text)
+        self.assertTrue(self.merge(text=self.good.replace("Use session mode for", "## Which mode\n\nChoose:\n\n- Use session mode for"))[1])
+        write_text(self.ws.root / "drop-review.jsonl", "")
+        digest.check_merge(self.ws)
+        self.assertIn("--- the text now\n## Which mode\nChoose:\n- Use session mode for temporary tables.\n", (self.ws.root / "drop-review.md").read_text())
+
+    def test_the_examiner_of_practice_cases_sees_what_stands(self):
+        self.merge()
+        plan = {"name": "pg-expert", "skills": [{"name": "pool", "topics": ["vacuum"]}]}
+        topic = {"vacuum": {"title": "Pooling", "priority": "core", "questions": "Which mode?"}}
+        practice.packet(self.ws, plan, topic)
+        told = (self.ws.exam / "practice.md").read_text()
+        self.assertIn(f"## Overruled in part\nOf these statements only the following stands. Build no task on the words at [...].\n- [{self.two}] {self.REST}", told)
+        write_text(self.ws.merged / "vacuum.compared.tsv", "")
+        practice.packet(self.ws, plan, topic)
+        self.assertNotIn("Overruled in part", (self.ws.exam / "practice.md").read_text())
+
+    def test_a_short_word_may_stand_there_with_another_meaning(self):
+        text, ok = self.merge("needed for", text=self.good.replace("Use session mode for temporary tables.", "Session mode keeps temporary tables and prepared statements; it is needed for both."))
+        self.assertTrue(ok, text)
 
     def test_a_number_that_fell_is_no_evidence(self):
         rows = [{**a, "text": "Session mode is needed for temporary tables, up to 77 of them."} if a["id"] == self.two else a for a in read_jsonl(self.ws.atoms)]

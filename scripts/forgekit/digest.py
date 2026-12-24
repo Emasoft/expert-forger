@@ -668,9 +668,18 @@ def standing(ws):
 
 
 def passages(ws, one):
-    """What the merged files say with this statement behind it. They ship as the references of the expert."""
-    return [CITE.sub("", para).strip() for path in sorted(ws.merged.glob("*.md")) for para in paragraphs(path.read_text(encoding="utf-8"))
-            if one in {i.strip() for m in CITE.findall(para) for i in m.split(",")}]
+    """What the merged files say with this statement behind it: the heading, a line that leads in, and the passage. They ship as the references of the expert."""
+    out = []
+    for path in sorted(ws.merged.glob("*.md")):
+        head = lead = ""
+        for para in paragraphs(path.read_text(encoding="utf-8")):
+            ids, body = {i.strip() for m in CITE.findall(para) for i in m.split(",") if i.strip()}, CITE.sub("", para).strip()
+            heads = re.findall(r"(?m)^#{1,6} .*$", body)
+            if one in ids:
+                out.append("\n".join(x for x in ("" if body.startswith("#") else head, lead, body) if x))
+            head = heads[-1] if heads else head
+            lead = "" if ids else re.sub(r"(?m)^#{1,6} .*$", "", body).strip()  # an uncited line belongs to the block below it
+    return out
 
 
 def repeats(text, statement, words):
