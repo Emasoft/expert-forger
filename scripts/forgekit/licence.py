@@ -1,4 +1,5 @@
 """Recognise licences. What is not recognised as a whole name counts as unknown, and unknown means: ideas only, in new words."""
+import os
 import re
 from pathlib import Path
 
@@ -50,17 +51,23 @@ def reuse_mode(licence):
 
 def licence_file(folder):
     """The licence of a LICENSE file directly in this folder: its name, "unknown" if nobody can tell, "" without a file."""
-    for f in sorted([*folder.glob("[Ll][Ii][Cc][Ee][Nn][SsCc][Ee]*"), *folder.glob("COPYING*")]):
+    try:
+        with os.scandir(folder) as names:  # once: a folder can hold 300,000 of them
+            files = sorted(Path(n.path) for n in names if re.match(r"[Ll][Ii][Cc][Ee][Nn][SsCc][Ee]|COPYING", n.name))
+    except OSError:  # it is gone, or may not be read
+        return ""
+    for f in files:
         if f.is_file():
             head = f.read_text(encoding="utf-8-sig", errors="replace")[:3000]
             return next((name for name, pat in TEXTS if re.search(pat, head, re.I)), "unknown")
     return ""
 
 
-def detect(path):
+def detect(path, look=licence_file):
     """What the source says about itself, else the nearest LICENSE file up to the root of its repository.
 
     The nearest statement decides even when it is not understood: a closed skill in an open repository stays closed.
+    `look` can remember its answers when many sources lie side by side.
     """
     path = Path(path)
     own = path / "SKILL.md" if path.is_dir() else path
@@ -76,13 +83,13 @@ def detect(path):
                 return " / ".join(k for k in known if k)
             if any(known):
                 return next((k for k in known if k and k not in QUOTABLE), "unknown")
-            return "unknown" if re.search(TEXTS[0][1] + "|all rights reserved", field, re.I) else licence_file(folder) or "unknown"
+            return "unknown" if re.search(TEXTS[0][1] + "|all rights reserved", field, re.I) else look(folder) or "unknown"
     if own.suffix.lower() in BOUGHT:
         return "unknown"
     for up in [folder, *list(folder.resolve().parents)[:8]]:
         if up == Path.home() or up == Path(up.anchor):
             break
-        found = licence_file(up)
+        found = look(up)
         if found:
             return found
         if (up / ".git").exists():
