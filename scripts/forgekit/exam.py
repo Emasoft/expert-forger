@@ -18,6 +18,7 @@ PASS_FIELD = 0.6  # share of the questions from the map alone; the expert must a
 WORTH = 0.1       # a gain below this is not worth a plugin
 Z = 1.96          # width of a 95% interval in standard errors
 SHEET = 8000      # tokens a grader gets to read at once
+SOLID = 3         # a gain that fewer changed verdicts would take back is called fragile: two graders already disagree on about one answer in twenty
 
 
 def load(ws):
@@ -523,6 +524,22 @@ def verdict(low, high):
     return "gain shown" if low > 0 else "harm shown" if high < 0 else "no gain shown" if high < WORTH else "not decided"
 
 
+def turning(diffs):
+    """The smallest number of verdicts that, given the other way, would take a shown gain back. None if an arm ran several times: a verdict is then no whole answer.
+
+    One verdict turns a win into a draw or a draw into a loss. Both weigh the same in the mean, but a loss also widens the interval.
+    """
+    if any(d not in (-1, 0, 1) for d in diffs):
+        return None
+    wins, draws, losses = diffs.count(1), diffs.count(0), diffs.count(-1)
+    for k in range(1, wins + draws + 1):
+        for fewer in range(min(k, wins) + 1):
+            more = k - fewer
+            if more <= draws + fewer and verdict(*interval([1.0] * (wins - fewer) + [0.0] * (draws + fewer - more) + [-1.0] * (losses + more))) != "gain shown":
+                return k
+    return None
+
+
 def needed(diffs):
     """About how many questions show a gain four times out of five, if it is as large and as uneven as in this sample. None if there is no lead."""
     mean = sum(diffs) / len(diffs)
@@ -581,6 +598,13 @@ def score(ws, result, expert="a", by=None, raw=None):
             gain, n, bounds = sum(diffs) / len(diffs), len(diffs), interval(diffs)
             said = verdict(*bounds)
             compared = f"baseline without the plugin {base:.0%}; gain {gain:+.0%} on {n} questions (95% interval {bounds[0]:+.0%} to {bounds[1]:+.0%}): {said}"
+            if set(diffs) <= {-1, 0, 1}:  # one run each: say what the percentages hide
+                compared += f"; {diffs.count(1)} questions won, {diffs.count(-1)} lost"
+            turn = turning(diffs) if said == "gain shown" else None
+            if turn:
+                compared += f"; {turn} other verdict{'' if turn == 1 else 's'} would make it not shown"
+                if turn < SOLID:
+                    notes.append(f"FRAGILE: the gain rests on {turn} verdict{'' if turn == 1 else 's'} that could have gone the other way. Say so when you report it, and never call the expert clearly better")
             if first and said != "gain shown":  # the part that must prove the plugin's worth: the corpus, or the field where the corpus has no key
                 ok = False
                 more = needed(diffs)

@@ -240,6 +240,22 @@ class DraftEvidence(Built):
         write_text(self.ws.root / "draft-review.jsonl", "".join(json.dumps({"block": b, "verdict": "ok"}) + "\n" for b in ids))
         self.assertTrue(draft.check_draft(self.ws)[1])
 
+    def test_the_score_says_how_few_verdicts_carry_it(self):
+        """The first complete run passed with five questions won and none lost: one other verdict makes it not decided (TRDD-MHB0MN69)."""
+        def low(n, won, lost):  # Bonett and Price (2012), written out with counts
+            a, b = (won + 1) / (n + 2), (lost + 1) / (n + 2)
+            return a - b - 1.96 * ((a + b - (a - b) ** 2) / (n + 2)) ** 0.5
+
+        def safe(n, won, k):  # does the gain survive every way to turn k verdicts? A win can become a draw or, with two verdicts, a loss
+            return all(low(n, won - fewer, k - fewer) > 0 for fewer in range(min(k, won) + 1))
+        with unittest.mock.patch.object(exam, "Z", 1.96):
+            for won, n in ((5, 32), (8, 32), (20, 32), (12, 40)):
+                turn = exam.turning([1.0] * won + [0.0] * (n - won))
+                self.assertFalse(safe(n, won, turn), (won, n))
+                self.assertTrue(all(safe(n, won, k) for k in range(turn)), (won, n))
+            self.assertEqual(exam.turning([1.0] * 5 + [0.0] * 27), 1)
+            self.assertIsNone(exam.turning([0.5] * 10), "with several runs a verdict is no whole answer")
+
     def test_generated_parts_must_stay_current(self):
         self.finish()
         self.assertTrue(draft.check_draft(self.ws)[1])
