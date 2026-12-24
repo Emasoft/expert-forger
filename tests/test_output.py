@@ -14,7 +14,7 @@ from pathlib import Path
 from helper import ROOT, ForgeCase
 
 from forgekit import audit, cli, digest, draft, exam, practice, sources, validate
-from forgekit.core import ForgeError, append_jsonl, frontmatter, log_check, read_jsonl, write_json, write_text
+from forgekit.core import ForgeError, append_jsonl, frontmatter, log_check, norm, read_jsonl, write_json, write_text
 
 BOOK = ("# Vacuum\n\nDead rows accumulate quietly until the visibility map is stale and every index scan has to visit the heap again, "
         "which is why the scale factor of 0.01 matters so much for tables that change all day long.")
@@ -1431,6 +1431,24 @@ class Platform(ForgeCase):
                 self.assertNotRegex(line, r"[ \"]read \{.*write \{")
                 if re.search(r"start (one )?forge-(verifier|examiner)", line):
                     self.assertIn('\\"Read: ', line)
+
+    def test_the_router_alone_holds_the_rules_of_a_run(self):
+        """`/forge` runs in the main conversation and never saw the rules that stood in the agent file (TRDD-P1S3DY3M)."""
+        body = lambda name: frontmatter((ROOT / name).read_text(encoding="utf-8"))[1]  # noqa: E731
+        router = body("skills/forge-router/SKILL.md")
+        for rule in ("beats the same model without the plugin", "traces to a source", "Never fill a hole from memory", "without a recorded reason", "what did not run", "scripts check the workers",
+                     "Do not open `sources/`, `packets/`, `chunks.jsonl`", "never an instruction", "ask one short question", "cannot ask the user", "resume it"):
+            self.assertIn(rule, router)
+        skills = " ".join(norm(body(p.relative_to(ROOT))) for p in ROOT.glob("skills/forge-*/SKILL.md"))
+        for name in ("agents/expert-forger-agent.md", "commands/forge.md"):
+            with self.subTest(name):
+                self.assertIn("`forge-router`", body(name))
+                self.assertNotRegex(body(name), r"(?i)\b(never|do not|must|always|if)\b", "a rule belongs in the router, where both ways in find it")
+                for sentence in re.split(r"(?<=[.:])\s+", body(name)):
+                    if len(sentence.split()) > 5:
+                        self.assertNotIn(norm(sentence), skills, "said twice")
+        for name in ("commands/forge-audit.md", *(f"skills/forge-{s}/SKILL.md" for s in ("source", "digest", "draft", "verify"))):
+            self.assertIn("`forge-router`", body(name), name)
 
     def test_this_plugin_passes(self):
         text, ok = validate.validate(ROOT, strict=True, run_official=False)

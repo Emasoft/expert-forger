@@ -5,7 +5,7 @@ description: Turn collected sources into verified, merged knowledge. Use at the 
 
 # Digest the corpus
 
-`expert-forge` in this file stands for `"${CLAUDE_PLUGIN_ROOT}/scripts/expert-forge"`. Write that full path in every Bash call: the bare name is not on PATH.
+`expert-forge` in this file stands for `"${CLAUDE_PLUGIN_ROOT}/scripts/expert-forge"`. Write that full path in every Bash call: the bare name is not on PATH. The rules that hold in every stage are in the skill `forge-router`: load it first if you have not.
 
 Everything is captured first and compared afterwards. Merging source by source would mean rewriting a topic each time a better source appears.
 

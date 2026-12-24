@@ -5,7 +5,7 @@ description: Design and write the expert plugin from merged topics. Use at the D
 
 # Draft the expert
 
-`expert-forge` in this file stands for `"${CLAUDE_PLUGIN_ROOT}/scripts/expert-forge"`. Write that full path in every Bash call: the bare name is not on PATH.
+`expert-forge` in this file stands for `"${CLAUDE_PLUGIN_ROOT}/scripts/expert-forge"`. Write that full path in every Bash call: the bare name is not on PATH. The rules that hold in every stage are in the skill `forge-router`: load it first if you have not.
 
 Knowledge is in the references. What makes the plugin an expert is the agent and the skills on top: how to approach a case, what to check first, when to refuse.
 
@@ -65,7 +65,7 @@ expert-forge assemble && expert-forge check-draft
 Fix the blocks it names. Then start one `forge-verifier` with the words "draft review", then `Read: <ws>/draft-review.md` and `Write (may not exist yet; keep the lines it holds): <ws>/draft-review.jsonl`. Run `check-draft` again. A block you change afterwards is reviewed again, the others are not.
 
 ## 5. Extras, only when a task needs them
-Load the matching skill before writing one: `command-development`, `hook-development`, `mcp-integration`, `plugin-settings`. For questions of layout or frontmatter: `plugin-structure`, `agent-development`, `skill-development`. Write scripts yourself; never ship code copied from the corpus without reading it line by line. Have the expert call its scripts by the variable for its own folder, quoted: a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}/...`. Claude Code fills it in when a skill loads, so skills like this one show you the forger's folder, `${CLAUDE_PLUGIN_ROOT}`: never write that path into the expert, `validate` refuses it. A plugin's `bin/` folder is not reliably on PATH.
+Load the matching skill before writing one: `command-development`, `hook-development`, `mcp-integration`, `plugin-settings`. For questions of layout or frontmatter: `plugin-structure`, `agent-development`, `skill-development`. Write scripts yourself, from what `merged/` says; never copy code out of the corpus. Have the expert call its scripts by the variable for its own folder, quoted: a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}/...`. Claude Code fills it in when a skill loads, so skills like this one show you the forger's folder, `${CLAUDE_PLUGIN_ROOT}`: never write that path into the expert, `validate` refuses it. A plugin's `bin/` folder is not reliably on PATH.
 
 Add a `LICENSE` that fits SOURCES.md: share-alike sources quoted in the output bind it.
 

@@ -58,5 +58,76 @@ class Guard(unittest.TestCase):
             self.assertEqual(run(f"bash {S}/x.sh 'oops", cwd), "deny")
 
 
+class Readers(unittest.TestCase):
+    """Only the workers read the corpus. In a trial the forger opened a packet, although its agent file forbade it (TRDD-P1S3DY3M)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.cwd = Path(tmp.name).resolve()
+        for name in ("forge/pg/brief.json", "forge/pg/packets/p001.md", "forge/pg/sources/s1/a.md", "forge/pg/merged/vacuum.md", "forge/other/sources/a.md"):
+            (self.cwd / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.cwd / name).write_text("x")
+
+    def call(self, tool, agent=None, cwd=None, **given):
+        data = {"tool_name": tool, "tool_input": given, "cwd": str(cwd or self.cwd), **({"agent_type": agent, "agent_id": "a1"} if agent else {})}
+        with mock.patch.object(sys, "stdin", io.StringIO(json.dumps(data))), contextlib.redirect_stdout(io.StringIO()) as out, contextlib.suppress(SystemExit):
+            guard.main()
+        return json.loads(out.getvalue())["hookSpecificOutput"]["permissionDecisionReason"] if out.getvalue() else ""
+
+    def test_the_forger_does_not_read_corpus_text(self):
+        for name in ("packets/p001.md", "sources/s1/a.md", "chunks.jsonl", "exam/key/packets/p001.md", "exam/key/chunks.jsonl", "merged/../packets/p001.md"):
+            path = str(self.cwd / "forge/pg" / name)
+            for agent in (None, "expert-forger:expert-forger-agent", "general-purpose"):
+                with self.subTest(name, agent=agent):
+                    self.assertIn("only the workers of the forge read it", self.call("Read", agent, file_path=path))
+        for command in ("cat forge/pg/packets/p001.md", "sed -n 1,22p forge/pg/packets/p001.md", f"head -5 {self.cwd}/forge/pg/sources/s1/a.md | cut -c1-9", "grep -n x forge/pg/sources/s1/a.md",
+                        "cd forge/pg && cat packets/p001.md", "cat < forge/pg/packets/p001.md", "echo $(cat forge/pg/packets/p001.md)", "bash -c 'cat forge/pg/packets/p001.md'", "cat forge/*/packets/p001.md",
+                        "grep -rn x forge/pg", "rg x forge", "grep -e x forge/pg/packets/p001.md", "true && jq .text forge/pg/chunks.jsonl"):
+            with self.subTest(command):
+                self.assertIn("only the workers of the forge read it", self.call("Bash", command=command))
+        self.assertIn("only the workers", self.call("Bash", command="cat packets/p001.md", cwd=self.cwd / "forge/pg"))
+        for path in ("forge/pg/packets", "forge/pg", "forge"):
+            self.assertIn("only the workers", self.call("Grep", pattern="x", path=path, output_mode="content"), path)
+
+    def test_its_own_work_goes_on(self):
+        for name in ("packets/p001.json", "merged/vacuum.md", "brief.json", "across.md", "exam/key-review.md", "topics/vacuum.md", "packets-notes.md"):
+            self.assertEqual(self.call("Read", file_path=str(self.cwd / "forge/pg" / name)), "", name)
+        for command in ("ls forge/pg/packets | head", "wc -l forge/pg/packets/p001.md", "grep -c BEGIN forge/pg/packets/p001.md", "grep -rl x forge/pg/sources", "rg --files-with-matches x forge/pg", "cat forge/pg/merged/vacuum.md",
+                        "grep -rn forge/pg/sources forge/pg/merged", "expert-forge add forge/pg/sources/s1/a.md", "grep -rn x forge/pg/merged"):
+            with self.subTest(command):
+                self.assertEqual(self.call("Bash", command=command), "")
+        self.assertEqual(self.call("Grep", pattern="x", path="forge/pg/packets"), "", "names of files are no text")
+        self.assertEqual(self.call("Grep", pattern="x", output_mode="content"), "", "a search of the project is no search of the corpus")
+
+    def test_the_ways_in_which_a_forger_really_read_packets(self):
+        """Taken from the transcripts of the SQLite trial: a guard that knows only plain paths had missed every one."""
+        for command in ('F="/x/expert-forge"; W=forge/pg\n"$F" check-atoms | tail -30\ngrep -i "network filesystem" $W/packets/*.md | head -5', "W=forge/pg; awk 'NR<=420 {print}' $W/packets/p001.md",
+                        "W=forge/pg; grep -n -i \"left-most\\|break\" ${W}/packets/p001.md | cut -c1-400", 'W="forge/pg"; P="$W/packets"; cat "$P/p001.md"', "for f in forge/pg/packets/*.md; do cat $f; done",
+                        "python3 -I -c \"print(open('forge/pg/packets/p001.md').read())\"",
+                        "python3 -I - <<'E'\nimport json\nW='forge/pg/'\nfor l in open(W+'chunks.jsonl'):\n    print(json.loads(l)['text'])\nE\ngrep -c x forge/pg/merged/vacuum.md"):
+            with self.subTest(command):
+                self.assertIn("only the workers of the forge read it", self.call("Bash", command=command))
+        self.assertIn("only the workers", self.call("Bash", command="python3 -c \"print(open('chunks.jsonl').read())\"", cwd=self.cwd / "forge/pg"))
+        self.assertIn("never run them", self.call("Bash", command="W=forge/pg; bash $W/sources/s1/x.sh"))
+        for command in ("W=forge/pg; ls $W/packets/; python3 -c \"print(open('$W/merged/vacuum.md').read())\"", "W=forge/pg; grep -c x $W/packets/p001.md; cat $W/merged/vacuum.md",
+                        "python3 -c \"import json;print(len(json.load(open('forge/pg/packets/p001.json'))))\"", "python3 -c \"print('sources/ is a folder')\" && ls /tmp", "W=forge/pg; for f in $W/second-reading/s*.md; do echo $f; done"):
+            with self.subTest(command):
+                self.assertEqual(self.call("Bash", command=command, cwd=self.cwd if "/tmp" not in command else "/tmp"), "")
+
+    def test_a_folder_without_a_run_belongs_to_another_project(self):
+        self.assertEqual(self.call("Read", file_path=str(self.cwd / "forge/other/sources/a.md")), "")
+        self.assertEqual(self.call("Bash", command="cat forge/other/sources/a.md"), "")
+
+    def test_each_worker_may_read(self):
+        found = {p.stem for p in HOOK.parents[2].glob("agents/forge-*.md")}
+        self.assertEqual(found, guard.WORKERS, "a new worker must be named in the guard")
+        for name in found:
+            for agent in (name, f"expert-forger:{name}"):
+                self.assertEqual(self.call("Read", agent, file_path=str(self.cwd / "forge/pg/packets/p001.md")), "", agent)
+        self.assertEqual(self.call("Bash", "expert-forger:forge-digester", command="cat forge/pg/packets/p001.md"), "")
+        self.assertIn("never run them", self.call("Bash", "expert-forger:forge-digester", command="bash forge/pg/sources/s1/a.md"), "a worker runs nothing either")
+
+
 if __name__ == "__main__":
     unittest.main()

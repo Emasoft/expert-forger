@@ -63,7 +63,7 @@ The run took two sessions on two versions of the plugin, and a review tool of th
 
 - Statements are checked against their source, not against the truth: a wrong book gives a wrong statement.
 - The script compares numbers with the section, not with the sentence, and it reads English signs of a changed meaning only. The rest depends on the second reader, a small model that can overlook an error.
-- The guard hook stops the forger from running corpus files by mistake. It is not a sandbox.
+- The guard hook stops everybody from running corpus files by mistake, and everybody but the workers from reading them: Claude in your own conversation too, while the run lies in a `forge/` folder. You can open the files yourself. It is not a sandbox.
 - The forger needs a machine with Python and a shell: Claude Code, not the web chat.
 
 ## Licence

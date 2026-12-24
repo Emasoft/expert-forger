@@ -5,7 +5,7 @@ description: Check a forged plugin, examine its expert against a baseline, try w
 
 # Verify the expert
 
-`expert-forge` in this file stands for `"${CLAUDE_PLUGIN_ROOT}/scripts/expert-forge"`. Write that full path in every Bash call: the bare name is not on PATH.
+`expert-forge` in this file stands for `"${CLAUDE_PLUGIN_ROOT}/scripts/expert-forge"`. Write that full path in every Bash call: the bare name is not on PATH. The rules that hold in every stage are in the skill `forge-router`: load it first if you have not.
 
 ## 1. Check
 ```bash
@@ -22,7 +22,7 @@ For a second opinion on wording and triggers, start the `skill-reviewer` agent o
 The exam has two parts, scored apart. **Uses its corpus**: questions from verified statements. **Knows the field**: questions from the map alone, whose keys come from official pages the expert was not built from. Only the second can show missing or wrong knowledge.
 
 1. Start `forge-examiner` with `Read: <ws>/map.tsv, <ws>/atoms.jsonl, <ws>/topics/` and `Write (does not exist yet): <ws>/exam/questions.jsonl`.
-2. For each core topic, and each common topic that rests on skills or tutorials only, search the web for one official page that is not in the corpus: `expert-forge exam-source <url> --kind official --version 17`. Books, papers and standards count too. The command refuses a page the corpus holds. Do not read these pages, and never add them to the corpus afterwards: they would stop testing it.
+2. For each core topic, and each common topic that rests on skills or tutorials only, search the web for one official page that is not in the corpus: `expert-forge exam-source <url> --kind official --version 17`. Books, papers and standards count too. The command refuses a page the corpus holds. Choose by title and search result, without opening the page. Never add these pages to the corpus afterwards: they would stop testing it.
 3. Start another `forge-examiner` with the words "field exam", then `Read: <ws>/map.tsv, <ws>/brief.json, <ws>/exam/key/packets/` and `Write (does not exist yet): <ws>/exam/field.jsonl`.
 4. `expert-forge exam-check`. A `note: no key found` asks for another page, if one exists. If a topic, or the whole field, has no official source: `exam-check --no-field "reason"`; what was not asked stands in the audit. The last note says how large a gain must be to show on this many questions. If that is more than you can expect, have more questions written now: after the hand-out it is too late.
 5. When only the keys wait, start `forge-verifier` with the words "key review", then `Read: <ws>/exam/key-review.md` and `Write (may not exist yet; keep the lines it holds): <ws>/exam/key-review.jsonl`. Points that only somebody who read the corpus would say count as wins of the plugin without helping a user. In a trial this reader let them pass. No check finds them yet: name the points that look like it to the user, and do not take them out on your own judgment. Correct or drop the keys it calls wrong, then check again. An exam that fails its check cannot be handed out or scored.
@@ -75,7 +75,7 @@ Only `gain shown` is a success. With the note `FRAGILE` it hangs on one or two v
 expert-forge audit
 expert-forge check-plugin
 ```
-`AUDIT.md` is generated from recorded results; do not edit its numbers. After a scored exam `audit` also puts its questions and keys into `evals/` of the plugin and names the command that repeats the exam. Report to the user: path, how to load it, score and gain, gaps, unavailable tools, and what would improve it most.
+`AUDIT.md` is generated from recorded results; do not edit its numbers. After a scored exam `audit` also puts its questions and keys into `evals/` of the plugin and names the command that repeats the exam. Report to the user: path, how to load it, check results with exit codes, score and gain, gaps, unavailable tools, your own choices, and what would improve it most.
 
 ## 6. A plugin that was not forged here
 Only its text is at hand, not what it was built from. That is enough for the checks and for the second part of the exam. It is not enough to say whether its rules rest on evidence, whether it uses its corpus, or whether it copies what it may not. Say this to the user before you start, and again in the report. Say also what the exam costs: with 34 questions it took about 0.7 million tokens in the one run that was measured.

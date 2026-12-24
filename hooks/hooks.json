@@ -1,12 +1,24 @@
 {
-  "description": "Refuse to run files that came from a forge corpus.",
+  "description": "Refuse to run files that came from a forge corpus, and leave reading them to the workers.",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Grep",
         "hooks": [
           {
             "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/guard_exec.py"],
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Read(//**/forge/*/**)",
             "command": "python3",
             "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/guard_exec.py"],
             "timeout": 10

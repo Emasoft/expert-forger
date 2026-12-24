@@ -19,7 +19,7 @@ cd tests && python3 -B -m unittest -q test_digest.Merge   # one class
 
 ## Architecture
 
-The loop is in `skills/forge-router`. Each stage has a skill (`forge-source`, `forge-digest`, `forge-draft`, `forge-verify`) and one or more `expert-forge` steps.
+Every rule of a run is in `skills/forge-router`, once: `commands/forge.md` runs in the main conversation and never sees the agent file. Each stage has a skill (`forge-source`, `forge-digest`, `forge-draft`, `forge-verify`) and one or more `expert-forge` steps.
 
 - **State is files.** A run lives in `./forge/<name>/` in the user's directory, never in the plugin. `expert-forge status` runs the checks and compares ages; a stage is done when its check passes, not when its file exists.
 - **Models write, scripts judge.** Workers (`forge-digester`, `forge-verifier`, `forge-merger`, `forge-examiner`, `forge-examinee`, `forge-grader`) write to fixed paths. `check-atoms`, `check-merge`, `exam-check` and `exam-score` decide whether that is accepted. The formats in the agent files and in `scripts/forgekit/digest.py` and `exam.py` must change together.
@@ -29,7 +29,7 @@ The loop is in `skills/forge-router`. Each stage has a skill (`forge-source`, `f
 - **Exam:** `questions.jsonl` rests on firm statements (book rank or higher), `field.jsonl` on the map and on pages in `exam/key/`, a separate workspace whose sources may not overlap the corpus. Never let corpus and key mix: a corpus error must not become its own answer key. `exam-grade` mixes the answers of both arms and controls on sheets; a block id must never depend on who wrote the answer.
 - **Examined from outside:** `init --examine PLUGIN` sets `examines` in `brief.json`, and `foreign(ws)` is then that plugin. Such a run has no sources and no statements, so it has the field exam only, its own short list of stages, and its audit in the workspace. Never write into that plugin and never load it.
 - **Licence chain:** `licence.py` recognises whole names only and stores our name for a licence, never the words of the source. `reuse_mode()` sets `verbatim` or `summarize` on a source, `parts` sets a stricter mode on folders inside it. Packets tell the worker, `check-atoms` limits copied runs, `check_overlap()` tests the finished plugin.
-- **Untrusted text:** `gate.py` withholds passages that try to steer a reader, labels risky patterns and everything inside code, and defuses chat markers. It never drops a file for one phrase and never cuts text it did not match. It is a filter, not a protection. `hooks/scripts/guard_exec.py` refuses to run corpus files.
+- **Untrusted text:** `gate.py` withholds passages that try to steer a reader, labels risky patterns and everything inside code, and defuses chat markers. It never drops a file for one phrase and never cuts text it did not match. It is a filter, not a protection. `hooks/scripts/guard_exec.py` refuses to run corpus files, and lets only the workers it names read them; a new `forge-*` worker must be added there.
 - `forgekit/validate.py` holds the platform facts (colors, events, hook types) in one dated block. It checks what the official validator accepts silently: a `tools` list without `Skill`, 1-based `$1`, examples that execute when a skill loads.
 
 ## When changing things
