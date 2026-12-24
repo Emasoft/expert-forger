@@ -300,6 +300,7 @@ def check_draft(ws):
     a verifier answers that for each block, and its answer counts only for that exact text and those exact statements.
     """
     plan, topics = load_plan(ws)
+    ws.need(ws.atoms, "run check-atoms first")
     atoms = standing(ws)
     own = {plan["name"], *topics, *(t.strip() for t in plan["tools"].split(",")), *(n for s in plan.get("skills", []) for n in (s["name"], f"{plan['name']}:{s['name']}"))}
     verdicts, odd = review_verdicts(ws.root / "draft-review.jsonl")

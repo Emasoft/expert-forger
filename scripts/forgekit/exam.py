@@ -57,7 +57,7 @@ def check(ws, reason=None):
     """Corpus questions rest on firm statements, field questions on key pages, and every core topic has both."""
     if reason:
         write_text(ws.exam / "no-field.txt", reason + "\n")
-    atoms = {a["id"]: a for a in read_jsonl(ws.atoms)}
+    atoms = digest.standing(ws)
     topics = {t["topic"]: t["priority"] for t in read_map(ws)}
     # A statement that only a skill, a tutorial or a forum makes can be wrong, and a wrong statement must not grade anybody.
     firm = digest.firm_ids(ws)

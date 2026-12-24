@@ -24,6 +24,7 @@ Conflicts, starting with the pairs the packet lists:
 - The packet ends with a list "Community statement: firm statements on the same matter". Firm means official, standard, changelog, book or paper. Write one line for each entry in `<topic>.compared.tsv`: community id, tab, verdict, tab, the firm id that decided it, tab, reason. Verdicts:
   - `same`: the firm statement says it too. Cite both in one mark.
   - `overruled`: following the community statement would go against the firm one, or the firm one shows a unit, scope or condition that the community statement gets wrong (a dose "per meal" where the label says per day), or a newer way replaces it. Drop it with `overruled by <id>`, together with every formula or example built on the same mistake.
+  - `partly`: only a part of the community statement falls, and the rest still tells a user something. Write the rest in the passage and cite the statement. In place of the reason give the words that fall, copied exactly from the statement. "Rolls and flat bread need a second rise" beside a firm "flat bread needs no second rise": the words that fall are `and flat bread`. One word can be enough, such as an `only` that the firm statement refutes.
   - `apart`: both can be followed at the same time without contradiction. Say in the reason in what they differ. "Different conditions" is not a reason: name them.
 - Never put a claim that only the community statement makes under a mark that also cites a firm one: a script labels what is unconfirmed by its mark. Do not write such labels yourself.
 
@@ -39,7 +40,7 @@ Conflicts, starting with the pairs the packet lists:
 ## Account for every statement
 Each id is either cited in the file or listed in the tsv, one per line: id, tab, reason. Reasons, and no others:
 - `duplicate of <id>`: that statement says the same, and is cited.
-- `overruled by <id>`: both cannot be true, or cannot be followed at the same time, and the other ranks higher. Not when they speak of different things that share some words: "bake it hot" is not overruled by "never on a glass tray". Then keep both. If only a part is contradicted, use the rest in the passage and cite the statement.
+- `overruled by <id>`: both cannot be true, or cannot be followed at the same time, and the other ranks higher. Not when they speak of different things that share some words: "bake it hot" is not overruled by "never on a glass tray". Then keep both. If only a part is contradicted, do not drop it: write a `partly` line for it in `<topic>.compared.tsv`, also when the packet does not pair the two. The better statement may then be any cited one whose source ranks no lower.
 - `obsolete in version <x>`, `off topic`, `trivial`.
 - `doubtful: <what speaks against it>`: only for a community statement that you should not pass on, when no statement contradicts it.
 

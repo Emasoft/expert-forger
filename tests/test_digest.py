@@ -7,7 +7,7 @@ import unittest
 
 from helper import ROOT, ForgeCase
 
-from forgekit import audit, cli, digest, sources
+from forgekit import audit, cli, digest, exam, sources
 from forgekit.core import ForgeError, read_json, read_jsonl, unproven, write_text
 
 TEXT = ("# Vacuum\n\nThe autovacuum scale factor of 0.2 is too high for tables over 100M rows; set it to 0.01 on each large table.\n\n"
@@ -417,7 +417,7 @@ class Merge(ForgeCase):
         (self.ws.root / "drop-review.jsonl").unlink()
         text, ok = digest.check_merge(self.ws)
         self.assertFalse(ok)
-        self.assertIn("1 statements were left out and nobody has checked why: start forge-verifier with three lines: \"drop review\", \"Read: ", text)
+        self.assertIn("1 statements were left out, whole or in part, and nobody has checked why: start forge-verifier with three lines: \"drop review\", \"Read: ", text)
         sheet = (self.ws.root / "drop-review.md").read_text()
         self.assertRegex(sheet, rf"=== d\w+ \| vacuum \| overruled by {self.one} \| DROP\nSet the autovacuum scale factor to 0.05 on large tables.\n--- statements\n\[{self.one}\] Set the autovacuum")
         text, ok = self.drops_read("wrong")
@@ -605,6 +605,92 @@ class Merge(ForgeCase):
 
     def test_duplicate_must_point_at_a_cited_atom(self):
         self.assertIn("which is not cited", self.merged(f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\tduplicate of a0000000\n")[0])
+
+
+class Partly(ForgeCase):
+    """A statement that is wrong in one part keeps the other (TRDD-0ENBVNLT)."""
+
+    HALF = "Session mode is needed for prepared statements and for temporary tables."
+    REST = "Session mode is needed for [...] temporary tables."
+
+    def setUp(self):
+        super().setUp()
+        self.add("a.md", "# Pooling\n\nPrepared statements work in transaction mode since version 1.21 of the pooler.", kind="official")
+        self.add("b.md", f"# Pooling\n\n{self.HALF}", kind="skill")
+        a, b = self.ingest()[1]
+        self.packets()
+        rows = [{"chunk": a["id"], "topic": "vacuum", "type": "fact", "value": "high", "text": "Prepared statements work in transaction mode since version 1.21.", "quote": "Prepared statements work in transaction mode"},
+                {"chunk": b["id"], "topic": "vacuum", "type": "rule", "value": "high", "text": self.HALF, "quote": "needed for prepared statements and for temporary tables"}]
+        write_text(self.ws.atom_files / "p001.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
+        self.assertTrue(self.read_twice()[1])
+        self.one, self.two = (next(x["id"] for x in read_jsonl(self.ws.atoms) if x["chunk"] == c["id"]) for c in (a, b))
+        self.good = f"Prepared statements work in transaction mode since version 1.21. <!-- a:{self.one} -->\n\nUse session mode for temporary tables. <!-- a:{self.two} -->\n"
+
+    def merge(self, words="prepared statements and for", text=None, by=None, one=None, dropped="", verdict="ok"):
+        write_text(self.ws.merged / "vacuum.compared.tsv", f"{one or self.two}\tpartly\t{by or self.one}\t{words}\n")
+        write_text(self.ws.merged / "vacuum.md", text or self.good)
+        write_text(self.ws.merged / "vacuum.dropped.tsv", dropped)
+        write_text(self.ws.merged / "vacuum.questions.tsv", f"1\tanswered\t{self.one}\n")
+        return Merge.drops_read(self, verdict)
+
+    def test_the_right_half_stays_and_the_wrong_one_proves_nothing(self):
+        text, ok = self.merge()
+        self.assertTrue(ok, text)
+        self.assertIn(f"note: {self.two} stands without 'prepared statements and for', overruled by {self.one}", text)
+        left = digest.standing(self.ws)
+        self.assertEqual((left[self.two]["text"], left[self.two]["quote"]), (self.REST, ""))
+        self.assertEqual(left[self.one], read_jsonl(self.ws.atoms)[[a["id"] for a in read_jsonl(self.ws.atoms)].index(self.one)])
+        self.assertTrue(self.merge('"Prepared  statements and for"')[1], "quotation marks, spaces and case do not matter")
+
+    def test_what_does_not_fit_is_refused(self):
+        fallen = f"Prepared statements work in transaction mode since version 1.21. <!-- a:{self.one} -->\n\nSession mode is not needed for prepared statements. <!-- a:{self.two} -->\n"
+        for more, why in (({"words": ""}, "write the words that fall"), ({"words": "cursors"}, "write the words that fall"), ({"words": "statement"}, "write the words that fall"), ({"words": self.HALF}, "write the words that fall"),
+                          ({"text": fallen}, "does not say what is left of it"),
+                          ({"text": f"Prepared statements work in transaction mode since version 1.21. <!-- a:{self.one} -->\n", "dropped": f"{self.two}\toverruled by {self.one}\n"}, "overruled only in part: keep the rest"),
+                          ({"by": "a00000000"}, "which is not cited"), ({"by": self.two}, "which is not cited"), ({"one": "a00000000"}, "is no statement of this topic"),
+                          ({"one": self.one, "by": self.two, "words": "since version 1.21"}, "whose source ranks lower")):
+            with self.subTest(why, **more):
+                text, ok = self.merge(**more)
+                self.assertFalse(ok, text)
+                self.assertIn(why, text)
+
+    def test_a_row_in_the_file_of_another_topic_cuts_nothing(self):
+        self.merge()
+        write_text(self.ws.merged / "vacuum.compared.tsv", f"{self.two}\tapart\t{self.one}\tother tables\n")
+        write_text(self.ws.merged / "indexes.compared.tsv", f"{self.two}\tpartly\t{self.one}\tprepared statements and for\n")
+        self.assertEqual(digest.standing(self.ws)[self.two]["text"], self.HALF)
+        text, ok = digest.check_merge(self.ws)
+        self.assertFalse(ok, text)
+        self.assertIn(f"{self.two} is overruled in part in indexes.compared.tsv, but no statement has that topic", text)
+
+    def test_a_statement_without_a_right_half_of_its_own_is_dropped(self):
+        rows = [{**a, "text": "Prepared statements work in transaction mode, and cursors do too."} if a["id"] == self.two else a for a in read_jsonl(self.ws.atoms)]
+        write_text(self.ws.atoms, "".join(json.dumps(a) + "\n" for a in rows))
+        text, ok = self.merge("and cursors do too")
+        self.assertFalse(ok)
+        self.assertIn("says all that is left of it: drop it as overruled", text)
+
+    def test_a_second_reader_checks_what_falls(self):
+        self.merge(verdict="wrong")
+        text, ok = digest.check_merge(self.ws)
+        self.assertFalse(ok)
+        self.assertIn(f"{self.two} is not overruled in just these words: both can stand", text)
+        (self.ws.root / "drop-review.jsonl").unlink()
+        self.assertFalse(digest.check_merge(self.ws)[1])
+        sheet = (self.ws.root / "drop-review.md").read_text()
+        self.assertIn(f"overruled in part by {self.one}: only these words fall: prepared statements and for | DROP\n{self.HALF}", sheet)
+
+    def test_drafts_keys_and_audit_see_only_what_stands(self):
+        self.merge()
+        write_text(self.ws.exam / "questions.jsonl", json.dumps({"id": "q1", "topic": "vacuum", "question": "Which mode?", "must": ["session mode"], "evidence": [self.one, self.two]}) + "\n"
+                   + json.dumps({"id": "q2", "topic": "vacuum", "question": "Why?", "must": ["temporary tables"], "evidence": [self.one, self.two]}) + "\n")
+        exam.check(self.ws, "fixture")
+        self.assertIn(f"[{self.two}] {self.REST}", (self.ws.exam / "key-review.md").read_text())
+        (self.ws.out / "x").mkdir(parents=True)
+        audit.audit(self.ws, self.ws.out / "x")
+        told = (self.ws.out / "x/AUDIT.md").read_text()
+        self.assertIn(f'Overruled in part at merge, the words at [...] are left out: "{self.REST}" Overruled by "Prepared statements work', told)
+        self.assertNotIn(self.HALF, told)
 
 
 class Progress(ForgeCase):

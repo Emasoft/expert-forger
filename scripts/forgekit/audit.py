@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 from .core import ForgeError, checked, foreign, log_check, plugin_name, read_json, read_jsonl, read_map, write_json, write_text
-from .digest import OUT, across, check_atoms, check_merge, compared, firm_ids, high_drops, no_news, open_questions, over_ceiling, pending, settled_across, to_confirm, unconfirmed, unfounded, unpacked
+from .digest import OUT, across, check_atoms, check_merge, compared, firm_ids, halves, high_drops, no_news, open_questions, over_ceiling, pending, settled_across, standing, to_confirm, unconfirmed, unfounded, unpacked
 from .draft import check_draft, check_overlap, copied_runs, restricted
 from .exam import field_gaps, field_rows, no_field, report as exam_report, ship_cases
 from .gate import steering
@@ -268,7 +268,8 @@ def audit(ws, plugin):
         gaps = [f"- This plugin was not forged in this run, but examined from outside. The sources it was built from are not at hand. {UNKNOWN}", *not_run(results), *exam_gaps(ws, plugin)]
         write_text(ws.root / "AUDIT.md", "\n".join([*out, "", "## Gaps", "", *gaps, ""]))
         return f"{ws.root / 'AUDIT.md'}: {len(results)} checks, {len(gaps)} gaps"
-    report, atoms, chunks = read_jsonl(ws.ingest_report), read_jsonl(ws.atoms), read_jsonl(ws.chunks)
+    left = standing(ws)
+    report, atoms, chunks = read_jsonl(ws.ingest_report), list(left.values()), read_jsonl(ws.chunks)
     index = restricted(ws)[0]  # the audit ships, and a script may not copy what the experts had to put in new words
     atoms = [{**a, "text": f"{' '.join(a['text'].split()[:8])} ... (not repeated: its source allows no copy)"} if copied_runs(a["text"], index) else a for a in atoms]
     src, topics = read_jsonl(ws.sources_db), read_map(ws)
@@ -287,7 +288,7 @@ def audit(ws, plugin):
     firm, sure = firm_ids(ws), Counter()
     sure.update(a["topic"] for a in atoms if a["id"] in firm)
     out += [f"| {t['title']} | {t['priority']} | {count[t['topic']] or 'NONE'} | {sure[t['topic']]} |" for t in topics]
-    why, pairs = settled_across(ws), across(ws, read_jsonl(ws.atoms))
+    why, pairs = settled_across(ws), across(ws, list(left.values()))
     if pairs:
         out += ["", "Settings with different values in several topics, and why both can stand, as the forger judged:", "", *(f"- `{name}` ({', '.join(told)}): {why.get(one, 'NOT JUDGED')}" for one, name, told in pairs)]
     gaps = [f"- Topic without knowledge: {t['title']} ({t['priority']})" for t in topics if not count[t["topic"]]]
@@ -300,6 +301,7 @@ def audit(ws, plugin):
     gaps += [f"- The search for official confirmation of {t['title']} was given up: {accepted[t['topic']]}" for t in topics if t["topic"] in accepted]
     texts = {a["id"]: f'"{a["text"]}"' for a in atoms}  # an id means nothing to the reader of the audit
     gaps += [f"- {'High-value statement' if a['value'] == 'high' else 'Statement'} dropped at merge: {a['text']} Reason: " + re.sub(r"\ba[0-9a-f]{8}\b", lambda m: texts.get(m.group(), m.group()), why) for a, why in high_drops(ws, {a["id"]: a for a in atoms})]
+    gaps += [f"- Overruled in part at merge, the words at [...] are left out: {texts[one]} Overruled by {texts.get(other, other)}" for _, one, other, _, rest in halves(ws, {a["id"]: a for a in read_jsonl(ws.atoms)}) if rest]
     if no_news(ws):
         gaps.append("- No changelog or release notes among the sources: what changed after their versions is unknown.")
     gaps += [f"- Question {'answered in part' if q['part'] else 'without an answer'} ({q['priority']}): {q['question']} Missing: {q['missing']}" + (f" Accepted: {q['accepted']}" if q["accepted"] else "") for q in open_questions(ws)]
