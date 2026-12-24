@@ -586,6 +586,17 @@ class Record(ExamCase):
                 self.assertNotIn("STALE", self.audited(), "it is again what was checked")
                 self.assertEqual(self.open(), [])
 
+    def test_no_run_is_complete_while_a_result_does_not_count(self):
+        """AUDIT.md named exam-check as out of date, and status said COMPLETE."""
+        self.complete()
+        write_text(self.ws.root / "exam/no-field.txt", "another reason\n")
+        self.audited()
+        self.assertEqual(self.open(), ["AUDIT"])
+        self.assertRegex(self.cli("status")[1], r"NEXT AUDIT: \S+/expert-forge\" -w \S+ exam-check, then \S+/expert-forge\" -w \S+ audit\n")
+        self.cli("exam-check")
+        self.audited()
+        self.assertEqual(self.open(), [])
+
     def test_every_file_that_a_check_opens_can_end_its_result(self):
         """The list was written by hand, and an old pass outlived a change of the files that it left out. helper.py tests that the list is complete."""
         self.complete()
@@ -630,7 +641,7 @@ class Record(ExamCase):
         told = self.audited()
         self.assertIn("| validate --strict | STALE | An earlier version of the forger did not record what it looked at. It said: PASS", told)
         self.assertNotIn("not about the files", told)
-        self.assertEqual(self.open(), ["CHECK", "EXAM"])
+        self.assertEqual(self.open(), ["CHECK", "EXAM", "AUDIT"])
 
     def test_a_check_of_another_folder_says_nothing_about_this_plugin(self):
         """TRDD-4ROCVGAY."""
@@ -1527,6 +1538,8 @@ class Outside(ForgeCase):
         self.marked(a={"f1": True, "f2": True}, b={"f1": False, "f2": False})
         self.assertEqual(self.run_cli("exam-score", *BY)[0], 0)
         self.assertEqual(self.run_cli("audit")[0], 0)
+        self.assertRegex(self.run_cli("status")[1], "NEXT AUDIT: .* exam-check, then .* audit", "its last recorded result is from before the questions")
+        self.assertEqual((self.run_cli("exam-check")[0], self.run_cli("audit")[0]), (0, 0))
         self.assertIn("COMPLETE", self.run_cli("status")[1])
         told = (self.ws.root / "AUDIT.md").read_text()
         for part in ("# Audit: vacuum-helper", "knows the field", "examined from outside", "whether its rules rest on evidence", "Check did not run: check-overlap (licences)", "Never tried with the plugin loaded"):

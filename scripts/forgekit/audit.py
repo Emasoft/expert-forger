@@ -131,14 +131,26 @@ def last(ws, name):
     return next((c for c in reversed(read_jsonl(ws.checks)) if c["check"].startswith(name)), None)
 
 
+def overdue(now, expected):
+    """Checks that never ran, or whose last result is not about the files as they are now."""
+    return [kind for kind in expected if now.get(kind, {"stale": True}).get("stale")]
+
+
+def again(now, expected):
+    """The way to an audit in which every result counts."""
+    steps = dict.fromkeys(kind if kind in ("check-atoms", "check-merge", "exam-check") else "check-plugin" for kind in overdue(now, expected))
+    return ", then ".join(f"expert-forge {step}" for step in (*steps, "audit"))
+
+
 def outside_stages(ws, plugin, mapped):
     """The stages of an examination from outside. The plugin is not ours to repair, so a result on record is enough, passed or not, if it is about the plugin as it is now."""
-    row = results(ws, plugin).get("validate", {"stale": True})
+    now = results(ws, plugin)
+    row = now.get("validate", {"stale": True})
     return [
         ("CHECK", not row.get("stale") and row["exit"] in (0, 1), "expert-forge check-plugin (skill forge-verify, part 6)"),
         ("MAP", mapped, "write map.tsv from what the plugin promises (skill forge-verify, part 6)"),
         ("EXAM", (ws.exam / "scored.json").exists() and is_made(ws, "EXAM", plugin), "examine its expert with field questions only (skill forge-verify, part 6)"),  # a new hand-out removes the score
-        ("AUDIT", (ws.root / "AUDIT.md").exists() and is_made(ws, "AUDIT", plugin), "expert-forge audit"),
+        ("AUDIT", (ws.root / "AUDIT.md").exists() and is_made(ws, "AUDIT", plugin) and not overdue(now, FROM_OUTSIDE), again(now, FROM_OUTSIDE)),
     ]
 
 
@@ -185,7 +197,7 @@ def stages(ws):
         ("DRAFT", bool(outs) and check(check_draft), "plan.json, expert-forge assemble, then expert-forge check-draft (skill forge-draft)"),
         ("CHECK", bool(outs) and all(holds(now.get(name)) for name in OUTPUT_CHECKS), "expert-forge check-plugin (skill forge-verify)"),
         ("EXAM", bool(outs) and examined(ws, plugin), "examine the expert (skill forge-verify)"),
-        ("AUDIT", bool(outs) and (plugin / "AUDIT.md").exists() and is_made(ws, "AUDIT", plugin), "expert-forge audit"),
+        ("AUDIT", bool(outs) and (plugin / "AUDIT.md").exists() and is_made(ws, "AUDIT", plugin) and not overdue(now, EXPECTED), again(now, EXPECTED)),
     ]
 
 
