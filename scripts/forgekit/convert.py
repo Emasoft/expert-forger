@@ -292,6 +292,23 @@ def from_epub(path):
 SOURCE_CODE = re.compile(r"(?i)source ?code|code ?block|^code$|preformatted|macro text|listing")
 
 
+# Characters of the two symbol fonts that change the meaning of a sentence. They have no code of their own in the file.
+SYMBOLS = {"symbol": {0xA3: "\u2264", 0xB3: "\u2265", 0xB1: "\u00b1", 0xB4: "\u00d7", 0xB8: "\u00f7", 0xB9: "\u2260", 0xBB: "\u2248", 0xAE: "\u2192", 0xAC: "\u2190", 0xDE: "\u21d2", 0xB0: "\u00b0", 0xA5: "\u221e", 0x6D: "\u03bc", 0xB7: "\u2022", 0x2D: "\u2212"},
+           "wingdings": {0xE0: "\u2192", 0xDF: "\u2190", 0xFC: "\u2713", 0xFB: "\u2717", 0xFE: "\u2611", 0xA8: "\u25fb", 0xA7: "\u2022"}}
+
+
+def counted(n, form):
+    """A number as a list writes it."""
+    if form in ("lowerLetter", "upperLetter") and 0 < n <= 26:
+        return chr((96 if form[0] == "l" else 64) + n)
+    if form in ("lowerRoman", "upperRoman") and 0 < n < 4000:
+        said = ""
+        for size, sign in ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")):
+            said, n = said + sign * (n // size), n % size
+        return said if form[0] == "u" else said.lower()
+    return str(n)
+
+
 def value(node, name="val"):
     return next((v for k, v in node.attrib.items() if local(k) == name), "") if node is not None else ""
 
@@ -317,7 +334,8 @@ class Word:
         self.styles = {value(s, "styleId"): s for s in root["styles"] if local(s.tag) == "style"}
         self.notes = {(kind[:-1] + "Reference", value(n, "id")): n for kind in ("footnotes", "endnotes") for n in root[kind] if not value(n, "type")}
         kinds = {value(n, "abstractNumId"): n for n in root["numbering"] if local(n.tag) == "abstractNum"}
-        self.lists = {value(n, "numId"): kinds.get(value(child(n, "abstractNumId"))) for n in root["numbering"] if local(n.tag) == "num"}
+        self.lists = {value(n, "numId"): (n, kinds.get(value(child(n, "abstractNumId")))) for n in root["numbering"] if local(n.tag) == "num"}
+        self.unknown = self.hidden = 0
         self.counts, self.cited, self.out, self.initial = {}, [], [], ""
         body = child(xml_root(z.read(main)), "body")
         self.blocks(body if body is not None else ())
@@ -350,16 +368,30 @@ class Word:
         number, depth = value(child(props, "numId")), value(child(props, "ilvl")) or "0"
         if props is None or number in ("", "0"):
             return ""
-        kind = next((v for v in (self.lists.get(number) if self.lists.get(number) is not None else ()) if local(v.tag) == "lvl" and value(v, "ilvl") == depth), None)
-        depth = int(depth)
+        num, shape = self.lists.get(number, ((), None))
+        levels = {int(value(v, "ilvl") or 0): v for v in (shape if shape is not None else ()) if local(v.tag) == "lvl"}
+        depth = int(depth) if depth.isdigit() else 0
+        kind = levels.get(depth)
         if kind is None or value(child(kind, "numFmt")) in ("bullet", "none", ""):
             return "  " * depth + "- "
-        count, first = self.counts.setdefault(number, {}), value(child(kind, "start"))
-        count[depth] = count.get(depth, (int(first) if first.isdigit() else 1) - 1) + 1
-        for deeper in [d for d in count if d > depth]:
+        # Lists of one shape go on counting, unless one says that it starts anew.
+        count = self.counts.setdefault(id(shape), {"seen": set()})
+        if number not in count["seen"]:
+            count["seen"].add(number)
+            for change in num:
+                start = value(child(change, "startOverride"))
+                if start.isdigit() and value(change, "ilvl").isdigit():
+                    count[int(value(change, "ilvl"))] = int(start) - 1
+
+        def start(at):
+            first = value(child(levels.get(at), "start"))
+            return int(first) if first.isdigit() else 1
+
+        count[depth] = count.get(depth, start(depth) - 1) + 1
+        for deeper in [d for d in count if d != "seen" and d > depth]:
             del count[deeper]
-        letter = {"lowerLetter": 96, "upperLetter": 64}.get(value(child(kind, "numFmt"))) if count[depth] <= 26 else None
-        return "  " * depth + (chr(letter + count[depth]) if letter else str(count[depth])) + ". "
+        form = value(child(kind, "lvlText")) or f"%{depth + 1}."
+        return "  " * depth + re.sub(r"%(\d)", lambda m: counted(count.get(int(m[1]) - 1, start(int(m[1]) - 1)), value(child(levels.get(int(m[1]) - 1), "numFmt"))), form) + " "
 
     def inline(self, node):
         said, boxes = [], []
@@ -373,6 +405,11 @@ class Word:
                 said.append("\t")
             elif tag in ("br", "cr"):
                 said.append("\n")
+            elif tag == "sym":
+                code = int(value(e, "char") or "0", 16)
+                sign = next((signs.get(code & 0xFF) for font, signs in SYMBOLS.items() if value(e, "font").lower().startswith(font)), None) or ("" if 0xE000 <= code < 0xF900 or code < 32 else chr(code))
+                self.unknown += not sign
+                said.append(sign or "\ufffd")
             elif tag == "noBreakHyphen":
                 said.append("-")
             elif tag in ("footnoteReference", "endnoteReference"):
@@ -392,6 +429,7 @@ class Word:
                 if tag == "r" and text.strip():
                     hidden = child(e, "rPr", "vanish")
                     if hidden is not None and value(hidden) not in ("0", "false"):
+                        self.hidden += 1
                         text = f"<!--{text}-->"  # as a comment, so that the security gate sees it before it is removed
                     elif value(child(e, "rPr", "vertAlign")) == "superscript" and re.match(r"[\d+\u2212-]", text):
                         text = "^" + text
@@ -413,7 +451,9 @@ class Word:
                 self.blocks(e)
             while self.cited and tag in ("p", "tbl"):
                 kind, n = self.cited.pop(0)
-                note, _ = self.inline(self.notes.pop((kind, n), ()))
+                whole, self.out = self.out, []
+                self.blocks(self.notes.pop((kind, n), ()))
+                note, self.out = " ".join(text for _, text in self.out), whole
                 if note.strip():
                     self.out.append(("note", f"[^{'e' if kind[0] == 'e' else ''}{n}]: {' '.join(note.split())}"))
 
@@ -479,7 +519,9 @@ class Word:
 
 def from_docx(path):
     with open_zip(path) as z:
-        return Word(z).text()
+        word = Word(z)
+        notes = [f"characters of a symbol font, shown as \ufffd: {word.unknown}"] * bool(word.unknown) + [f"hidden passages, left out: {word.hidden}"] * bool(word.hidden)
+        return word.text(), notes
 
 
 def from_pptx(path):
@@ -895,7 +937,7 @@ def convert(path, lang="eng", ocr=True):
     if ext == ".epub":
         return from_epub(path)
     if ext == ".docx":
-        return from_docx(path), []
+        return from_docx(path)
     if ext == ".pptx":
         return from_pptx(path), []
     if ext in PANDOC:

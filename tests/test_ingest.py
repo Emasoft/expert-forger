@@ -1,6 +1,7 @@
 """Ingestion keeps knowledge whole and refuses what must not enter (TRDD-BZJKBEMO, TRDD-TB8DC69N, TRDD-DEYY0CXF)."""
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -370,6 +371,13 @@ class Html(unittest.TestCase):
                                            '<aside class="left-sidebar"><aside>x</aside>Other pages</aside><nav>Home</nav><footer>Imprint</footer><select><option>Aruba</select><p>10<sup>6</sup> rows</p>'),
                          "Vacuum^1 it.\n\nNEVER run this on production.\n\n1 Since 17.\n\n10^6 rows")
 
+    def test_no_word_is_lost_on_broken_pages(self):
+        tags = "p div ul ol li table tr td th pre h2 br sup b aside form blockquote caption dl dt dd".split()
+        for seed in range(400):
+            r = random.Random(seed)
+            page = "".join(r.choice((f" w{n}q ", f"<{r.choice(tags)}>", f"</{r.choice(tags)}>")) for n in range(60))
+            self.assertEqual(re.findall(r"w\d+q", convert.from_html(page)), re.findall(r"w\d+q", page), page)
+
     def test_a_table_keeps_its_rows(self):
         self.assertEqual(convert.from_html("<table><caption>Costs</caption><tr><th><p>Name</p></th><th><p>Default</p></th></tr><tr><td><p>a|b</p><td>x<br>y<ul><li>one</ul><tr><td>c<td></table><p>after</p>"),
                          "Costs\n\n| Name | Default |\n| a\\|b | x y - one |\n| c |  |\n\nafter")
@@ -498,6 +506,20 @@ class WordFiles(ForgeCase):
     def test_what_changes_a_number_is_kept(self):
         self.assertEqual(self.read('<w:p><w:r><w:t>10</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t>6</w:t></w:r><w:r><w:t> rows, </w:t></w:r>'
                                    "<w:oMath><w:f><w:num><w:r><w:t>1</w:t></w:r></w:num><w:den><w:r><w:t>2n</w:t></w:r></w:den></w:f></w:oMath></w:p>"), "10^6 rows, 1/(2n)")
+
+    def test_long_notes_symbols_and_hidden_text(self):
+        note = '<w:footnote w:id="2">' + self.p("First.") + self.p("Second.") + "</w:footnote>"
+        body = '<w:p><w:r><w:t>a </w:t><w:sym w:font="Symbol" w:char="F0B3"/><w:t> b </w:t><w:sym w:font="Odd" w:char="F0B3"/><w:footnoteReference w:id="2"/></w:r></w:p>' + self.p("x", run="<w:vanish/>")
+        self.assertEqual(self.read(body, footnotes=note), "a \u2265 b \ufffd[^2]\n\n[^2]: First. Second.\n\n<!--x-->")
+        self.assertEqual(convert.convert(self.tmp / "d.docx")[1], ["characters of a symbol font, shown as \ufffd: 1", "hidden passages, left out: 1"])
+
+    def test_numbers_of_several_levels(self):
+        level = '<w:lvl w:ilvl="{}"><w:start w:val="1"/><w:numFmt w:val="{}"/><w:lvlText w:val="{}"/></w:lvl>'.format
+        numbering = (f'<w:abstractNum w:abstractNumId="9">{level(0, "decimal", "%1.")}{level(1, "decimal", "%1.%2")}{level(2, "lowerRoman", "(%3)")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="9"/></w:num>'
+                     '<w:num w:numId="2"><w:abstractNumId w:val="9"/></w:num><w:num w:numId="3"><w:abstractNumId w:val="9"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>')
+        item = lambda text, n, depth=0: self.p(text, f'<w:numPr><w:ilvl w:val="{depth}"/><w:numId w:val="{n}"/></w:numPr>')
+        self.assertEqual(self.read(item("a", 1) + item("b", 1) + item("c", 1, 1) + item("d", 1, 1) + "".join(item(x, 1, 2) for x in "wxyz") + item("e", 2) + item("f", 3), numbering=numbering),
+                         "1. a\n2. b\n  2.1 c\n  2.2 d\n    (i) w\n    (ii) x\n    (iii) y\n    (iv) z\n3. e\n1. f")
 
     def test_pictures_are_named_once(self):
         picture = '<w:p><w:r><w:drawing><w:docPr id="1" descr=""/><w:graphic><w:cNvPr id="0" descr="Plan of the query"/></w:graphic></w:drawing></w:r></w:p>'
