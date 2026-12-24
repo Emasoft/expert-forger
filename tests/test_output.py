@@ -557,6 +557,34 @@ class Exam(Built):
         write_text(self.ws.exam / "answers-a.md", "## q1\nOne.\n\n## Fix\nTwo.\n\n## q2\nThree.\n")
         self.assertEqual(exam.answered(self.ws, "a"), {"q1": "One.\n\n## Fix\nTwo.", "q2": "Three."}, "headings inside an answer belong to it")
 
+    def test_answers_that_show_their_writer_are_refused(self):
+        """In two trials only the expert spoke of "the references", so the graders could tell the arms apart (TRDD-CYR2GFBI)."""
+        draft.assemble(self.ws, False)
+
+        def told(a, b="Raise it."):
+            for arm, text in (("a", a), ("b", b)):
+                write_text(self.ws.exam / f"answers-{arm}.md", "".join(f"## {q}\n{text}\n\n" for q in ("q1", "q2")))
+            return exam.given_away(self.ws)
+        self.graded([True, True], [True, False])
+        with unittest.mock.patch.object(exam, "TOLD", 2):
+            for text in ("The references say 0.01.", "My own sources give no value.", "Source: a book. Use 0.01.", "These tuning references do not cover it.", "See `references/x.md`.", "As `tune-vacuum` says, 0.01.", "vacuum.md says so."):
+                self.assertEqual(told(text)["a"][0], ["q1", "q2"], text)
+            for text in ("The column REFERENCES another table.", "The child table references its parent.", "Use `the references` here.", "The source of the bloat is a long transaction.", "It depends on the skill of the team."):
+                self.assertEqual(told(text), {}, text)
+            self.assertEqual(told("The power sources differ.", "Compare the power sources."), {}, "both use the word, so it belongs to the field")
+        self.assertEqual(told("The references say 0.01."), {}, "two answers can be chance")
+        self.assertIn("a", told("See SKILL.md."), "a file of the plugin is no chance")
+        with self.assertRaisesRegex(ForgeError, "answers-a.md: 2 answers show .*'SKILL.md': q1 q2.*start a new examinee"):
+            exam.grading(self.ws)
+        with self.assertRaisesRegex(ForgeError, "say why"):
+            exam.grading(self.ws, " ")
+        self.assertIsNone(exam.grading(self.ws, "the field is writing skills")[1])
+        self.graders()
+        self.assertIn("could tell the arms apart: 2 answers of arm a name what their writer had to read. Reason given: the field is writing skills.", exam.grading(self.ws)[2])
+        told("Look into SKILL.md.")
+        with self.assertRaisesRegex(ForgeError, "SKILL.md"):
+            exam.grading(self.ws)
+
     def test_graders_cannot_tell_who_wrote_an_answer(self):
         self.graded([True, False], [True, False])
         for f in (self.ws.exam / "grading").glob("*.md"):

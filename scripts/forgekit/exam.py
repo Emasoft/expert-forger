@@ -312,6 +312,60 @@ def answered(ws, arm):
     return {name: text.strip() for name, text in zip(parts[1::2], parts[2::2])}
 
 
+# How an answer gives away that its writer had something to read. Outside code only, and no word after "the": a table references another one.
+TELLS = re.compile(r"\b(?:the\s+|(?:my|our|its|these)\s+(?:[\w'-]+\s+)?)(?:references|sources|skills)\b|\b(?:my|our|its|this)\s+(?:reference|source|skill)\b|^\s*sources?:", re.I | re.M)
+TOLD = 3  # answers of one arm with such words before they count: once or twice can be chance
+
+
+def given_away(ws):
+    """{arm: (question ids, an example)} for arms whose answers show that their writer had the plugin or the sources to read.
+
+    A word that the questions, the keys or another arm use too belongs to the field and tells nothing.
+    """
+    names = {p.name for p in ws.out.glob("*/skills/*") if "-" in p.name} | {f"{p.stem}.md" for p in ws.merged.glob("*.md")} | {"SKILL.md", "references/"}
+    asked = norm(" ".join(t for q in load(ws) for t in (q["question"], *q["must"], *(q.get("must_not") or []))))
+    found = defaultdict(lambda: defaultdict(set))  # arm letter -> word -> (arm, question)
+    for path in ws.exam.glob("answers-*.md"):
+        arm = path.stem.partition("-")[2]
+        for qid, text in answered(ws, arm).items():
+            words = {n for n in names if n in text}
+            words |= {" ".join(m.group().split()).lower() for m in TELLS.finditer(re.sub(r"(?s)```.*?```|`[^`\n]*`", " ", text))}
+            for w in words:
+                if f" {norm(w)} " not in f" {asked} ":
+                    found[arm.rstrip("0123456789")][w].add((arm, qid))
+    if len({p.stem.partition("-")[2].rstrip("0123456789") for p in ws.exam.glob("answers-*.md")}) < 2:
+        return {}  # one arm alone has nobody to be told apart from
+    out = {}
+    for letter, words in found.items():
+        shared = {w for other, theirs in found.items() if other != letter for w in theirs}
+        mine = {w: who for w, who in words.items() if w not in shared}
+        named, soft = {who for w, ids in mine.items() if w in names for who in ids}, {who for w, ids in mine.items() if w not in names for who in ids}
+        for arm in sorted({a for a, _ in named | soft}):
+            ids = {q for a, q in named if a == arm}
+            loose = {q for a, q in soft if a == arm}
+            ids |= loose if len(loose) >= TOLD else set()
+            if ids:
+                out[arm] = sorted(ids), next(w for w, who in sorted(mine.items()) if any(a == arm and q in ids for a, q in who))
+    return out
+
+
+def blindness(ws, reason=None):
+    """Refuse answers that tell the graders who wrote them. A reason on record lets them pass: the words can belong to the field."""
+    path, now = ws.exam / "not-blind.json", {p.name: short_hash(p.read_text(encoding="utf-8"), 16) for p in sorted(ws.exam.glob("answers-*.md"))}
+    if reason is not None:
+        if not reason.strip():
+            raise ForgeError("say why graders may see these answers; the audit repeats it")
+        write_json(path, {"reason": reason.strip(), "answers": now})
+    told = given_away(ws)
+    if not told:
+        return ""
+    kept = read_json(path) if path.exists() else {}
+    if kept.get("answers") == now:  # new answers need a new look
+        return f" The graders could tell the arms apart: {'; '.join(f'{len(ids)} answers of arm {arm} name what their writer had to read' for arm, (ids, _) in told.items())}. Reason given: {kept['reason']}."
+    raise ForgeError("; ".join(f"answers-{arm}.md: {len(ids)} answers show that their writer had something to read, for example '{word}': {' '.join(ids)}" for arm, (ids, word) in told.items())
+                     + ". A grader would know who wrote them. Do not edit them: delete the file, start a new examinee with the words of skill forge-verify, and run exam-grade again. If these words belong to the field: expert-forge exam-grade --not-blind REASON")
+
+
 def block(q, answer):
     """(id, text) of one answer to grade. The id depends on nothing that tells who wrote it."""
     text = f"Question: {q['question']}\n" + "".join(f"- must: {m}\n" for m in q["must"]) + "".join(f"- must not: {m}\n" for m in q.get("must_not") or []) + f"--- answer\n{answer}\n"
@@ -386,12 +440,13 @@ def verdicts(path, wanted):
     return said
 
 
-def grading(ws):
+def grading(ws, reason=None):
     """Collect two independent gradings of every answer: (text, {(arm, question): passed} or None while work is left, summary)."""
     if not any(ws.exam.glob("answers-*.md")):
         raise ForgeError(f"no {ws.exam}/answers-<letter>.md: grades without answers prove nothing")
     for path in sorted(ws.exam.glob("answers-*.md")):  # before a grader is paid for answers to another exam
         check_lock(ws, {q["id"]: q for q in load(ws)}, path)
+    told = blindness(ws, reason)
     layout, owners, texts = sheets(ws)
     folder, todo, marks, split, seen = ws.exam / "grading", [], {}, [], 0
     for name, blocks in layout.items():
@@ -424,7 +479,7 @@ def grading(ws):
     controls = 2 * sum(right is not None for blocks in layout.values() for right in blocks.values())
     voided = sum(p.name.split(".")[0] in layout for p in folder.glob("*.void-*"))
     summary = (f"Two graders read each answer and agreed on {seen - len(split)} of {seen}" + ("; a third decided the rest" if split else "")
-               + f". They also graded {controls} control answers; {plural_of(voided, 'sheet')} graded again after a wrong one.")
+               + f". They also graded {controls} control answers; {plural_of(voided, 'sheet')} graded again after a wrong one.{told}")
     result = {(p.stem.partition("-")[2], q["id"]): False for p in ws.exam.glob("answers-*.md") for q in load(ws)}
     result.update({who: marks[bid] for bid, whose in owners.items() for who in whose})
     return f"grading complete. {summary}", result, summary
