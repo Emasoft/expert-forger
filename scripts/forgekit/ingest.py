@@ -63,7 +63,7 @@ def blocks(text):
             h = len(line) <= TITLE and HEADING.match(line)
             if h:
                 yield from flush()
-                yield "heading", len(h.group(1)), h.group(2), page
+                yield "heading", len(h.group(1)), " ".join(h.group(2).split()), page
             elif UNDERLINE.match(line) and len(buf) == 1 and 0 < len(buf[0].strip()) <= TITLE and "|" not in buf[0]:
                 title = buf.pop().strip()
                 yield "heading", 1 if line[0] == "=" else 2, title, page

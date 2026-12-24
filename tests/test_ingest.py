@@ -334,6 +334,13 @@ class Formats(ForgeCase):
         self.assertIn("ocr:8 pages", out)
         self.assertEqual(len(re.findall(r"Page \d", " ".join(c["text"] for c in chunks))), 8)
         self.assertNotIn("OCR failed", out)
+        self.assertEqual(len(list((self.ws.sources / ".ocr").iterdir())), 1)
+        sources.remove(self.ws, read_jsonl(self.ws.sources_db)[0]["sid"])
+        self.assertEqual(list((self.ws.sources / ".ocr").iterdir()), [], "a removed source leaves no text behind")
+        with mock.patch.object(convert, "run", return_value=subprocess.CompletedProcess([], 1, "", "no such page")), self.assertRaisesRegex(subprocess.SubprocessError, "no such page"):
+            convert.ocr_page(self.tmp / "scan.pdf", 1, "eng")  # a page that was not drawn is not blank
+        self.assertTrue(convert.says_something("数 据 库 需 要 定 期 清 理"))
+        self.assertFalse(convert.says_something("12 数 | l"))
 
     @unittest.skipUnless(all(map(shutil.which, ("pdftotext", "pdftoppm", "tesseract"))), "needs poppler and tesseract")
     def test_a_short_page_keeps_its_text(self):
@@ -428,6 +435,10 @@ class Html(unittest.TestCase):
             r = random.Random(seed)
             page = "".join(r.choice((f" w{n}q ", f"<{r.choice(tags)}>", f"</{r.choice(tags)}>")) for n in range(60))
             self.assertEqual(re.findall(r"w\d+q", convert.from_html(page)), re.findall(r"w\d+q", page), page)
+
+    def test_a_title_is_one_line(self):
+        self.assertEqual(convert.from_html('<h2><img alt="A large first letter"/><br/>CHAPTER II.<br>\nThe <div>visit</div></h2><p>Text.</p><h3>Open<p>More<br>lines</p>'),
+                         "## [image: A large first letter] CHAPTER II.  The  visit\n\nText.\n\n### Open\n\nMore\nlines")
 
     def test_a_table_keeps_its_rows(self):
         self.assertEqual(convert.from_html("<table><caption>Costs</caption><tr><th><p>Name</p></th><th><p>Default</p></th></tr><tr><td><p>a|b</p><td>x<br>y<ul><li>one</ul><tr><td>c<td></table><p>after</p>"),

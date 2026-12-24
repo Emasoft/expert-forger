@@ -1,5 +1,6 @@
 """Create a workspace, find knowledge sources (local skills, GitHub, files, URLs) and copy them in with provenance."""
 import filecmp
+import hashlib
 import fnmatch
 import ipaddress
 import json
@@ -188,6 +189,7 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
                if own != "unknown" and strictness(reuse_mode(own)) > strictness(reuse) else "")
     if reuse == "forbidden":
         enter({"sid": sid, "origin": origin, "skip": f"licence: {licence}"})
+        forget(ws, scans(home))
         shutil.rmtree(home, ignore_errors=True)
         return f"{sid} skipped: the licence forbids this use" + ("; its copy is gone, run ingest again" if old else "")
     shutil.rmtree(fresh, ignore_errors=True)
@@ -215,6 +217,7 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
                 return f"{sid} is already in the corpus, and nothing in it has changed ({origin})"
             news = (f"; read again, files: {files or 'as before'}" + (f"; still as you said before: {', '.join(f'{k} {v}' for k, v in kept.items())}" if kept else "") + warning
                     + ("; the gate is on again, because the text you trusted has changed" if old.get("trusted") and files else "") + "; run ingest again")
+        forget(ws, scans(home) - scans(fresh))
         shutil.rmtree(home, ignore_errors=True)
         fresh.rename(home)
     finally:
@@ -236,11 +239,23 @@ def add(ws, target, meta):
     return register(ws, path, meta.get("origin") or str(path.resolve()), meta)
 
 
+def scans(folder):
+    """Hashes under which ingest keeps the pages that OCR read from the files of a source."""
+    return {hashlib.sha256(f.read_bytes()).hexdigest()[:16] for f in folder.rglob("*") if f.suffix.lower() == ".pdf" and f.is_file()}
+
+
+def forget(ws, hashes):
+    for kept in (ws.sources / ".ocr").glob("*-*"):
+        if kept.name.split("-")[0] in hashes:
+            shutil.rmtree(kept)
+
+
 def remove(ws, sid):
     rows = read_jsonl(ws.sources_db)
     if not any(r["sid"] == sid for r in rows):
         raise ForgeError(f"no source {sid}")
     write_jsonl(ws.sources_db, [r for r in rows if r["sid"] != sid])
+    forget(ws, scans(ws.sources / sid))
     if (ws.sources / sid).is_dir():
         shutil.rmtree(ws.sources / sid)
     return f"removed {sid}; run ingest again"

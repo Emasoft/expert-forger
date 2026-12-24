@@ -42,7 +42,7 @@ class Markdown(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.out = [[]]  # the last list collects what stands inside a table cell or a code block
-        self.dropped, self.pre, self.lists, self.tables, self.marked, self.raised = [], [], [], [], False, False
+        self.dropped, self.pre, self.lists, self.tables, self.marked, self.raised, self.title = [], [], [], [], False, False, False
 
     def say(self, text):
         self.out[-1].append(text)
@@ -50,7 +50,9 @@ class Markdown(HTMLParser):
 
     def block(self):
         """Start a paragraph; in a list, a line that still belongs to the item."""
-        if not self.marked:
+        if self.title:  # a title is one line, whatever stands in it
+            self.say(" ")
+        elif not self.marked:
             self.say("\n" + "  " * len(self.lists) if self.lists else "\n\n")
 
     def end_pre(self):
@@ -81,6 +83,8 @@ class Markdown(HTMLParser):
         if tag == "body":
             self.dropped = []  # </head> may be left out
         given = {k: v or "" for k, v in attrs}
+        if tag in ("p", "ul", "ol", "li", "table", "pre", "td", "th") and not self.dropped:
+            self.title = False  # these cannot stand in a title, so it was never closed
         beside = tag != "aside" or self.BESIDE.search(" ".join(given.get(k, "") for k in ("class", "id", "role")))
         if tag in self.DROP and beside:
             self.dropped.append(tag)
@@ -89,6 +93,7 @@ class Markdown(HTMLParser):
                 self.dropped.append(tag)
         elif re.fullmatch(r"h[1-6]", tag):
             self.say("\n\n" + "#" * int(tag[1]) + " ")
+            self.title = True
         elif tag == "pre":
             self.pre.append(tag)
             self.out.append([])
@@ -122,7 +127,7 @@ class Markdown(HTMLParser):
             self.out.append([])
             self.lists = []
         elif tag == "br":
-            self.say("\n" + "  " * len(self.lists))
+            self.say(" " if self.title else "\n" + "  " * len(self.lists))
         elif tag == "sup":
             self.raised = True
         elif tag == "img" and len(given.get("alt", "").split()) > 2:
@@ -150,6 +155,7 @@ class Markdown(HTMLParser):
             self.block()
         elif re.fullmatch(r"h[1-6]", tag):
             self.say("\n\n")
+            self.title = False
         elif tag in self.BLOCK:
             self.block()
 
@@ -574,10 +580,10 @@ def run(args, timeout):
 def ocr_page(path, page, lang):
     with tempfile.TemporaryDirectory() as tmp:
         base = str(Path(tmp) / "page")
-        run(["pdftoppm", "-r", "300", "-f", str(page), "-l", str(page), "-gray", "-png", str(path), base], 240)
+        drawn = run(["pdftoppm", "-r", "300", "-f", str(page), "-l", str(page), "-gray", "-png", str(path), base], 240)
         image = next(iter(sorted(Path(tmp).glob("*.png"))), None)
         if image is None:
-            return ""
+            raise subprocess.SubprocessError(" ".join(drawn.stderr.split())[:160] or "the page could not be drawn")
         r = run(["tesseract", str(image), "-", "-l", lang], 300)
         if r.returncode:
             raise subprocess.SubprocessError(" ".join(r.stderr.split())[:160] or "tesseract failed")
@@ -622,7 +628,8 @@ def solid(page):
 
 
 def says_something(page):
-    return len(re.findall(r"[^\W\d_]{2,}", page)) > 2
+    """Three words, or a few characters of a script that OCR writes with a space behind each."""
+    return len(re.findall(r"[^\W\d_]{2,}", page)) > 2 or len(re.findall(r"[\u0e00-\u0eff\u3040-\u9fff\uac00-\ud7af]", page)) > 5
 
 
 LABEL = re.compile(r"^(?:(?:chapter|part|appendix|section|capitolo|parte|appendice|kapitel|chapitre) \w+ |(?:\d+ )+)")
