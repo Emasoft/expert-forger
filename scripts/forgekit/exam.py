@@ -188,7 +188,15 @@ def shared(ws):
 
 
 def field_rows(ws):
-    return named(ws.exam / "field.jsonl", "topic")
+    """The questions of the field exam. What names a question of the map or a key page is checked here, because five steps read it."""
+    path = ws.exam / "field.jsonl"
+    rows = named(path, "topic")
+    for n, r in enumerate(rows, 1):
+        if not isinstance(r.get("map", 0), int):
+            raise ForgeError(f"{path.name}: 'map' of entry {n} must be a number")
+        if not isinstance(r.get("key") or [], list) or not all(isinstance(k, dict) and isinstance(k.get("chunk"), str) and isinstance(k.get("quote"), str) for k in r.get("key") or []):
+            raise ForgeError(f"{path.name}: 'key' of entry {n} must be a list of objects with the texts 'chunk' and 'quote'")
+    return rows
 
 
 def field_gaps(ws):
@@ -224,8 +232,8 @@ def check_field(ws, weak):
         seen.add(r["topic"])
         if misshapen(r):  # named among the questions
             continue
-        keys = [k for k in r.get("key") or [] if isinstance(k, dict) and isinstance(k.get("chunk"), str)]
-        lost = [k for k in keys if len(norm(str(k.get("quote", "")))) < 10 or f" {norm(str(k.get('quote', '')))} " not in f" {norm(chunks.get(k.get('chunk'), ''))} "]
+        keys = r.get("key") or []
+        lost = [k for k in keys if len(norm(k["quote"])) < 10 or f" {norm(k['quote'])} " not in f" {norm(chunks.get(k['chunk'], ''))} "]
         if lost or not keys:
             problems.append(f"{name}: the key needs exact quotes from key pages" + (f"; not found: '{str(lost[0].get('quote'))[:60]}' in {lost[0].get('chunk')}" if lost else ""))
         bare = unproven("\n".join(r.get("must", [])), "\n".join([*(chunks.get(k.get("chunk"), "") for k in keys), r.get("question", "")]))

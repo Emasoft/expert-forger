@@ -211,6 +211,18 @@ class Malformed(Built):
                     for step in (exam.fingerprints, lambda ws: exam.export(ws, self.out), lambda ws: exam.score(ws, None, "a", {"model": "m", "grader": "g"})):
                         with self.assertRaises(ForgeError):
                             step(self.ws)
+        write_text(self.ws.exam / "questions.jsonl", json.dumps(good) + "\n")
+        field = {**good, "map": 1, "key": [{"chunk": "c1", "quote": "a quote of the page"}]}
+        for change, why in (({"map": [1, 2]}, "'map' of entry 2 must be a number"), ({"key": ["a quote"]}, "'key' of entry 2 must be a list of objects"), ({"key": [{"chunk": ["c1"], "quote": "x"}]}, "'key' of entry 2"), ({"key": {"chunk": "c1"}}, "'key' of entry 2"),
+                            ({"key": [*field["key"], "a quote"]}, "'key' of entry 2"), ({"map": "1"}, "'map' of entry 2")):
+            write_text(self.ws.exam / "field.jsonl", "".join(json.dumps(r) + "\n" for r in (field, {**field, "id": "q2", **change})))
+            with self.subTest(change), self.assertRaisesRegex(ForgeError, why):
+                exam.check(self.ws)
+        write_text(self.ws.exam / "field.jsonl", "")
+        phrases = {"zh": "我的大表越来越慢应该怎么办", "short": "太慢了"}
+        write_text(self.ws.exam / "practice.jsonl", "".join(json.dumps({"id": i, "kind": "start", "for": "tune-vacuum", "prompt": t}) + "\n" for i, t in phrases.items()))
+        said = "\n".join(practice.check(self.ws)[0])
+        self.assertEqual(("zh: needs" in said, "short: needs" in said), (False, True))
         write_text(self.ws.exam / "practice.jsonl", json.dumps({"kind": "start", "for": ["x"], "prompt": "one two three four"}) + "\n")
         with self.assertRaisesRegex(ForgeError, "practice.jsonl: 'for'"):
             practice.check(self.ws)
