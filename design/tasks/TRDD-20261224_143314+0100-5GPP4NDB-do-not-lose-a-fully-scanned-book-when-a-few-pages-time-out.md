@@ -1,10 +1,10 @@
 ---
 trdd-id: 5GPP4NDB
 title: Do not lose a fully scanned book when a few pages time out
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-24T14:33:14+0100
-updated: 2026-12-24T14:33:14+0100
+updated: 2026-12-24T17:51:43+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-24T14:33:14+0100
+implementation-commits: [a4085bf]
 ---
 
 # Do not lose a fully scanned book when a few pages time out
@@ -26,10 +27,16 @@ Left open by TRDD-ZDL2LA3Q. OCR stops after three pages in a row that fail. In a
 Keep each page that OCR has read in the workspace, by hash of the file, page and language, so that a second ingest goes on where the first stopped. Allow more time per page, and try a page that ran out of time once more at the end. Say how many pages are read and how many wait, and keep the text of a book of which only a part is read.
 
 ## Acceptance
-- [ ] A scan of which three pages in a row time out keeps the pages that were read, and says which are missing
-- [ ] A second ingest reads only the missing pages
-- [ ] A regression test fails without the fix and passes with it
+- [x] A scan of which three pages in a row time out keeps the pages that were read, and says which are missing
+- [x] A second ingest reads only the missing pages
+- [x] A regression test fails without the fix and passes with it
 
 ## Approval log
 
 - 2026-12-24T14:33:14+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T17:51:28+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-24T17:51:43+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+a4085bf: read pages are kept in sources/.ocr by hash of the file, page and language. Tried with a real scan of three pages: 10 s, then 1 s. With three timeouts in a row the first pages count, and the next run asks for the missing ones only (test). Time per page doubled to 240 and 300 s. No whole scanned book has been read.

@@ -1,10 +1,10 @@
 ---
 trdd-id: KHP0Z9O8
 title: Keep the native text of a short PDF page when OCR gives less
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:30:02+0100
-updated: 2026-12-23T12:30:02+0100
+updated: 2026-12-24T17:52:00+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:30:02+0100
 priority: 2
+implementation-commits: [a4085bf]
 ---
 
 # Keep the native text of a short PDF page when OCR gives less
@@ -30,10 +31,16 @@ CONFIRMED convert.py:384-397 - OCR replaces native text of short pages, even wit
 keep the native text unless OCR returns more.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:30:02+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T17:51:46+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-24T17:52:00+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+a4085bf: OCR replaces a page only when it gives more. A page is empty when it has fewer than three words, not fewer than 40 letters, so a document of short pages is read. The error of the tool is shown, for example a language that is missing.

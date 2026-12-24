@@ -1,10 +1,10 @@
 ---
 trdd-id: XR26HBR5
 title: Keep the start of a chapter when scope excludes the short section before it
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-24T14:16:33+0100
-updated: 2026-12-24T14:16:33+0100
+updated: 2026-12-24T17:52:59+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-24T14:16:33+0100
+implementation-commits: [a4085bf]
 ---
 
 # Keep the start of a chapter when scope excludes the short section before it
@@ -28,10 +29,16 @@ The digest worker sees the heading inside the text. `scope` does not: it works o
 Close a chunk before every heading of the top two levels, or give a chunk all headings that start in it and let scope exclude it only when all of them match.
 
 ## Acceptance
-- [ ] Excluding a short section leaves all text of the next chapter in
-- [ ] No short section is lost as too small
-- [ ] A regression test fails without the fix and passes with it
+- [x] Excluding a short section leaves all text of the next chapter in
+- [x] No short section is lost as too small
+- [x] A regression test fails without the fix and passes with it
 
 ## Approval log
 
 - 2026-12-24T14:16:33+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T17:52:27+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-24T17:52:59+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+a4085bf: chunks keep their borders and ids and list the sections that have text in them; scope takes a chunk only when all are excluded, and says how many stay because of others. outline counts by section. So an excluded short section can stay in: text is kept rather than lost.

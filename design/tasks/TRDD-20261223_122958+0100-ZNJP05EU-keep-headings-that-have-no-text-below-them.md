@@ -1,10 +1,10 @@
 ---
 trdd-id: ZNJP05EU
 title: Keep headings that have no text below them
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:29:58+0100
-updated: 2026-12-23T12:29:58+0100
+updated: 2026-12-24T17:52:24+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:29:58+0100
 priority: 2
+implementation-commits: [a4085bf]
 ---
 
 # Keep headings that have no text below them
@@ -30,10 +31,16 @@ CONFIRMED ingest.py:95-102,194-195 - heading-only content vanishes, file reporte
 emit remaining headings as a chunk; flag 0-chunk files.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:29:58+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T17:52:03+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-24T17:52:24+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+a4085bf: headings at the end stay with the text before them, a file of headings only is a chunk, and a file without any chunk is reported as empty.
