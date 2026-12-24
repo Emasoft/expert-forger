@@ -43,6 +43,7 @@ expert-forge add ~/Books/internals.pdf --kind book --date 2024 --version 16
 - Let `add` fetch the URL. A page read through WebFetch is a summary, not a source. If the site needs JavaScript or a login, record it: `expert-forge skip <url> "login"`.
 - Give a kind, date and version when you know them: they rank conflicting claims. Kinds: official, standard, changelog, book, paper, guide, skill, agent, repo, tutorial, notes, qa.
 - Licence decides use. Permissive and Creative Commons BY: may be quoted. All others, and unknown: facts in new words, enforced by a check. Only whole licence names count, and the nearest statement wins: a closed skill in an open repository stays closed (`in new words only: ...` in the output). `--license own` for the user's own material. Never add pirated copies or pages behind a paywall.
+- `left out` in the output of `add` names what was not copied, and why: links, files that may hold keys, tool folders, and build output beside a project file. If such a folder holds knowledge, for example `app/dist/ (build output beside package.json, 12 documents in it)`, add it by itself: `expert-forge add <path>/app/dist`, or `add-github owner/repo --path app/dist`. The audit lists the rest.
 - Do not add the plugin you are forging or the forger itself.
 
 ## 3. Enough?

@@ -21,8 +21,10 @@ from .licence import detect, parts, reuse_mode
 # Authority, highest first. DIGEST and MERGE rank conflicting claims by it.
 RANK = {"official": 9, "standard": 9, "changelog": 8, "book": 7, "paper": 7, "guide": 6, "skill": 5, "agent": 5,
         "repo": 4, "tutorial": 3, "notes": 3, "qa": 2}
-SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", "target", ".idea",
-             ".trashcan", ".janitor"}
+TOOL_DIRS = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", ".idea", ".trashcan", ".janitor"}
+# These names are also ordinary words: a skill or a chapter can be called so. Only a project file beside it makes such a folder build output.
+OUTPUT_DIRS = {"build", "dist", "target"}
+PROJECT_FILES = ("package.json", "pyproject.toml", "setup.py", "Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts", "build.sbt", "CMakeLists.txt", "Makefile", "go.mod")
 SECRET_FILES = (".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*", ".netrc", ".npmrc",
                 "credentials*.json", "*.keychain*")
 DOC_EXT = {".md", ".mdx", ".markdown", ".rst", ".txt", ".adoc", ".ipynb", ".pdf", ".epub", ".docx", ".html", ".htm"}
@@ -74,9 +76,24 @@ def wanted(rel, include):
     return rel.suffix.lower() in DOC_EXT or bool(CODE_HOMES & set(rel.parts[:-1]))
 
 
+def generated(folder):
+    """Why nobody wrote what lies in this folder, or None."""
+    if folder.name in TOOL_DIRS:
+        return "made by a tool"
+    if folder.name == "venv" and (folder / "pyvenv.cfg").exists():
+        return "a Python environment"
+    beside = next((name for name in PROJECT_FILES if (folder.parent / name).exists()), None) if folder.name in OUTPUT_DIRS else None
+    if not beside or not (folder / "CACHEDIR.TAG").exists() and any(folder.rglob("SKILL.md")):
+        return None
+    return f"build output beside {beside}, {sum(f.suffix.lower() in DOC_EXT for f in folder.rglob('*'))} documents in it"
+
+
 def copy_in(src, dst, include=None, everything=True):
-    """Copy regular files only. A symlink in an untrusted repository can point at any private file on this machine."""
-    copied, skipped = 0, []
+    """Copy regular files only. A symlink in an untrusted repository can point at any private file on this machine.
+
+    Returns the number of files and what was left out, with the reason: folders that a reader may miss come first.
+    """
+    copied, skipped, tools = 0, [], []
     src = Path(src)
     if src.is_file():
         if src.is_symlink():
@@ -84,8 +101,18 @@ def copy_in(src, dst, include=None, everything=True):
         dst.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst / src.name)
         return 1, skipped
+    left = []
     for folder, dirs, files in os.walk(src, followlinks=False):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (Path(folder) / d).is_symlink())
+        kept = []
+        for name in sorted(dirs):
+            d = Path(folder) / name
+            why = "symlink" if d.is_symlink() else generated(d)
+            if why:
+                if name not in (".git", ".hg", ".svn"):  # the history of a project is no part of it that somebody could miss
+                    (tools if name in TOOL_DIRS else left).append((f"{d.relative_to(src)}/", why))
+            else:
+                kept.append(name)
+        dirs[:] = kept
         for name in sorted(files):
             f = Path(folder) / name
             rel = f.relative_to(src)
@@ -99,7 +126,7 @@ def copy_in(src, dst, include=None, everything=True):
                 (dst / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(f, dst / rel)
                 copied += 1
-    return copied, skipped
+    return copied, left + skipped + tools
 
 
 def guess_kind(path):
@@ -133,13 +160,16 @@ def register(ws, src, origin, meta, include=None, everything=True):
     row = {"sid": sid, "origin": origin, "kind": meta.get("kind") or guess_kind(src), "title": meta.get("title") or Path(src).name,
            "date": meta.get("date", ""), "version": meta.get("version", ""), "license": licence, "reuse": reuse,
            "files": copied, "added": time.strftime("%Y-%m-%d")}
-    stricter = parts(src, licence)
+    stricter = {k: v for k, v in parts(src, licence).items() if not any(f"{k}/".startswith(a) for a, _ in skipped if a.endswith("/"))}
     if stricter:
         row["parts"] = stricter
+    if skipped:
+        row["left_out"] = [f"{a}: {b}" for a, b in skipped]
     if meta.get("commit"):
         row["commit"] = meta["commit"]
     append_jsonl(ws.sources_db, row)
-    note = f"; skipped {len(skipped)}: " + ", ".join(f"{a} ({b})" for a, b in skipped[:5]) if skipped else ""
+    more = len(skipped) - 8
+    note = f"; left out {len(skipped)}: " + ", ".join(f"{a} ({b})" for a, b in skipped[:8]) + (f" and {more} more, listed in {ws.sources_db.name}" if more > 0 else "") if skipped else ""
     note += f"; in new words only: {', '.join(f'{k} ({v[:60]})' for k, v in stricter.items())}" if stricter else ""
     return f"{sid} {row['kind']} '{row['title']}' files={copied} licence={licence} reuse={reuse}{note}"
 
@@ -236,7 +266,7 @@ def local_items(roots):
             tops = [root, *(p for p in sorted(root.iterdir()) if p.is_symlink() and p.is_dir())]
         for top in tops:
             for folder, dirs, files in os.walk(top.resolve(), followlinks=False):
-                dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+                dirs[:] = sorted(d for d in dirs if not generated(Path(folder) / d))
                 here = Path(folder)
                 if "SKILL.md" in files:
                     dirs[:] = []

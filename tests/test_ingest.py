@@ -272,6 +272,54 @@ class Collecting(ForgeCase):
         self.assertIn("other", rows[2])
 
 
+class Folders(ForgeCase):
+    """A skill or a chapter can be called build, dist or target (TRDD-RR49KCTK)."""
+
+    def tree(self, *names):
+        root = self.tmp / "repo"
+        for name in names:
+            write_text(root / name, f"---\nname: x\ndescription: Use for {name}.\n---\nText about {name} that somebody wrote.")
+        return root
+
+    def added(self, root):
+        out = sources.add(self.ws, str(root), {"license": "MIT"})
+        base = next(self.ws.sources.iterdir())
+        return out, {str(p.relative_to(base)) for p in base.rglob("*") if p.is_file()}
+
+    def test_folders_with_these_names_are_read(self):
+        names = {"skills/build/SKILL.md", "skills/target/SKILL.md", "skills/dist/SKILL.md", "docs/build/guide.md", "docs/venv/intro.md", "package.json", "build/skills/one/SKILL.md"}
+        root = self.tree(*names)
+        out, files = self.added(root)
+        self.assertEqual(files, names)
+        self.assertNotIn("left out", out)
+        found = sources.discover_local(["build", "target", "dist"], [str(root / "skills")], 10)
+        for name in ("build", "target", "dist"):
+            self.assertIn(f"skills/{name}\t", found)
+
+    def test_what_a_tool_made_stays_out_and_is_named(self):
+        root = self.tree("a.md", "app/package.json", "app/dist/README.md", "app/dist/x.js", "rust/Cargo.toml", "rust/target/CACHEDIR.TAG", "rust/target/doc/SKILL.md", "py/venv/pyvenv.cfg", "py/venv/lib/LICENSE.md",
+                         "node_modules/x/README.md", ".git/HEAD")
+        os.symlink(root / "app", root / "linked")
+        out, files = self.added(root)
+        self.assertEqual(files, {"a.md", "app/package.json", "rust/Cargo.toml"})
+        self.assertIn("; left out 5: linked/ (symlink), app/dist/ (build output beside package.json, 1 documents in it), py/venv/ (a Python environment), rust/target/ (build output beside Cargo.toml, 1 documents in it), node_modules/ (made by a tool)", out)
+        self.assertNotIn("in new words only", out, "a folder that was not copied has no licence to mind")
+        write_text(self.ws.map, "topic\tpriority\ttitle\tquestions\nvacuum\tcore\tV\tWhat?\n")
+        self.ingest()
+        (self.ws.out / "x").mkdir(parents=True)
+        audit.audit(self.ws, self.ws.out / "x")
+        told = (self.ws.out / "x/AUDIT.md").read_text()
+        self.assertIn("- Left out of repo: linked/: symlink; app/dist/: build output beside package.json, 1 documents in it;", told)
+        self.assertNotIn("node_modules", told)
+
+    def test_a_long_list_says_how_much_it_leaves_out(self):
+        root = self.tree("a.md", *(f"k{n}.pem" for n in range(12)))
+        out, _ = self.added(root)
+        self.assertIn("left out 12: k0.pem (may hold credentials)", out)
+        self.assertIn("and 4 more, listed in sources.jsonl", out)
+        self.assertEqual(len(read_jsonl(self.ws.sources_db)[0]["left_out"]), 12)
+
+
 class GitHub(ForgeCase):
     def setUp(self):
         super().setUp()
