@@ -1,10 +1,10 @@
 ---
 trdd-id: BEEO804N
 title: Read RST underlines, inline code and leading rules without losing headings
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T12:29:38+0100
-updated: 2026-12-23T12:29:38+0100
+updated: 2026-12-24T15:00:17+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -39,3 +39,4 @@ backtick fence info may not contain backticks; `~~~` under a text line in .rst i
 ## Approval log
 
 - 2026-12-23T12:29:38+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T15:00:17+0100 — column → dev by main-agent@expert-forger.

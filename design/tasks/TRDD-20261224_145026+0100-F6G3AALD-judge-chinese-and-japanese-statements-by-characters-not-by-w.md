@@ -1,0 +1,47 @@
+---
+trdd-id: F6G3AALD
+title: Judge Chinese and Japanese statements by characters, not by words
+column: todo
+status: tasked
+created: 2026-12-24T14:50:26+0100
+updated: 2026-12-24T14:50:26+0100
+current-owner: main-agent@expert-forger
+created-by: main-agent@expert-forger
+task-type: bugfix
+min-approval-requirement: none
+assignee: main-agent@expert-forger
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@expert-forger
+approval-datetime: 2026-12-24T14:50:26+0100
+---
+
+# Judge Chinese and Japanese statements by characters, not by words
+
+# Judge Chinese and Japanese statements by characters, not by words
+
+## Problem
+Severity high for such sources. Found while closing TRDD-SWBWXF5C. File names are relative to `scripts/forgekit/`.
+
+Since SWBWXF5C such text arrives in chunks of the right size. The next step still judges it with rules made for text with spaces. Measured on 2026-12-24 with `judge_atom` and `doubts` on a Chinese paragraph:
+
+- A whole sentence of 9 characters as quote is refused as "quote too short to be evidence".
+- A quote of 14 or 20 characters from the middle of a sentence is refused as "quote is not in the cited chunk", although it stands there. From 21 characters on it is accepted.
+- A complete statement of 12 characters is refused as "text too short to stand alone".
+- Three of the four accepted statements were marked "shares few words with its quote", also a correct one. The fourth, a word-for-word copy, was the only one without a mark.
+- The signs for "not", for strong words and for hedged words know English only. A statement that says the opposite of its source gets no other mark than a correct one.
+- `agents/forge-digester.md` asks for a quote of 4 to 25 words, which a worker cannot count in such text.
+
+## Design
+Count and compare runs of Chinese and Japanese characters by character: a floor for quotes and statements in characters that fits them, a quote found anywhere in a run, overlap by pairs of characters. A small list of words for "not", "must", "only", "may" in Chinese and Japanese, or a plain note that these signs are missing for the language, so that a second reader sees every such statement. Say in the worker files how long a quote in such text is. TRDD-CLAOH9Z3 (copy limit) needs the same way to split text: do both with one function. Thai and other scripts without spaces: at least the quote rule.
+
+## Acceptance
+- [ ] Each measured case above gives the right result
+- [ ] A regression test fails without the fix and passes with it
+- [ ] One real document in Chinese goes through digestion with workers, and the refused and marked statements are counted
+- [ ] README, skills and agent files say what the code now does
+
+## Approval log
+
+- 2026-12-24T14:50:26+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

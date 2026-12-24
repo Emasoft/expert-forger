@@ -4,7 +4,7 @@ title: Close the holes left in the reading guard and in what add leaves out
 column: todo
 status: tasked
 created: 2026-12-24T12:26:27+0100
-updated: 2026-12-24T12:26:27+0100
+updated: 2026-12-24T14:33:12+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -43,3 +43,7 @@ Found by the review after TRDD-P1S3DY3M and TRDD-RR49KCTK were closed (2026-12-2
 ## Approval log
 
 - 2026-12-24T12:26:27+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+- 2026-12-24, from the review of ZDL2LA3Q and HN92UDI0: (a) the tests of the OCR fix (f20cc52) and of `expert-forge scan` (de59f8b) were never run against the old code; (b) /forge-status got the sentence "Run this command alone" after its live test; (c) /forge-scan was tried with haiku only, and one sentence keeps a model from adding a command of its own; (d) box 4 of HN92UDI0 says every removed line was read, but every kind was: digits were folded and page numbers read by their distance to the page; (e) the diff of convert.py was not read as a whole before 265a071; (f) the commit hook names one finding that is older than these commits.
