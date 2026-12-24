@@ -1,10 +1,10 @@
 ---
 trdd-id: A7HTYDVJ
 title: Keep warnings, footnotes and form-wrapped pages when reading HTML
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:29:51+0100
-updated: 2026-12-23T12:29:51+0100
+updated: 2026-12-24T17:00:52+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:29:51+0100
 priority: 1
+implementation-commits: [ea6cfff]
 ---
 
 # Keep warnings, footnotes and form-wrapped pages when reading HTML
@@ -34,10 +35,17 @@ No note in any case.
 do not DROP form/aside (or only nav-like ones); compare output with scripts-only text ratio instead of the 200-char rule.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:29:51+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T17:00:49+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-24T17:00:52+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+ea6cfff: all four cases of the card keep their text. An aside goes only when its class, id or role says sidebar, navigation, menu or the like. Tags that are never closed are found by their stack instead of the 200-character rule. Compared with the old reader on 6093 pages (Homebrew manuals, study repositories, 47 epubs): 22006 words won, 1034 lost, which are menu choices and note numbers glued to words.
+All five tests fail on the old code. No document describes these details, so none was changed. Choices of a select are dropped on purpose.
