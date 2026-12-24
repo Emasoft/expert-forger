@@ -210,17 +210,30 @@ def next_number(ws):
 
 # ---------------------------------------------------------------- atoms
 
+def old_names(ws, names):
+    """{topic as written: the topic it was changed to}. An earlier version wrote rings when a topic got its old name back; the one name of a ring that is in the map is the present one, and no old name."""
+    table = read_json(ws.aliases) if ws.aliases.exists() else {}
+    for topic in sorted(names & table.keys()):
+        ring, at = {topic}, table[topic]
+        while at in table and at not in ring:
+            ring.add(at)
+            at = table[at]
+        if at == topic and len(ring & names) == 1:
+            del table[topic]
+    return table
+
+
 def resolve(ws):
     """(topics of the map, {topic as written: the topic it stands for}). A topic can be renamed more than once."""
     names = {t["topic"] for t in read_map(ws)}
-    table = read_json(ws.aliases) if ws.aliases.exists() else {}
+    table = old_names(ws, names)
 
     def end(topic):
         seen = []
         while topic in table and topic not in seen:
             seen.append(topic)
             topic = table[topic]
-        return topic
+        return seen[-1] if seen[:1] == [topic] else topic
 
     return names, {t: end(t) for t in table}
 
@@ -626,9 +639,10 @@ def check_atoms(ws, save=True):
 def alias(ws, new, topic):
     if new == topic:  # it would take back a rename, and move the finished statements to whatever has the old name now
         raise ForgeError(f"{topic} cannot stand for itself; a new topic needs an id that no topic had before")
-    if topic != OUT and topic not in {t["topic"] for t in read_map(ws)}:
+    names = {t["topic"] for t in read_map(ws)}
+    if topic != OUT and topic not in names:
         raise ForgeError(f"{topic} is not in {ws.map.name}")
-    table = read_json(ws.aliases) if ws.aliases.exists() else {}
+    table = old_names(ws, names)
     if topic in table:
         now, seen = topic, set()
         while now in table and now not in seen:

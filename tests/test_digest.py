@@ -193,6 +193,20 @@ class Atoms(ForgeCase):
         self.write({"atom": one, "verdict": "drop", "reason": "x", "fixes": slip}, {"chunk": self.chunk["id"], "none": "x"}, kind=".verify")
         self.assertNotIn(slip, digest.check_atoms(self.ws)[0])
 
+    def test_a_ring_of_aliases_from_an_earlier_version_is_no_dead_end(self):
+        self.write(self.atom())
+        for table, topic in (({"vacuum": "autovacuum", "autovacuum": "vacuum"}, "vacuum"), ({"vacuum": "autovacuum", "autovacuum": "cleaning", "cleaning": "vacuum"}, "vacuum")):
+            write_text(self.ws.aliases, json.dumps(table))
+            text, ok = self.read_twice()
+            self.assertTrue(ok, text)
+            self.assertEqual([a["topic"] for a in read_jsonl(self.ws.atoms)], [topic])
+            digest.alias(self.ws, "new:bloat", "vacuum")
+            self.assertTrue(digest.check_atoms(self.ws)[1])
+        write_text(self.ws.map, MAP + "cleaning\trare\tCleaning\tWhat is cleaned?\n")  # two names of the ring: nobody can tell which came last
+        text, ok = digest.check_atoms(self.ws)
+        self.assertFalse(ok)
+        self.assertIn("is a topic of map.tsv and also the old name", text)
+
     def test_a_full_packet_with_nothing_in_it_is_read_twice(self):
         """One line 'none' for each section passed a whole packet (TRDD-N7YDHNPX)."""
         self.add("long.md", "# Long\n\n" + "Every sentence here tells how a table is kept small and quick. " * 60)
