@@ -4,7 +4,7 @@ title: Reject verifier lines that are wrong or incomplete
 column: ai_review
 status: tasked
 created: 2026-12-23T12:33:33+0100
-updated: 2026-12-24T21:19:36+0100
+updated: 2026-12-24T21:39:02+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:33:33+0100
 priority: 2
-implementation-commits: [976f765]
+implementation-commits: [976f765, da61b75]
 ---
 
 # Reject verifier lines that are wrong or incomplete
@@ -45,3 +45,4 @@ reject unknown verdict, missing reason, unknown atom id; count only real removal
 ## Result
 
 976f765: a drop with another word, without a reason or with a wrong id is refused and stays open until written correctly. Only real removals are counted.
+da61b75, after the review: any verdict had closed a refused statement that it named in 'fixes', a plain 'ok' too. A drop settles refused drops only, a statement refused statements only.

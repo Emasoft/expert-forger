@@ -4,7 +4,7 @@ title: Report the real reason when OCR fails
 column: ai_review
 status: tasked
 created: 2026-12-23T12:30:04+0100
-updated: 2026-12-24T21:18:42+0100
+updated: 2026-12-24T21:39:11+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:30:04+0100
 priority: 2
-implementation-commits: [7754d96]
+implementation-commits: [7754d96, 848e28d]
 ---
 
 # Report the real reason when OCR fails
@@ -44,3 +44,4 @@ report tesseract stderr; check `tesseract --list-langs` once.
 ## Result
 
 7754d96: a missing language and switched-off OCR are named, a PDF of tiny pages is read. A stamp of three words or more on each page still passes as text of that page.
+848e28d, after the review: a PDF with pictures and only a few words on each page stays a gap unless OCR has seen its pages.

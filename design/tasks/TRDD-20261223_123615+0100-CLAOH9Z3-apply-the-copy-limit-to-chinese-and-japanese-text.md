@@ -1,10 +1,10 @@
 ---
 trdd-id: CLAOH9Z3
 title: Apply the copy limit to Chinese and Japanese text
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:36:15+0100
-updated: 2026-12-23T12:36:15+0100
+updated: 2026-12-24T21:55:36+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:36:15+0100
 priority: 2
+implementation-commits: [d805a6f]
 ---
 
 # Apply the copy limit to Chinese and Japanese text
@@ -30,10 +31,16 @@ medium. Licence limits do nothing for CJK text. core.py:123-126
 tokenise CJK per character, with its own threshold.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:36:15+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T21:54:50+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-24T21:55:36+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+d805a6f: each character of Chinese, Japanese, Thai, Lao, Burmese and Khmer text is compared for itself, and 1.6 of them count as a word. So 23 characters in a row are a copy in a statement, 32 in the plugin. The audit showed a whole restricted sentence as its first eight words; it shows 13 characters now.

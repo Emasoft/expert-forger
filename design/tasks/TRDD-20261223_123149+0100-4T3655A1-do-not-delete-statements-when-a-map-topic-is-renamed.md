@@ -4,7 +4,7 @@ title: Do not delete statements when a map topic is renamed
 column: ai_review
 status: tasked
 created: 2026-12-23T12:31:49+0100
-updated: 2026-12-24T21:18:05+0100
+updated: 2026-12-24T21:39:06+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:31:49+0100
 priority: 1
-implementation-commits: [2d86519, e2fe060, 0e87b69, 7e04cac]
+implementation-commits: [2d86519, e2fe060, 0e87b69, 7e04cac, 8ee1bbe]
 ---
 
 # Do not delete statements when a map topic is renamed
@@ -48,3 +48,4 @@ do not remove lines rejected only for unknown topic; report them as needing an a
 e2fe060, after the review: when the map uses an old name for a new topic, the check names it and waits. Before, the statements went to the renamed topic in silence.
 0e87b69: e2fe060 advised 'alias X X' for a reused name, which moved the finished statements to the new topic. That command is refused now, and the advice is another id for the new topic.
 7e04cac, after the review: after renaming twice and back, a new topic with the name in between took over old statements in silence. It is named now, and an alias to an old name is refused.
+8ee1bbe, after the review: rings of aliases that an earlier version wrote are read; the one name of a ring that is in the map is the present one.

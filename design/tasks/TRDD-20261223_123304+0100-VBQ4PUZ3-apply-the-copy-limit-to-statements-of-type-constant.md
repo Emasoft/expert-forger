@@ -4,7 +4,7 @@ title: Apply the copy limit to statements of type constant
 column: ai_review
 status: tasked
 created: 2026-12-23T12:33:04+0100
-updated: 2026-12-24T21:20:13+0100
+updated: 2026-12-24T21:39:14+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:33:04+0100
 priority: 2
-implementation-commits: [fa094a2]
+implementation-commits: [fa094a2, 3e012d2]
 ---
 
 # Apply the copy limit to statements of type constant

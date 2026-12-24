@@ -1,10 +1,10 @@
 ---
 trdd-id: F6G3AALD
 title: Judge Chinese and Japanese statements by characters, not by words
-column: todo
+column: dev
 status: tasked
 created: 2026-12-24T14:50:26+0100
-updated: 2026-12-24T14:50:26+0100
+updated: 2026-12-24T21:56:29+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-24T14:50:26+0100
+implementation-commits: [d805a6f]
 ---
 
 # Judge Chinese and Japanese statements by characters, not by words
@@ -37,11 +38,16 @@ Since SWBWXF5C such text arrives in chunks of the right size. The next step stil
 Count and compare runs of Chinese and Japanese characters by character: a floor for quotes and statements in characters that fits them, a quote found anywhere in a run, overlap by pairs of characters. A small list of words for "not", "must", "only", "may" in Chinese and Japanese, or a plain note that these signs are missing for the language, so that a second reader sees every such statement. Say in the worker files how long a quote in such text is. TRDD-CLAOH9Z3 (copy limit) needs the same way to split text: do both with one function. Thai and other scripts without spaces: at least the quote rule.
 
 ## Acceptance
-- [ ] Each measured case above gives the right result
-- [ ] A regression test fails without the fix and passes with it
+- [x] Each measured case above gives the right result
+- [x] A regression test fails without the fix and passes with it
 - [ ] One real document in Chinese goes through digestion with workers, and the refused and marked statements are counted
-- [ ] README, skills and agent files say what the code now does
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-24T14:50:26+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T21:55:59+0100 — column → dev by main-agent@expert-forger.
+
+## Result
+
+d805a6f: quotes from 6 characters and statements from 8 are accepted, a quote may stand anywhere in a run. On 120 real documents, 472 random exact pieces: 183 were accepted before, 332 now; what is still refused, by the 15 looked at, cuts a Latin word or holds fewer than six such characters. No script knows signs of a changed meaning in these languages, so every such statement goes to a second reader.
