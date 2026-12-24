@@ -29,7 +29,7 @@ class Built(ForgeCase):
 
     def setUp(self):
         super().setUp()
-        self.add("book.md", BOOK, license=self.licence)
+        self.add("book.md", BOOK, license=self.licence, version="16 to 17")
         c = self.ingest()[1][0]
         self.packets()
         write_text(self.ws.atom_files / "p001.jsonl", json.dumps(
@@ -138,7 +138,7 @@ class Assembly(Built):
             draft.assemble(self.ws, False)
 
     def test_bad_plans_are_refused(self):
-        for change, why in (({"skills": [{**self.plan["skills"][0], "name": "../../x"}]}, "kebab-case"),
+        for change, why in (({"version_covered": "17, 500ms and 7777"}, "version_covered names 500, 7777, which no source"), ({"skills": [{**self.plan["skills"][0], "name": "../../x"}]}, "kebab-case"),
                             ({"tools": "Read, Grep"}, "must contain Skill"), ({"skills": []}, "would be lost")):
             write_json(self.ws.plan, {**self.plan, **change})
             with self.assertRaisesRegex(ForgeError, why):
@@ -353,7 +353,7 @@ class DraftEvidence(Built):
     def test_generated_parts_must_stay_current(self):
         self.finish()
         self.assertTrue(draft.check_draft(self.ws)[1])
-        write_json(self.ws.plan, {**self.plan, "version_covered": "18"})
+        write_json(self.ws.plan, {**self.plan, "version_covered": "16"})
         self.assertIn("put back", draft.check_draft(self.ws)[0])
 
     def test_topics_inside_the_agent_stay_current(self):

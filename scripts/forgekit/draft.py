@@ -2,7 +2,7 @@
 import re
 from collections import defaultdict
 
-from .core import (ALONE, ANSWER, NAME, RUN, ForgeError, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, runs, short_hash, terms, weight, write_json, write_text)
+from .core import (ALONE, ANSWER, NAME, NUMBER, RUN, ForgeError, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, runs, short_hash, terms, weight, write_json, write_text)
 from .digest import CITE, IDENTIFIER, firm_ids, in_corpus, open_questions, paragraphs, standing, unconfirmed, unfounded_numbers
 from .state import made
 
@@ -105,6 +105,14 @@ def plan_shape(plan):
     return out + [f"skill {n}: topics must be a list of texts" for n, s in enumerate(skills, 1) if not texts(s.get("topics", []))]
 
 
+def unknown_versions(ws, covered):
+    """Numbers of `version_covered` that the run knows nothing about. The version of a source or a statement, a date, and the subject count; 3 is known from 3.7."""
+    told = [json_text(read_json(ws.brief)), *(f"{s.get('title')} {s.get('version')} {s.get('date')}" for s in read_jsonl(ws.sources_db) if not s.get("skip")), *(str(a.get("version") or "") for a in read_jsonl(ws.atoms))]
+    parts = [n.split(".") for text in told for n in NUMBER.findall(text)]
+    known = {".".join(p[:k]) for p in parts for k in range(1, len(p) + 1)}
+    return sorted({n for n in NUMBER.findall(str(covered)) if n not in known})
+
+
 def load_plan(ws):
     plan = read_json(ws.need(ws.plan, "write the plan first (skill forge-draft)"))
     wrong = plan_shape(plan)
@@ -117,6 +125,9 @@ def load_plan(ws):
     for k in ("description", "version_covered"):
         if not str(plan.get(k, "")).strip():
             problems.append(f"{k} is missing")
+    strange = unknown_versions(ws, plan.get("version_covered", ""))
+    if strange:
+        problems.append(f"version_covered names {', '.join(strange)}, which no source, no statement and not the subject gives as a version; add the source again with --version, or leave the number out")
     tools = plan.get("tools", "Skill, Read, Grep, Glob")
     tools = tools if isinstance(tools, str) else ", ".join(tools)
     names = {t.strip() for t in tools.split(",")}
