@@ -1,10 +1,10 @@
 ---
 trdd-id: PTRA3BTE
 title: Keep tables, nested lists and code intact when reading HTML
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:30:21+0100
-updated: 2026-12-24T17:17:17+0100
+updated: 2026-12-24T17:31:15+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -40,6 +40,7 @@ inline mode inside cells, indent lists, longer fence for pre.
 - 2026-12-23T12:30:21+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T17:00:57+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T17:01:01+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-24T17:31:15+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
