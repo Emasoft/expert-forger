@@ -392,6 +392,24 @@ class Formats(ForgeCase):
         self.assertFalse(convert.says_something("12 数 | l"))
 
     @unittest.skipUnless(all(map(shutil.which, ("pdftotext", "pdftoppm", "tesseract"))), "needs poppler and tesseract")
+    def test_a_scan_that_cannot_be_read_says_why(self):
+        """It said that tesseract is missing, or the machine busy, whatever the reason was (TRDD-LTZB0FAW)."""
+        scan, tiny, stamped = (self.tmp / f"{n}.pdf" for n in ("scan", "tiny", "stamped"))
+        make_pdf(scan, [""] * 2)
+        make_pdf(tiny, ["Part One", "Part Two", "The End"])
+        make_pdf(stamped, [f"Scanned {n}" for n in range(4)])
+        for path, given, why in ((scan, {"lang": "xxx"}, "tesseract has no data for the language xxx"), (scan, {"lang": "eng+yyy"}, "no data for the language yyy"), (scan, {"ocr": False}, "OCR is switched off")):
+            with self.assertRaisesRegex(convert.Unreadable, why) as e:
+                convert.convert(path, **given)
+            self.assertNotIn("less busy", str(e.exception))
+        with mock.patch.object(convert.shutil, "which", lambda name: None if name == "tesseract" else f"/bin/{name}"), self.assertRaisesRegex(convert.Unreadable, "needs tesseract"):
+            convert.convert(scan)
+        text, notes = convert.convert(tiny, ocr=False)
+        self.assertEqual(re.findall(r"\w+", text), "Part One Part Two The End".split())
+        with self.assertRaises(convert.Unreadable):  # a stamp on each page is not its text
+            convert.convert(stamped, ocr=False)
+
+    @unittest.skipUnless(all(map(shutil.which, ("pdftotext", "pdftoppm", "tesseract"))), "needs poppler and tesseract")
     def test_a_short_page_keeps_its_text(self):
         short = "Never run VACUUM FULL live."
         for pages in ([short], ["This page has real text that needs no optical recognition at all.", short]):
@@ -403,7 +421,7 @@ class Formats(ForgeCase):
                 self.assertFalse([f for f in flags if f.startswith("empty")], flags)
         self.assertIn("OCR failed on page 2 (no data for xxx)", " ".join(flags))
         _, flags = convert.convert(self.tmp / "s.pdf", lang="xxx")
-        self.assertRegex(" ".join(flags), r"OCR failed on page 2 \([^)]*xxx")
+        self.assertIn("no data for the language xxx", " ".join(flags))
 
     def test_pdf_text_is_never_read_as_markdown(self):
         page = convert.mark_headings(convert.plain("# listen on all addresses\nport = 5432\n name\n------\n\n5. UPDATE accounts SET balance\n\n3.2 Real Section\n\ntext"))

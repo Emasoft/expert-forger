@@ -657,6 +657,16 @@ def ocr_pages(path, wanted, lang, cache=None):
     return {i: t for i, t in texts.items() if t is not None}, failed, len(wanted) - len(texts), error
 
 
+def lacking(lang):
+    """Languages of which tesseract has no data, or nothing if it does not tell."""
+    try:
+        r = run(["tesseract", "--list-langs"], 30)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    there = set((r.stdout + r.stderr).split("\n"))
+    return [one for one in lang.split("+") if one not in there] if "eng" in there or "osd" in there else []
+
+
 def solid(page):
     """How much stands on a page, layout aside."""
     return len(re.sub(r"\s", "", page))
@@ -923,14 +933,19 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
         pages = [(p.extract_text() or "") for p in pypdf.PdfReader(str(path)).pages]
     thin = [i for i, p in enumerate(pages) if solid(p) < SCANNED_BELOW]
     problem = ""
-    if thin and ocr and shutil.which("tesseract") and shutil.which("pdftoppm"):
+    tools = shutil.which("tesseract") and shutil.which("pdftoppm")
+    unknown = lacking(lang) if thin and ocr and tools else []
+    if unknown:
+        problem = f"tesseract has no data for the language {', '.join(unknown)}; install it, or ingest with another --lang"
+        flags.append(problem)
+    elif thin and ocr and tools:
         texts, failed, untried, error = ocr_pages(path, thin, lang, cache)  # one page that the tools cannot draw or read must not cost the book
         read = [i for i in texts if solid(texts[i]) > solid(pages[i])]
         for i in read:
             pages[i] = texts[i]
         if failed:
             problem = (f"OCR failed on page {', '.join(str(i + 1) for i in failed[:20])}{' and others' if len(failed) > 20 else ''} ({error})"
-                       + (f"; gave up, {untried} more pages without text were not tried" if untried else "") + ". Ingest again when the machine is less busy: pages that were read are kept")
+                       + (f"; gave up, {untried} more pages without text were not tried" if untried else "") + f". Ingest again when {'the machine is less busy' if error == 'no answer in time' else 'this is solved'}: pages that were read are kept")
             flags.append(problem)
         read = [i for i in read if says_something(pages[i])]
         if read:
@@ -940,8 +955,10 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
     empty = [i for i in thin if not says_something(pages[i])]
     if empty:
         flags.append(f"empty:{len(empty)} of {len(pages)} pages")
-    if pages and len(empty) == len(pages):
-        raise Unreadable(problem or "no text on any page; scanned PDF that needs tesseract and pdftoppm")
+    # Pages of one or two words each are a text; the same words on every page are a stamp on a scan.
+    own = {re.sub(r"[\W\d]+", " ", p) for p in pages if re.search(r"[^\W\d_]{2,}", p)}
+    if pages and len(empty) == len(pages) and len(own) * 2 <= len(pages):
+        raise Unreadable(problem or "no text on any page, and OCR is " + ("switched off" if not ocr else "not possible: a scanned PDF needs tesseract and pdftoppm" if not tools else "of no help: it found none either"))
     pages = [plain(p) for p in pages]
     titles, lost, removed = {}, [], Counter()
     try:
