@@ -22,6 +22,12 @@ CITE = re.compile(r"<!--\s*a:([\w,\s]+?)\s*-->")
 
 # ---------------------------------------------------------------- outline and scope
 
+def sections(c):
+    """[heading, tokens] of each section that has text in a chunk. The label of a chunk names only where it begins."""
+    parts = c.get("sections") or [[c["heading"], 0]]
+    return [[parts[0][0], c["tokens"] - sum(n for _, n in parts[1:])], *parts[1:]]
+
+
 def outline(ws, depth, sid=None):
     """Structure and token cost of the corpus, without its text: enough to set the scope."""
     names = {r["sid"]: r for r in read_jsonl(ws.sources_db)}
@@ -29,10 +35,11 @@ def outline(ws, depth, sid=None):
     for c in read_jsonl(ws.need(ws.chunks, "run expert-forge ingest first")):
         if sid and c["sid"] != sid:
             continue
-        key = (c["sid"], c["file"], *c["heading"].split(" > ")[:depth])
-        if key not in tree:
-            order.append(key)
-        tree[key] += c["tokens"]
+        for heading, n in sections(c):
+            key = (c["sid"], c["file"], *heading.split(" > ")[:depth])
+            if key not in tree:
+                order.append(key)
+            tree[key] += n
     lines, last = [], None
     for key in order:
         if key[0] != last:
@@ -55,14 +62,17 @@ def scope(ws, pattern, reason, sid):
     gone = [c for c in before if c["id"] not in left]
     names = set(norm(" ".join(f"{c['file']} {c['heading']}" for c in gone).replace("_", " ")).split())
     hit = [t["topic"] for t in read_map(ws) if any(a[:4] == b[:4] for a in content_words(f"{t['topic']} {t['title']}") if len(a) > 3 for b in names if len(b) > 3)] if gone and ws.map.exists() else []
+    mixed = sum(any(re.search(pattern, f"{c['file']} > {h}", re.I) for h, _ in sections(c)) for c in before if c["id"] in left and (not sid or sid == c["sid"]))
     return (f"out of scope: {len(gone)} chunks ({reason}); {len(left)} remain"
+            + (f", {mixed} of them hold such a section together with others and stay whole" if mixed else "")
             + (f"\nWARNING: excluded names match topics of the map: {', '.join(hit)}. Narrow the pattern unless you want that" if hit else ""))
 
 
 def in_scope(ws):
     rules = [(re.compile(r["pattern"], re.I), r.get("sid")) for r in read_jsonl(ws.scope)]
     return [c for c in read_jsonl(ws.need(ws.chunks, "run expert-forge ingest first"))
-            if not any((not sid or sid == c["sid"]) and pat.search(f"{c['file']} > {c['heading']}") for pat, sid in rules)]
+            # A chunk goes only when each section in it is excluded: a short one is packed together with the start of the next chapter.
+            if not all(any((not sid or sid == c["sid"]) and pat.search(f"{c['file']} > {heading}") for pat, sid in rules) for heading, _ in sections(c))]
 
 
 # ---------------------------------------------------------------- packets for the digest workers

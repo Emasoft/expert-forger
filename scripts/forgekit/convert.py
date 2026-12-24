@@ -1,4 +1,5 @@
 """Turn one file into Markdown-like text. Pages of a PDF are separated by a form feed. Nothing is executed."""
+import hashlib
 import html
 import json
 import posixpath
@@ -13,6 +14,8 @@ from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
 from xml.etree import ElementTree
+
+from .core import write_text
 
 TEXT = {".md", ".mdx", ".markdown", ".txt", ".rst", ".adoc", ".org", ".tex", ""}
 CODE = {".py": "python", ".sh": "bash", ".bash": "bash", ".zsh": "bash", ".js": "javascript", ".mjs": "javascript", ".ts": "typescript",
@@ -571,12 +574,55 @@ def run(args, timeout):
 def ocr_page(path, page, lang):
     with tempfile.TemporaryDirectory() as tmp:
         base = str(Path(tmp) / "page")
-        run(["pdftoppm", "-r", "300", "-f", str(page), "-l", str(page), "-gray", "-png", str(path), base], 120)
+        run(["pdftoppm", "-r", "300", "-f", str(page), "-l", str(page), "-gray", "-png", str(path), base], 240)
         image = next(iter(sorted(Path(tmp).glob("*.png"))), None)
         if image is None:
             return ""
-        r = run(["tesseract", str(image), "-", "-l", lang], 180)
-        return r.stdout if r.returncode == 0 else ""
+        r = run(["tesseract", str(image), "-", "-l", lang], 300)
+        if r.returncode:
+            raise subprocess.SubprocessError(" ".join(r.stderr.split())[:160] or "tesseract failed")
+        return r.stdout
+
+
+def ocr_pages(path, wanted, lang, cache=None):
+    """({page: text}, failed pages, pages not tried, last error). A page that was read once is kept in the cache, so that the next run goes on where this one stopped."""
+    texts, failed, error, row = {}, [], "", 0
+    if cache:
+        cache = cache / f"{hashlib.sha256(Path(path).read_bytes()).hexdigest()[:16]}-{lang}"
+
+    def read(i):
+        nonlocal error
+        kept = cache / f"{i + 1}.txt" if cache else None
+        if kept and kept.is_file():
+            return kept.read_text(encoding="utf-8")
+        try:
+            text = ocr_page(path, i + 1, lang)
+        except (OSError, subprocess.SubprocessError) as e:
+            error = "no answer in time" if isinstance(e, subprocess.TimeoutExpired) else str(e)
+            return None
+        if kept:
+            write_text(kept, text)
+        return text
+
+    for n, i in enumerate(wanted, 1):
+        texts[i] = read(i)
+        row = row + 1 if texts[i] is None else 0
+        if row >= OCR_TRIES:  # the machine is too busy, or the tool does not work here
+            break
+    else:
+        for i in [i for i in wanted if texts[i] is None]:  # once more, now that the rest is done
+            texts[i] = read(i)
+    failed = [i for i in wanted if i in texts and texts[i] is None]
+    return {i: t for i, t in texts.items() if t is not None}, failed, len(wanted) - len(texts), error
+
+
+def solid(page):
+    """How much stands on a page, layout aside."""
+    return len(re.sub(r"\s", "", page))
+
+
+def says_something(page):
+    return len(re.findall(r"[^\W\d_]{2,}", page)) > 2
 
 
 LABEL = re.compile(r"^(?:(?:chapter|part|appendix|section|capitolo|parte|appendice|kapitel|chapitre) \w+ |(?:\d+ )+)")
@@ -818,7 +864,7 @@ def nest_parts(pages):
     return [re.sub(rf"(?m)^(?=#{{1,5}} )(?!# (?:{PART}|(?i:appendix|appendice|anhang))\s)", "#", p) for p in pages]
     return "\n".join(out)
 
-def from_pdf(path, lang="eng", ocr=True):
+def from_pdf(path, lang="eng", ocr=True, cache=None):
     flags = []
     if shutil.which("pdftotext"):
         r = run(["pdftotext", "-enc", "UTF-8", str(path), "-"], 300)
@@ -833,28 +879,27 @@ def from_pdf(path, lang="eng", ocr=True):
         except ImportError as e:
             raise Unreadable("needs pdftotext (poppler) or the pypdf package") from e
         pages = [(p.extract_text() or "") for p in pypdf.PdfReader(str(path)).pages]
-    empty = [i for i, p in enumerate(pages) if len(re.sub(r"\s", "", p)) < SCANNED_BELOW]
-    if empty and ocr and shutil.which("tesseract") and shutil.which("pdftoppm"):
-        failed, tried = [], 0  # one page that the tools cannot draw or read must not cost the book
-        for tried, i in enumerate(empty, 1):
-            try:
-                pages[i] = ocr_page(path, i + 1, lang)
-            except (OSError, subprocess.SubprocessError):
-                failed.append(i)
-                if len(failed) >= OCR_TRIES and failed[-OCR_TRIES:] == empty[tried - OCR_TRIES:tried]:
-                    break
+    thin = [i for i, p in enumerate(pages) if solid(p) < SCANNED_BELOW]
+    problem = ""
+    if thin and ocr and shutil.which("tesseract") and shutil.which("pdftoppm"):
+        texts, failed, untried, error = ocr_pages(path, thin, lang, cache)  # one page that the tools cannot draw or read must not cost the book
+        read = [i for i in texts if solid(texts[i]) > solid(pages[i])]
+        for i in read:
+            pages[i] = texts[i]
         if failed:
-            flags.append(f"OCR failed or took too long on page {', '.join(str(i + 1) for i in failed[:20])}{' and others' if len(failed) > 20 else ''}"
-                         + (f"; gave up, {len(empty) - tried} more pages without text were not tried" if tried < len(empty) else "") + ". Ingest again when the machine is less busy")
-        read = [i for i in empty if len(re.sub(r"\s", "", pages[i])) >= SCANNED_BELOW]
+            problem = (f"OCR failed on page {', '.join(str(i + 1) for i in failed[:20])}{' and others' if len(failed) > 20 else ''} ({error})"
+                       + (f"; gave up, {untried} more pages without text were not tried" if untried else "") + ". Ingest again when the machine is less busy: pages that were read are kept")
+            flags.append(problem)
+        read = [i for i in read if says_something(pages[i])]
         if read:
             flags.append(f"ocr:{len(read)} pages")
-        empty = [i for i in empty if i not in read]
+        thin = [i for i in thin if i not in read]
+    # A short page can still say something: only one without words is empty. Blank pages are normal in books; many unreadable pages mean a scan that needs OCR.
+    empty = [i for i in thin if not says_something(pages[i])]
     if empty:
-        # Blank pages are normal in books; many unreadable pages mean a scan that needs OCR.
         flags.append(f"empty:{len(empty)} of {len(pages)} pages")
     if pages and len(empty) == len(pages):
-        raise Unreadable(next((f for f in flags if f.startswith("OCR failed")), "no text on any page; scanned PDF that needs tesseract and pdftoppm"))
+        raise Unreadable(problem or "no text on any page; scanned PDF that needs tesseract and pdftoppm")
     pages = [plain(p) for p in pages]
     titles, lost, removed = {}, [], Counter()
     try:
@@ -928,12 +973,12 @@ def decode(data):
         return data.decode("latin-1"), []
 
 
-def convert(path, lang="eng", ocr=True):
+def convert(path, lang="eng", ocr=True, cache=None):
     """Return (text, flags). Raises Unreadable when the file holds something this machine cannot read."""
     path = Path(path)
     ext = path.suffix.lower()
     if ext == ".pdf":
-        return from_pdf(path, lang, ocr)
+        return from_pdf(path, lang, ocr, cache)
     if ext == ".epub":
         return from_epub(path)
     if ext == ".docx":

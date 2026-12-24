@@ -912,6 +912,20 @@ class Progress(ForgeCase):
         with self.assertRaises(ForgeError):
             audit.bump(self.ws, "merge")
 
+    def test_scope_leaves_the_start_of_the_next_chapter_in(self):
+        self.add("b.md", "# Thanks\n\nTo all who helped.\n\n# Vacuum\n\nThe first page of the chapter.\n\n# History\n\n" + "Old stories. " * 40)
+        self.ingest(limit=100)
+        self.assertIn("out of scope: 0 chunks (r)", digest.scope(self.ws, "Thanks", "r", None))
+        self.assertIn("1 of them hold such a section together with others and stay whole", digest.scope(self.ws, "Thanks", "r", None))
+        digest.scope(self.ws, "History", "r", None)
+        self.assertEqual([c["text"][:8] for c in digest.in_scope(self.ws)], ["# Thanks"])
+        digest.scope(self.ws, "Vacuum", "r", None)
+        self.assertEqual(digest.in_scope(self.ws), [])  # each section is excluded by a rule of its own
+        text = digest.outline(self.ws, 2)
+        self.assertRegex(text, r"(?s)b.md > Thanks: \d+\n.*> Vacuum: \d+\n.*> History: \d+")
+        total, *parts = map(int, re.findall(r"(?:— |: )(\d+)", text))
+        self.assertEqual(total, sum(parts))
+
     def test_scope_removes_and_records(self):
         self.add("pg.md", TEXT + "\n\n" + "# History\n\n" + "Old stories about the project. " * 60)
         self.ingest(limit=60)

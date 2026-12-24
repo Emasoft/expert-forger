@@ -125,15 +125,21 @@ def split_long(text, limit):
 
 def chunk(text, limit):
     """Pack neighbouring sections up to the limit: a short rule stays with its neighbours and is never lost as tiny."""
-    trail, cur, size, first = [], [], 0, None
+    trail, cur, size, first, parts = [], [], 0, None, {}
     out = []
 
-    def close(page):
-        nonlocal cur, size, first
+    def close(page, end=False):
+        nonlocal cur, size, first, parts
         body = "\n\n".join(t for t, _ in cur).strip()
-        if body and (any(kind != "heading" for _, kind in cur) or size > limit // 2):  # a few headings wait for their text, a list of them is text
+        if not body:
+            return
+        if any(kind != "heading" for _, kind in cur) or size > limit // 2 or end and not out:  # a few headings wait for their text, a list of them is text
             out.append({"heading": " > ".join(first[0]), "page": first[1], "page_end": page, "text": body})
-            cur, size, first = [], 0, None
+            if parts and [tuple(first[0])] != [*parts]:  # the sections that have text here, when the label does not tell
+                out[-1]["sections"] = [[" > ".join(k), n] for k, n in parts.items()]
+            cur, size, first, parts = [], 0, None, {}
+        elif end:  # headings without text at the end stand with what came before them
+            out[-1]["text"] += "\n\n" + body
 
     last = 1
     for kind, level, body, page in blocks(text):
@@ -152,9 +158,11 @@ def chunk(text, limit):
             if first is None:
                 first = (list(trail), page)
             cur.append((piece, kind))
+            if kind != "heading":
+                parts[tuple(trail)] = parts.get(tuple(trail), 0) + t
             size += t
             last = page
-    close(last)
+    close(last, end=True)
     return out
 
 
@@ -199,7 +207,7 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
                 entry.update(status="excluded", notes=[f"licence: {stricter[-1]}"])
                 continue
             try:
-                text, entry["notes"] = convert(f, lang, ocr)
+                text, entry["notes"] = convert(f, lang, ocr, ws.sources / ".ocr")
             except Unreadable as e:
                 entry.update(status="unreadable", notes=[str(e)])
                 continue
@@ -215,10 +223,9 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
                 entry["status"] = "quarantined"
                 continue
             labels = sorted({x["rule"] for x in found if x["action"].startswith("kept")})
-            for c in chunk(text, limit):
+            pieces = [c for c in chunk(text, limit) if norm(c["text"])]
+            for c in pieces:
                 key = norm(c["text"])
-                if not key:
-                    continue
                 if key in by_text:
                     first = by_text[key]
                     first.setdefault("also", []).append(f"{s['sid']}/{rel}")
@@ -229,12 +236,14 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
                        "heading": c["heading"], "tokens": tokens(c["text"]), "reuse": reuse, "text": c["text"]}
                 if Path(rel).suffix.lower() == ".pdf":
                     row["pages"] = [c["page"], c["page_end"]]
+                if "sections" in c:
+                    row["sections"] = c["sections"]
                 if labels:
                     row["labels"] = labels
                 by_text[key] = row
                 rows.append(row)
                 entry["tokens"] += row["tokens"]
-            if not text.strip():
+            if not pieces:
                 entry["status"] = "empty"
     mark_near(rows)
     write_jsonl(ws.chunks, rows)

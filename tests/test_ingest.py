@@ -85,6 +85,18 @@ class Chunking(ForgeCase):
         self.assertGreater(len(chunks), 5)
         self.assertEqual(" ".join(c["text"] for c in chunks).split(), words)
 
+    def test_headings_without_text_are_kept(self):
+        self.assertEqual([c["text"] for c in ingest.chunk("# Changelog\n\n## 17.0\n\n### Removed old_snapshot_threshold\n", 100)], ["# Changelog\n\n## 17.0\n\n### Removed old_snapshot_threshold"])
+        long = "# A\n\n" + "word " * 75 + "\n\n## Never call A before B\n"
+        self.assertTrue(ingest.chunk(long, 100)[-1]["text"].endswith("word\n\n## Never call A before B"))
+        self.add("signs.md", "...\n")
+        self.add("a.md", "Text.")
+        self.assertIn("signs.md: empty", self.ingest()[0])
+
+    def test_a_chunk_names_every_section_that_has_text_in_it(self):
+        chunks = ingest.chunk("# Preface\n\n## Thanks\n\nTo all.\n\n# One\n\nThe first chapter.\n\n## Part\n\nMore.\n\n# Two\n\n" + "word " * 70, 100)
+        self.assertEqual([[h for h, _ in c.get("sections", [[c["heading"], 0]])] for c in chunks], [["Preface > Thanks", "One", "One > Part"], ["Two"]])
+
     def test_duplicates_keep_provenance_and_the_freer_licence(self):
         self.add("a.md", "# T\n\nThe same paragraph in two books, word for word, in both.", license="proprietary")
         self.add("b.md", "# T\n\nThe same paragraph in two books, word for word, in both.", license="MIT")
@@ -283,20 +295,59 @@ class Formats(ForgeCase):
             with mock.patch.object(convert, "ocr_page", side_effect=answers) as asked:
                 return (*convert.convert(self.tmp / "b.pdf"), asked.call_count)
 
-        text, flags, _ = read(["", line, "", line], [slow, "Text that was read from the picture of the page."])
+        text, flags, asked = read(["", line, "", line], [slow, "Text that was read from the picture of the page.", slow])
         self.assertEqual(text.count("needs no optical recognition"), 2)
         self.assertIn("read from the picture", text)
-        self.assertIn("OCR failed or took too long on page 1. Ingest again when the machine is less busy", flags)
+        self.assertIn("OCR failed on page 1 (no answer in time). Ingest again when the machine is less busy: pages that were read are kept", flags)
+        self.assertEqual(asked, 3, "a page that failed is tried once more at the end")
         text, flags, asked = read([line, *[""] * 9], [slow, "", slow, slow, slow, slow])
         self.assertIn("needs no optical recognition", text)
         self.assertEqual(asked, 5, "after three failures in a row the rest is left")
-        self.assertIn("OCR failed or took too long on page 2, 4, 5, 6; gave up, 4 more pages without text were not tried. Ingest again when the machine is less busy", flags)
-        with self.assertRaisesRegex(convert.Unreadable, "OCR failed or took too long on page 1, 2, 3; gave up, 2 more"):
+        self.assertIn("OCR failed on page 2, 4, 5, 6 (no answer in time); gave up, 4 more pages without text were not tried. Ingest again when the machine is less busy: pages that were read are kept", flags)
+        with self.assertRaisesRegex(convert.Unreadable, r"OCR failed on page 1, 2, 3 \(no answer in time\); gave up, 2 more"):
             read([""] * 5, [slow] * 5)
         with mock.patch.object(convert, "bookmarks", side_effect=slow):
             text, flags, _ = read([line, line], [])
         self.assertEqual(text.count("needs no optical recognition"), 2)
         self.assertIn("the outline could not be read in time", flags)
+
+    @unittest.skipUnless(all(map(shutil.which, ("pdftotext", "pdftoppm", "tesseract"))), "needs poppler and tesseract")
+    def test_a_scan_is_read_in_as_many_runs_as_it_takes(self):
+        make_pdf(self.tmp / "scan.pdf", [""] * 8)
+        sources.add(self.ws, str(self.tmp / "scan.pdf"), {})
+        busy, asked = {4, 5, 6}, []
+
+        def page(path, number, lang):
+            asked.append(number)
+            if number in busy:
+                raise subprocess.TimeoutExpired("tesseract", 300)
+            return f"Page {number} says {'abcdefghi'[number] * 5}: vacuum prevents the wraparound of transaction ids."
+
+        with mock.patch.object(convert, "ocr_page", page):
+            out, chunks = self.ingest()
+            self.assertEqual(sorted(re.findall(r"Page (\d)", " ".join(c["text"] for c in chunks))), ["1", "2", "3"])
+            self.assertIn("OCR failed on page 4, 5, 6 (no answer in time); gave up, 2 more pages", out)
+            busy.clear()
+            asked.clear()
+            out, chunks = self.ingest()
+        self.assertEqual(asked, [4, 5, 6, 7, 8], "what was read is not read again")
+        self.assertIn("ocr:8 pages", out)
+        self.assertEqual(len(re.findall(r"Page \d", " ".join(c["text"] for c in chunks))), 8)
+        self.assertNotIn("OCR failed", out)
+
+    @unittest.skipUnless(all(map(shutil.which, ("pdftotext", "pdftoppm", "tesseract"))), "needs poppler and tesseract")
+    def test_a_short_page_keeps_its_text(self):
+        short = "Never run VACUUM FULL live."
+        for pages in ([short], ["This page has real text that needs no optical recognition at all.", short]):
+            make_pdf(self.tmp / "s.pdf", pages)
+            for answer in ("", "l", subprocess.SubprocessError("no data for xxx")):
+                with mock.patch.object(convert, "ocr_page", side_effect=[answer] * 2):
+                    text, flags = convert.convert(self.tmp / "s.pdf")
+                self.assertIn(short, text)
+                self.assertFalse([f for f in flags if f.startswith("empty")], flags)
+        self.assertIn("OCR failed on page 2 (no data for xxx)", " ".join(flags))
+        _, flags = convert.convert(self.tmp / "s.pdf", lang="xxx")
+        self.assertRegex(" ".join(flags), r"OCR failed on page 2 \([^)]*xxx")
 
     def test_pdf_text_is_never_read_as_markdown(self):
         page = convert.mark_headings(convert.plain("# listen on all addresses\nport = 5432\n name\n------\n\n5. UPDATE accounts SET balance\n\n3.2 Real Section\n\ntext"))
