@@ -1,10 +1,13 @@
 """Turn one file into Markdown-like text. Pages of a PDF are separated by a form feed. Nothing is executed."""
 import html
 import json
+import posixpath
 import re
 import shutil
 import subprocess
 import tempfile
+import unicodedata
+import urllib.parse
 import zipfile
 from collections import Counter
 from html.parser import HTMLParser
@@ -82,9 +85,9 @@ class Markdown(HTMLParser):
             self.out.append(f"<!--{data}-->")
 
 
-def from_html(text):
+def from_html(text, drops=(Markdown.DROP, {"script", "style"})):
     # An unclosed <head> or <nav> would swallow the page: fall back to dropping only scripts and styles.
-    for drop in (Markdown.DROP, {"script", "style"}):
+    for drop in drops:
         parser = Markdown()
         parser.DROP = drop
         parser.feed(text)
@@ -120,27 +123,77 @@ def local(tag):
     return tag.rsplit("}", 1)[-1]
 
 
+# Ways to scramble embedded fonts. Every other entry in encryption.xml is copy protection.
+FONT_ONLY = {"http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC"}
+
+
 def from_epub(path):
-    """Chapters in reading order (the spine), not in file-name order."""
+    """(text, notes). Chapters in reading order (the spine), not in file-name order, and each once. What cannot be read is named."""
     with open_zip(path) as z:
-        names = set(z.namelist())
-        try:
-            container = xml_root(z.read("META-INF/container.xml"))
-        except KeyError as e:
-            raise Unreadable("no epub container") from e
-        if "META-INF/encryption.xml" in names and b"EncryptedData" in z.read("META-INF/encryption.xml") and "META-INF/rights.xml" in names:
-            raise Unreadable("DRM-protected epub")
-        opf = next((e.get("full-path") for e in container.iter() if local(e.tag) == "rootfile"), None)
-        if opf not in names:
+        def loose(name):
+            return unicodedata.normalize("NFC", name).casefold()
+
+        names = {**{loose(n): n for n in z.namelist()}, **{n: n for n in z.namelist()}}
+
+        def entry(base, href):
+            """The file that an address in the book means, or None. It is relative and may be percent-encoded; some books mix up upper and lower case."""
+            for name in (href, urllib.parse.unquote(href)):
+                full = posixpath.normpath(posixpath.join(base, name.split("#")[0])).lstrip("/")
+                if full in names or loose(full) in names:
+                    return names.get(full) or names[loose(full)]
+            return None
+
+        if "META-INF/container.xml" not in names:
+            raise Unreadable("no epub container")
+        opf = next((e.get("full-path") for e in xml_root(z.read("META-INF/container.xml")).iter() if local(e.tag) == "rootfile"), None)
+        index = entry("", opf) if opf else None
+        if not index:
             raise Unreadable("epub index missing")
-        package, base = xml_root(z.read(opf)), Path(opf).parent
-        items = {e.get("id"): e.get("href") for e in package.iter() if local(e.tag) == "item"}
-        parts = []
+        locked = set()
+        if "META-INF/encryption.xml" in names:
+            for data in (e for e in xml_root(z.read("META-INF/encryption.xml")).iter() if local(e.tag) == "EncryptedData"):
+                parts = {local(e.tag): e for e in data.iter()}
+                if "CipherReference" in parts and ("EncryptionMethod" not in parts or parts["EncryptionMethod"].get("Algorithm") not in FONT_ONLY):
+                    locked.add(entry("", parts["CipherReference"].get("URI", "")))
+        package = xml_root(z.read(index))
+        items = {e.get("id"): e for e in package.iter() if local(e.tag) == "item"}
+        texts, notes, missing, shut, seen = [], [], [], 0, set()
+
+        def picture(item):
+            return item.get("media-type", "").startswith("image/") and item.get("media-type") != "image/svg+xml"  # a drawing holds its words as text
+
         for ref in (e.get("idref") for e in package.iter() if local(e.tag) == "itemref"):
-            name = str((base / html.unescape(items.get(ref) or "")).as_posix()).replace("%20", " ")
-            if name in names:
-                parts.append(from_html(z.read(name).decode("utf-8", "replace")))
-    return "\n\n".join(p for p in parts if p)
+            item, tried = items.get(ref), set()
+            # A page that is a picture may name a page of text to read in its place.
+            while item is not None and picture(item) and item.get("fallback") in items.keys() - tried:
+                tried.add(item.get("fallback"))
+                item = items[item.get("fallback")]
+            href = item.get("href", "") if item is not None else ""
+            name = entry(posixpath.dirname(index), href) if href else None
+            if not name:
+                missing.append(href or ref or "?")
+            elif name in seen:
+                texts += [""] * bool(tried)  # many pictures that name one page, such as the contents: it replaces none of them
+            else:
+                seen.add(name)
+                if name in locked:
+                    shut += 1
+                elif picture(item):
+                    texts.append("")
+                else:
+                    text, said = decode(z.read(name))
+                    texts.append(from_html(text, ({"script", "style"},)) if item.get("media-type") == "image/svg+xml" else from_html(text))
+                    notes += [f"{posixpath.basename(name)}: {note}" for note in said]
+    empty = texts.count("")
+    if missing:
+        notes.append(f"chapters missing from the file: {len(missing)} ({', '.join(missing[:5])}{' and more' if len(missing) > 5 else ''})")
+    if shut:
+        notes.append(f"encrypted chapters, not read: {shut}")
+    if empty > len(texts) / 2:
+        notes.append(f"chapters without text: {empty} of {len(texts)}; pictures are not read")
+    if empty == len(texts):
+        raise Unreadable("DRM-protected epub" if shut else "; ".join(notes) or "the epub lists no chapters")
+    return "\n\n".join(t for t in texts if t), notes
 
 
 def from_docx(path):
@@ -580,7 +633,7 @@ def convert(path, lang="eng", ocr=True):
     if ext == ".pdf":
         return from_pdf(path, lang, ocr)
     if ext == ".epub":
-        return from_epub(path), []
+        return from_epub(path)
     if ext == ".docx":
         return from_docx(path), []
     if ext == ".pptx":

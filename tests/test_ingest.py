@@ -353,6 +353,64 @@ class Formats(ForgeCase):
         self.assertEqual(len(chunks), 1)
 
 
+class Epub(ForgeCase):
+    """No chapter goes missing without a word (TRDD-MZYOFI2O, TRDD-F81SL17K, TRDD-KQWP9838)."""
+
+    def book(self, items, files, index="OEBPS/c.opf", spine=None, locked=()):
+        """items: (address as the index writes it, media type, replacement). files: name in the archive to content."""
+        xhtml = "application/xhtml+xml"
+        items = [i if isinstance(i, tuple) else (i, xhtml, "") for i in items]
+        manifest = "".join(f'<item id="i{n}" href="{href}" media-type="{kind}"{other and f" fallback={chr(34)}{other}{chr(34)}"}/>' for n, (href, kind, other) in enumerate(items))
+        order = "".join(f'<itemref idref="i{n}"/>' for n in (range(len(items)) if spine is None else spine))
+        inside = {"META-INF/container.xml": f'<container><rootfiles><rootfile full-path="{index}"/></rootfiles></container>',
+                  index: f"<package><manifest>{manifest}</manifest><spine>{order}</spine></package>", **files}
+        if locked:
+            inside["META-INF/encryption.xml"] = "<encryption>" + "".join(
+                f'<EncryptedData><EncryptionMethod Algorithm="{how}"/><CipherData><CipherReference URI="{name}"/></CipherData></EncryptedData>' for name, how in locked) + "</encryption>"
+        make_zip(self.tmp / "b.epub", inside)
+        return convert.convert(self.tmp / "b.epub")
+
+    def test_every_way_to_write_an_address_leads_to_the_chapter(self):
+        names = ("OEBPS/ch\u00e9.xhtml", "Text/up.xhtml", "OEBPS/with space.xhtml", "OEBPS/Upper.XHTML", "OEBPS/e\u0301.xhtml", "OEBPS/100%25.xhtml", "root.xhtml")
+        text, notes = self.book(["ch%C3%A9.xhtml", "../Text/up.xhtml", "with%20space.xhtml", "upper.xhtml#part", "\u00e9.xhtml", "100%25.xhtml", "/root.xhtml"],
+                                {n: f"<p>Chapter {k}</p>" for k, n in enumerate(names)})
+        self.assertEqual((text.split("\n\n"), notes), ([f"Chapter {k}" for k in range(7)], []))
+
+    def test_missing_chapters_are_named(self):
+        text, notes = self.book(["a.xhtml", "gone.xhtml", "b.xhtml"], {"OEBPS/a.xhtml": "<p>A</p>", "OEBPS/b.xhtml": "<p>B</p>"}, spine=[0, 1, 2, 9])
+        self.assertEqual((text, notes), ("A\n\nB", ["chapters missing from the file: 2 (gone.xhtml, i9)"]))
+        with self.assertRaisesRegex(convert.Unreadable, r"missing from the file: 1 \(gone.xhtml\)"):
+            self.book(["gone.xhtml"], {})
+        with self.assertRaisesRegex(convert.Unreadable, "lists no chapters"):
+            self.book([], {})
+
+    def test_a_chapter_counts_once(self):
+        self.assertEqual(self.book(["a.xhtml", "b.xhtml"], {"OEBPS/a.xhtml": "<p>A</p>", "OEBPS/b.xhtml": "<p>B</p>"}, spine=[0, 1, *[0] * 500]), ("A\n\nB", []))
+
+    def test_encrypted_chapters_are_refused_and_scrambled_fonts_are_not(self):
+        lcp, files = "http://www.w3.org/2001/04/xmlenc#aes256-cbc", {"OEBPS/a.xhtml": "<p>A</p>", "OEBPS/b.xhtml": "<p>B</p>"}
+        with self.assertRaisesRegex(convert.Unreadable, "DRM"):
+            self.book(["a.xhtml", "b.xhtml"], files, locked=[("OEBPS/a.xhtml", lcp), ("OEBPS/b.xhtml", lcp)])
+        self.assertEqual(self.book(["a.xhtml", "b.xhtml"], files, locked=[("OEBPS/a.xhtml", lcp)]), ("B", ["encrypted chapters, not read: 1"]))
+        self.assertEqual(self.book(["a.xhtml", "b.xhtml"], files, locked=[("OEBPS/a.xhtml", "http://www.idpf.org/2008/embedding"), ("OEBPS/font.otf", lcp)]), ("A\n\nB", []))
+
+    def test_pages_that_are_pictures(self):
+        jpeg, svg = b"\xff\xd8\xff" + bytes(range(128, 256)) * 9, '<svg><title>Drawing</title><text>Words in a drawing</text><style>a{b:c}</style></svg>'
+        files = {"OEBPS/1.jpg": jpeg, "OEBPS/2.jpg": jpeg, "OEBPS/3.jpg": jpeg, "OEBPS/t.xhtml": "<p>In words</p>", "OEBPS/d.svg": svg}
+        text, notes = self.book([("1.jpg", "image/jpeg", "i1"), "t.xhtml", ("d.svg", "image/svg+xml", "")], files, spine=[0, 2])
+        self.assertEqual((" ".join(text.split()), notes), ("In words DrawingWords in a drawing", []))
+        self.assertEqual(self.book([("1.jpg", "image/jpeg", "i3"), ("2.jpg", "image/jpeg", "i3"), ("3.jpg", "image/jpeg", "i3"), "t.xhtml"], files, spine=[0, 1, 2]),
+                         ("In words", ["chapters without text: 2 of 3; pictures are not read"]))
+        files["OEBPS/more.xhtml"] = "<p>More</p>"
+        self.assertEqual(self.book([("1.jpg", "image/jpeg", ""), "t.xhtml", "more.xhtml"], files), ("In words\n\nMore", []))  # a cover is no gap
+        with self.assertRaisesRegex(convert.Unreadable, "without text: 2 of 2"):
+            self.book([("1.jpg", "image/jpeg", "i1"), ("2.jpg", "image/jpeg", "i0")], files)  # a circle of replacements
+
+    def test_the_encoding_of_a_chapter_is_respected(self):
+        text, notes = self.book(["a.xhtml", "b.xhtml"], {"OEBPS/a.xhtml": "<p>Größe</p>".encode("utf-16"), "OEBPS/b.xhtml": "<p>Größe über</p>".encode() + b"\xff"})
+        self.assertEqual((text, notes), ("Größe\n\nGröße über\n\n\ufffd", ["b.xhtml: damaged characters: 1, shown as \ufffd"]))
+
+
 class Headings(unittest.TestCase):
     """Chapters and page headers of PDFs without bookmarks, from three real books (TRDD-HN92UDI0)."""
 
