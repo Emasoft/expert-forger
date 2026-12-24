@@ -158,6 +158,12 @@ class Atoms(ForgeCase):
         renamed("vacuum", "autovacuum")
         renamed("autovacuum", "cleaning")
         renamed("cleaning", "vacuum")  # and back again
+        write_text(self.ws.map, MAP + "autovacuum\trare\tThe daemon\tWhat starts it?\n")  # a name it had in between
+        text, ok = digest.check_atoms(self.ws)
+        self.assertFalse(ok)
+        self.assertIn("autovacuum is a topic of map.tsv and also the old name of vacuum", text)
+        with self.assertRaisesRegex(ForgeError, "also the old name of vacuum"):  # it would lead on to the renamed topic
+            digest.alias(self.ws, "new:daemon", "autovacuum")
 
     def test_an_old_name_that_is_used_for_a_new_topic_is_named(self):
         """Its statements went to the renamed topic, and nothing said so."""

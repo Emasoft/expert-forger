@@ -209,7 +209,7 @@ def next_number(ws):
 # ---------------------------------------------------------------- atoms
 
 def resolve(ws):
-    """(topics of the map, {topic as written: the topic it stands for}). A topic can be renamed more than once, also back."""
+    """(topics of the map, {topic as written: the topic it stands for}). A topic can be renamed more than once."""
     names = {t["topic"] for t in read_map(ws)}
     table = read_json(ws.aliases) if ws.aliases.exists() else {}
 
@@ -218,7 +218,7 @@ def resolve(ws):
         while topic in table and topic not in seen:
             seen.append(topic)
             topic = table[topic]
-        return next((t for t in seen if t in names), topic) if topic in seen else topic
+        return topic
 
     return names, {t: end(t) for t in table}
 
@@ -499,7 +499,7 @@ def check_atoms(ws, save=True):
         lines.append("the saved statements are not up to date; run expert-forge check-atoms")
     count = Counter(a["topic"] for a in rows)
     fresh = sorted(t for t in count if t not in topics)
-    reused = [t for t in sorted(topics & alias.keys()) if alias[t] != t]
+    reused = sorted(topics & alias.keys())
     proposed, unknown = ([f"{t} x{count[t]}" for t in fresh if t.startswith("new:") == new] for new in (True, False))
     lines.insert(0, f"atoms {len(rows)}; dropped by verifiers {len(dropped)}; packets needing work {bad}; not read twice {len(packets)} packets, {sheet} statements")
     if packets:
@@ -522,6 +522,14 @@ def alias(ws, new, topic):
     if topic != OUT and topic not in {t["topic"] for t in read_map(ws)}:
         raise ForgeError(f"{topic} is not in {ws.map.name}")
     table = read_json(ws.aliases) if ws.aliases.exists() else {}
+    if topic in table:
+        now, seen = topic, set()
+        while now in table and now not in seen:
+            seen.add(now)
+            now = table[now]
+        if now != new:
+            raise ForgeError(f"{topic} is also the old name of {now}, so this would lead there; give the topic of the map another id")
+        del table[topic]  # renamed back: this is the name in use again, and no old one
     table[new] = topic
     write_json(ws.aliases, table)
     return f"{new} -> {'out of scope' if topic == OUT else topic}; run check-atoms again"
