@@ -353,6 +353,38 @@ class Formats(ForgeCase):
         self.assertEqual(len(chunks), 1)
 
 
+class Html(unittest.TestCase):
+    """What stands on a page reaches the reader, in its order and its form (TRDD-A7HTYDVJ, TRDD-PTRA3BTE)."""
+    MAIN = "<h1>Title</h1>" + "<p>Main text of the page.</p>" * 200
+    BEFORE = "<p>" + "Before it. " * 40 + "</p>"
+
+    def test_no_wrapper_hides_the_page(self):
+        for page in (f"{self.BEFORE}<form id='aspnet'>{self.MAIN}</form>", f"{self.BEFORE}<nav><a>Home</a>{self.MAIN}", f"<head><title>x</title><body>{self.BEFORE}{self.MAIN}",
+                     f"{self.BEFORE}</nav></footer>{self.MAIN}", f"{self.BEFORE}<nav><footer>x</nav>{self.MAIN}", f"<nav>{self.MAIN}</nav>"):
+            with self.subTest(page[-60:]):
+                text = convert.from_html(page)
+                self.assertEqual((text.count("Main text of the page."), "# Title" in text), (200, True))
+
+    def test_notes_stay_and_what_stands_beside_the_page_goes(self):
+        self.assertEqual(convert.from_html('<p>Vacuum<sup>1</sup> it.</p><aside class="admonition warning">NEVER run this on production.</aside><aside epub:type="footnote">1 Since 17.</aside>'
+                                           '<aside class="left-sidebar"><aside>x</aside>Other pages</aside><nav>Home</nav><footer>Imprint</footer><select><option>Aruba</select><p>10<sup>6</sup> rows</p>'),
+                         "Vacuum^1 it.\n\nNEVER run this on production.\n\n1 Since 17.\n\n10^6 rows")
+
+    def test_a_table_keeps_its_rows(self):
+        self.assertEqual(convert.from_html("<table><caption>Costs</caption><tr><th><p>Name</p></th><th><p>Default</p></th></tr><tr><td><p>a|b</p><td>x<br>y<ul><li>one</ul><tr><td>c<td></table><p>after</p>"),
+                         "Costs\n\n| Name | Default |\n| a\\|b | x y - one |\n| c |  |\n\nafter")
+        self.assertEqual(convert.from_html("<table><tr><td><h2>Head</h2><p>One</p></td><td><table><tr><td>1</td><td>2</td></tr></table></td></tr><tr><td><pre>x\n y</table>"),
+                         "## Head\n\nOne\n\n| 1 | 2 |\n\n```\nx\n y\n```")
+
+    def test_lists_keep_numbers_and_depth(self):
+        self.assertEqual(convert.from_html("<ol start=3><li>First<ul><li>inner <b>one</b></li><li><p>inner two</p><p>more</p></li></ul></li><li>Second</li></ol><p>end</p>"),
+                         "3. First\n\n  - inner one\n  - inner two\n\n    more\n\n4. Second\n\nend")
+
+    def test_code_is_untouched_and_closed(self):
+        self.assertEqual(convert.from_html('<pre><code class="hl language-sql">SELECT 1;\n```\n  x<br>y</code></pre><p>use <code>VACUUM</code></p><img alt="Plan of the query"><img alt="logo"><pre>end'),
+                         "````sql\nSELECT 1;\n```\n  x\ny\n````\n\nuse `VACUUM`\n\n[image: Plan of the query]\n\n```\nend\n```")
+
+
 class Epub(ForgeCase):
     """No chapter goes missing without a word (TRDD-MZYOFI2O, TRDD-F81SL17K, TRDD-KQWP9838)."""
 
@@ -721,9 +753,15 @@ class GitHub(ForgeCase):
             self.assertEqual([r["sid"] for r in read_jsonl(self.ws.sources_db)], [r["sid"] for r in before])  # the first source owns what several say
         after = read_jsonl(self.ws.sources_db)
         self.assertEqual(len({r["commit"] for r in after}), 1)
-        self.assertNotEqual(after[0]["commit"], before[0]["commit"])
         self.assertIn(after[0]["commit"], after[0]["origin"])
         self.assertTrue(all("A new rule" in c["text"] for c in self.ingest()[1] if "PG" in c["text"]))
+
+    def test_what_nobody_said_moves_on_with_the_repository(self):
+        sources.add_github(self.ws, "owner/skills", None, None, {})
+        write_text(self.repo / "pg/SKILL.md", "---\nname: pg\ndescription: Tune it\n---\n# PG\n\nA later rule.")
+        subprocess.run([*self.git, "commit", "-q", "-a", "-m", "z"], check=True, capture_output=True, timeout=60, env={**os.environ, "GIT_COMMITTER_DATE": "2031-05-06T12:00:00"})
+        self.assertNotIn("still as you said", sources.add_github(self.ws, "owner/skills", None, None, {}))
+        self.assertEqual(read_jsonl(self.ws.sources_db)[0]["date"], "2031-05-06")
 
     def test_a_whole_repository_brings_documents_and_skills_only(self):
         sources.add_github(self.ws, "owner/skills", None, None, {})

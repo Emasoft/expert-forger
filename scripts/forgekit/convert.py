@@ -31,71 +31,161 @@ class Unreadable(Exception):
 
 
 class Markdown(HTMLParser):
-    """HTML to Markdown: keeps headings, lists, tables, code and link text; drops scripts, styles and navigation."""
-    DROP = {"script", "style", "nav", "footer", "aside", "noscript", "svg", "form", "button", "template", "head"}
-    BLOCK = {"p", "div", "section", "article", "main", "ul", "ol", "table", "blockquote", "dl", "dt", "dd", "figure", "header"}
+    """HTML to Markdown: keeps headings, lists, tables, code, notes and link text; drops scripts, styles and navigation."""
+    DROP = {"script", "style", "nav", "footer", "noscript", "svg", "button", "select", "template", "head"}
+    BLOCK = {"p", "div", "section", "article", "main", "blockquote", "dl", "dt", "dd", "figure", "header", "form", "aside", "caption"}
+    BESIDE = re.compile(r"(?i)sidebar|navigation|\btoc\b|\bmenu\b|related|\bshare\b|cookie|\bads?\b|breadcrumb")  # an aside of this kind is no part of the text
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.out, self.drop, self.pre = [], 0, 0
+        self.out = [[]]  # the last list collects what stands inside a table cell or a code block
+        self.dropped, self.asides, self.pre, self.lists, self.tables, self.marked = [], [], [], [], [], False
+
+    def say(self, text):
+        self.out[-1].append(text)
+        self.marked = False
+
+    def block(self):
+        """Start a paragraph; in a list, a line that still belongs to the item."""
+        if not self.marked:
+            self.say("\n" + "  " * len(self.lists) if self.lists else "\n\n")
+
+    def end_pre(self):
+        self.pre.pop()
+        code = "".join(self.out.pop()).strip("\n")
+        lang, code = re.match(r"(?:\0(\w+)\0)?(.*)", code, re.S).groups()
+        fence = "`" * max(3, 1 + max(map(len, re.findall(r"`+", code)), default=0))
+        self.say(f"\n\n{fence}{lang or ''}\n{code}\n{fence}\n\n")
+
+    def end_cell(self):
+        table = self.tables[-1]
+        if table["open"]:
+            while len(self.pre) > table["pre"]:
+                self.end_pre()
+            table["row"].append("".join(self.out.pop()).strip())
+            self.lists, table["open"] = table["lists"], False
+
+    def end_row(self):
+        self.end_cell()
+        cells, self.tables[-1]["row"] = self.tables[-1]["row"], []
+        flat = [" ".join(re.sub(r"(?m)^[ \t]+", "", c).split()) for c in cells]
+        if any(re.search(r"(?m)^\s*(?:#{1,6} |```|\|)", c) for c in cells) or max(map(len, flat), default=0) > 1000:  # a table that only places parts of the page
+            self.say("\n\n" + "\n\n".join(c for c in cells if c) + "\n\n")
+        elif any(flat):
+            self.say("\n| " + " | ".join(c.replace("|", "\\|") for c in flat) + " |")
 
     def handle_starttag(self, tag, attrs):
-        if tag in self.DROP:
-            self.drop += 1
-        elif self.drop:
-            return
+        if tag == "body":
+            self.dropped = []  # </head> may be left out
+        given = {k: v or "" for k, v in attrs}
+        beside = tag == "aside" and self.BESIDE.search(" ".join(given.get(k, "") for k in ("class", "id", "role")))
+        if tag in self.DROP or beside:
+            self.dropped.append(tag)
+        elif self.dropped:
+            if tag == "aside":
+                self.dropped.append(tag)
         elif re.fullmatch(r"h[1-6]", tag):
-            self.out.append("\n\n" + "#" * int(tag[1]) + " ")
+            self.say("\n\n" + "#" * int(tag[1]) + " ")
         elif tag == "pre":
-            self.pre += 1
-            self.out.append("\n\n```\n")
-        elif tag == "code" and not self.pre:
-            self.out.append("`")
+            self.pre.append(tag)
+            self.out.append([])
+        elif tag == "code":
+            lang = re.search(r"\blang(?:uage)?-(\w+)", given.get("class", ""))
+            if not self.pre:
+                self.say("`")
+            elif lang and not "".join(self.out[-1]).strip():
+                self.out[-1][:] = [f"\0{lang.group(1)}\0"]
+        elif self.pre:
+            if tag == "br":
+                self.say("\n")
+        elif tag in ("ul", "ol"):
+            self.block()
+            start = given.get("start", "")
+            self.lists = [*self.lists, (int(start) if start.isdigit() else 1) if tag == "ol" else 0]
         elif tag == "li":
-            self.out.append("\n- ")
-        elif tag == "tr":
-            self.out.append("\n|")
+            number = self.lists[-1] if self.lists else 0
+            self.say("\n" + "  " * (len(self.lists) - 1) + (f"{number}. " if number else "- "))
+            self.marked = True
+            if number:
+                self.lists = [*self.lists[:-1], number + 1]
+        elif tag == "table":
+            self.block()
+            self.tables.append({"row": [], "open": False})
+        elif tag == "tr" and self.tables:
+            self.end_row()  # </td> and </tr> may be left out
+        elif tag in ("td", "th") and self.tables:
+            self.end_cell()
+            self.tables[-1].update(open=True, pre=len(self.pre), lists=self.lists)
+            self.out.append([])
+            self.lists = []
         elif tag == "br":
-            self.out.append("\n")
+            self.say("\n" + "  " * len(self.lists))
+        elif tag == "sup":
+            self.say("^")  # 10 to the power of 6 is not 106
+        elif tag == "img" and len(given.get("alt", "").split()) > 2:
+            self.say(f"[image: {' '.join(given['alt'].split())}]")
         elif tag in self.BLOCK:
-            self.out.append("\n\n")
+            self.block()
 
     def handle_endtag(self, tag):
-        if tag in self.DROP:
-            self.drop = max(0, self.drop - 1)
-        elif self.drop:
+        if tag in self.dropped:
+            del self.dropped[len(self.dropped) - 1 - self.dropped[::-1].index(tag):]
+        elif self.dropped or tag in self.DROP:
             return
-        elif tag == "pre":
-            self.pre = max(0, self.pre - 1)
-            self.out.append("\n```\n\n")
+        elif tag == "pre" and self.pre:
+            self.end_pre()
         elif tag == "code" and not self.pre:
-            self.out.append("`")
-        elif tag in ("td", "th"):
-            self.out.append(" |")
-        elif re.fullmatch(r"h[1-6]", tag) or tag in self.BLOCK:
-            self.out.append("\n\n")
+            self.say("`")
+        elif self.pre:
+            return
+        elif tag in ("ul", "ol") and self.lists:
+            self.lists = self.lists[:-1]
+            self.block()
+        elif tag == "table" and self.tables:
+            self.end_row()
+            self.tables.pop()
+            self.block()
+        elif re.fullmatch(r"h[1-6]", tag):
+            self.say("\n\n")
+        elif tag in self.BLOCK:
+            self.block()
 
     def handle_data(self, data):
-        if not self.drop:
-            self.out.append(data if self.pre else re.sub(r"\s+", " ", data))
+        if not self.dropped:
+            text = data if self.pre else re.sub(r"\s+", " ", data)
+            self.out[-1].append(text)
+            self.marked = self.marked and not text.strip()
 
     def handle_comment(self, data):
         # Kept as a comment so that the security gate sees hidden text before it is removed.
-        if not self.drop:
-            self.out.append(f"<!--{data}-->")
+        if not self.dropped:
+            self.out[-1].append(f"<!--{data}-->")
+
+    def text(self):
+        while self.pre and not self.tables:
+            self.end_pre()
+        while self.tables:
+            self.end_row()
+            self.tables.pop()
+        while self.pre:
+            self.end_pre()
+        return "".join(self.out[0])
 
 
-def from_html(text, drops=(Markdown.DROP, {"script", "style"})):
-    # An unclosed <head> or <nav> would swallow the page: fall back to dropping only scripts and styles.
-    for drop in drops:
+def from_html(text, drop=Markdown.DROP):
+    while True:
         parser = Markdown()
         parser.DROP = drop
         parser.feed(text)
         parser.close()
-        out = re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]+\n", "\n", "".join(parser.out))).strip()
-        if len(out) > 200 or len(text) < 2000:
-            return out
-    return out
+        out = parser.text()
+        # What was never closed swallowed the rest of the page, so it is read this time. The same for a page that is hardly more than what was dropped.
+        open_ones = set(parser.dropped) & drop - {"script", "style"}
+        if not open_ones and len(out.strip()) <= 200 and len(text) >= 2000:
+            open_ones = drop - {"script", "style"}
+        if not open_ones:
+            return re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]+\n", "\n", out)).strip()
+        drop = drop - open_ones
 
 
 def open_zip(path):
@@ -182,7 +272,7 @@ def from_epub(path):
                     texts.append("")
                 else:
                     text, said = decode(z.read(name))
-                    texts.append(from_html(text, ({"script", "style"},)) if item.get("media-type") == "image/svg+xml" else from_html(text))
+                    texts.append(from_html(text, {"script", "style"}) if item.get("media-type") == "image/svg+xml" else from_html(text))
                     notes += [f"{posixpath.basename(name)}: {note}" for note in said]
     empty = sum(not re.sub(r"(?s)<!--.*?-->", "", t).strip() for t in texts)
     if missing:

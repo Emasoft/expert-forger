@@ -205,8 +205,7 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
             row["left_out"] = [f"{a}: {b}" for a, b in skipped]
         if known.get("commit"):
             row["commit"] = known["commit"]
-        if said or kept:
-            row["given"] = [k for k in GIVEN if k in said or k in kept]
+        row["given"] = [k for k in GIVEN if k in said or k in kept]  # also when empty: without it, a list counts as one from an older version
         news = ""
         if old:
             files = difference(home, fresh)
