@@ -8,6 +8,7 @@ from .convert import Unreadable, convert
 from .core import ForgeError, append_jsonl, short_hash, norm, read_jsonl, runs, tokens, write_jsonl
 from .gate import clean
 from .licence import reuse_mode
+from .state import stamp
 
 FENCE = re.compile(r"[ \t]*(`{3,}(?=[^`\n]*(?:\n|\Z))|~{3,})")  # a backtick behind the mark means code inside a line
 SETTING = re.compile(r"[\w.$\"'-][^:]*:(?:\s|$)|-\s|#")
@@ -265,6 +266,7 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
     write_jsonl(ws.chunks, rows)
     write_jsonl(ws.ingest_report, report)
     write_jsonl(ws.gate_report, gate)
+    stamp(ws, "INGEST")
     bad = [r for r in report if r["status"] != "read"]
     lines = [f"files read {len(report) - len(bad)}/{len(report)}; chunks {len(rows)}; tokens {sum(r['tokens'] for r in rows)}; "
              f"near duplicates {sum('near' in r for r in rows)}; exact duplicates merged {sum(len(r.get('also', [])) for r in rows)}"]

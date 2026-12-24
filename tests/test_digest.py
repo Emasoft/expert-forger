@@ -1277,6 +1277,8 @@ class Progress(ForgeCase):
         row = read_jsonl(self.ws.sources_db)[0]
         write_text(self.ws.sources_db, json.dumps({**row, "kind": "skill"}) + "\n")
         self.ingest()
+        self.assertEqual(self.next(), "NEXT TOPICS", "the rank of a source stands in the topic packets")
+        digest.topic_packets(self.ws, 18000)
         self.assertIn("confirm what only community sources say", audit.status(self.ws))
         self.assertIn("one official page per topic", audit.status(self.ws))
         audit.bump(self.ws, "SOURCES")

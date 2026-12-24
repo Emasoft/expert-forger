@@ -14,7 +14,8 @@ from pathlib import Path
 from helper import ROOT, ForgeCase
 
 from forgekit import audit, cli, digest, draft, exam, practice, sources, validate
-from forgekit.core import ForgeError, append_jsonl, frontmatter, log_check, norm, read_jsonl, write_json, write_text
+from forgekit.core import ForgeError, append_jsonl, frontmatter, norm, read_jsonl, write_json, write_text
+from forgekit.state import log_check
 
 BOOK = ("# Vacuum\n\nDead rows accumulate quietly until the visibility map is stale and every index scan has to visit the heap again, "
         "which is why the scale factor of 0.01 matters so much for tables that change all day long.")
@@ -74,8 +75,9 @@ class Built(ForgeCase):
         """Answer files for each arm, from {question: right?}. A question left out gets no answer. Then two graders read the sheets."""
         for old in self.ws.exam.glob("answers-*.md"):
             old.unlink()
+        self.turn = getattr(self, "turn", 0) + 1  # nobody answers twice in the same words
         for arm, marks in passes.items():
-            write_text(self.ws.exam / f"answers-{arm}.md", "".join(f"## {i}\nA {'right' if ok else 'wrong'} answer by {arm}.\n\n" for i, ok in marks.items()))
+            write_text(self.ws.exam / f"answers-{arm}.md", "".join(f"## {i}\nA {'right' if ok else 'wrong'} answer by {arm}, turn {self.turn}.\n\n" for i, ok in marks.items()))
         self.graders()
 
     def graders(self, readers="12", err=lambda reader, text, right: False):
@@ -125,9 +127,15 @@ class Assembly(Built):
         self.assertEqual((self.out / "README.md").stat().st_mtime, 1000)
 
     def test_knowledge_date_is_the_day_of_ingestion(self):
-        os.utime(self.ws.chunks, (1e9, 1e9))
+        """The day that counts is the one on which the text came in, not that of a copy or of a second run without news."""
+        path = self.ws.root / "made.json"
+        write_text(path, re.sub(r'"on": "[\d-]+"', '"on": "2001-09-09"', path.read_text()))
+        self.ingest()
         draft.assemble(self.ws, False)
         self.assertIn("Knowledge date: 2001-09-09", (self.out / "README.md").read_text())
+        path.unlink()
+        with self.assertRaisesRegex(ForgeError, "run expert-forge ingest"):
+            draft.assemble(self.ws, False)
 
     def test_bad_plans_are_refused(self):
         for change, why in (({"skills": [{**self.plan["skills"][0], "name": "../../x"}]}, "kebab-case"),
@@ -478,9 +486,10 @@ class Verdict(unittest.TestCase):
         self.assertIsNone(exam.smallest_gain(3))
 
 
-class Exam(Built):
+class ExamCase(Built):
     def setUp(self):
         super().setUp()
+        draft.assemble(self.ws, False)
         self.qs = [{"id": f"q{i}", "topic": "vacuum", "question": f"Which setting do you change for bloat, case {i}?", "must": ["scale factor of 0.01"],
                     "must_not": ["run VACUUM FULL every night"], "evidence": [self.atom]} for i in (1, 2)]
         self.put(self.qs)
@@ -503,6 +512,130 @@ class Exam(Built):
     def grade(self, expert, baseline):
         self.graded(expert, baseline)
         return exam.score(self.ws, None)
+
+    def scored(self):
+        """An exam run by subagents, scored through the command line."""
+        self.graded([True, True], [True, False])
+        self.score_again()
+
+    def score_again(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["-w", str(self.ws.root), "exam-score", *BY]), 0)
+
+    def audited(self):
+        audit.audit(self.ws, self.out)
+        return (self.out / "AUDIT.md").read_text()
+
+
+class Record(ExamCase):
+    """A result counts only for the files it looked at (TRDD-H3DMLHDZ)."""
+
+    def setUp(self):
+        super().setUp()
+        self.scan = (0, "no findings")
+        for mock in (unittest.mock.patch.object(audit, "scan_skills", lambda plugin: self.scan), unittest.mock.patch.object(audit, "validate", lambda plugin, strict: (f"PASS {plugin.name}", True))):
+            mock.start()
+            self.addCleanup(mock.stop)
+        self.ref, self.skill = self.out / "skills/tune-vacuum/references/vacuum.md", self.out / "skills/tune-vacuum/SKILL.md"
+
+    def cli(self, *args, ws=None):
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(out):
+            return cli.main(["-w", str((ws or self.ws).root), *args]), out.getvalue()
+
+    def open(self, ws=None):
+        """The stages that are not done."""
+        return re.findall(r"\[ \] (\w+)", self.cli("status", ws=ws)[1])
+
+    def complete(self):
+        self.finish()
+        self.keys()
+        for step in ("ingest", "check-atoms", "topics", "check-merge", "check-plugin", "exam-check"):
+            code, text = self.cli(step)
+            self.assertEqual(code, 0, text)
+        self.scored()
+        self.audited()
+        self.assertEqual(self.open(), [], self.cli("status")[1])
+
+    def test_a_copy_of_a_finished_run_is_finished(self):
+        self.complete()
+        self.assertNotRegex(self.audited(), "STALE|never ran|out of date|does not count")
+        copy = type(self.ws)(self.tmp / "forge/copy")
+        shutil.copytree(self.ws.root, copy.root)
+        for n, path in enumerate(sorted(copy.root.rglob("*"), reverse=True)):
+            os.utime(path, (n, n))
+        self.assertEqual(self.open(copy), [])
+
+    def test_a_result_ends_with_the_files_it_was_about(self):
+        """AUDIT.md gave the PASS of a check for content that the check had never seen (TRDD-14FQRB1Y, TRDD-7PZB8CUL)."""
+        self.complete()
+        merged = self.ws.merged / "vacuum.md"
+        for path, new, stages, stale in ((self.ref, "AKIA and TODO-FORGE", ["DRAFT", "CHECK", "EXAM", "AUDIT"], "validate --strict"), (self.ref, None, ["DRAFT", "CHECK", "EXAM", "AUDIT"], "validate --strict"),
+                                         (merged, "Wait 77 days. <!-- a:a00000000 -->", ["MERGE", "DRAFT", "AUDIT"], "check-merge (nothing lost)")):
+            with self.subTest(path=path.name, new=new):
+                text = path.read_text()
+                path.unlink() if new is None else write_text(path, new)
+                self.assertEqual(self.open(), stages)
+                told = self.audited()
+                self.assertIn(f"| {stale} | STALE | Not about the files as they are now. It said: ", told)
+                self.assertIn(f"- Check is out of date: {stale}: ", told)
+                write_text(path, text)
+                self.assertNotIn("STALE", self.audited(), "it is again what was checked")
+                self.assertEqual(self.open(), [])
+
+    def test_the_plugin_follows_the_merged_text_and_the_plan(self):
+        """A touched file made the draft stage look newer than the merge, and nothing looked at the plan (TRDD-OOA1EYA0)."""
+        self.complete()
+        write_text(self.ws.merged / "vacuum.md", f"# Vacuum tuning\n\nUse a scale factor of 0.01 on busy tables, then watch the result. <!-- a:{self.atom} -->\n")
+        write_text(self.skill, self.skill.read_text())
+        self.assertIn("DRAFT", self.open())
+        self.cli("assemble")
+        self.assertNotIn("DRAFT", self.open())
+        write_json(self.ws.plan, {**self.plan, "description": "Use this agent for bloat.", "version": "0.2.0"})
+        self.assertIn(".claude-plugin/plugin.json", draft.check_draft(self.ws)[0])
+        self.assertIn("DRAFT", self.open())
+        self.cli("assemble")
+        self.assertNotIn("plugin.json", draft.check_draft(self.ws)[0])
+        write_text(self.out / "README.md", "my own words")
+        self.assertNotIn("README.md", draft.check_draft(self.ws)[0], "a file for people may be edited by hand")
+
+    def test_a_result_of_an_earlier_version_is_not_called_changed(self):
+        """Its log does not say what a check looked at, so nobody can tell whether that has changed."""
+        self.complete()
+        write_text(self.ws.checks, "".join(json.dumps({k: v for k, v in r.items() if k != "of"}) + "\n" for r in read_jsonl(self.ws.checks)))
+        told = self.audited()
+        self.assertIn("| validate --strict | STALE | An earlier version of the forger did not record what it looked at. It said: PASS", told)
+        self.assertNotIn("not about the files", told)
+        self.assertEqual(self.open(), ["CHECK", "EXAM"])
+
+    def test_a_check_of_another_folder_says_nothing_about_this_plugin(self):
+        """TRDD-4ROCVGAY."""
+        self.complete()
+        shutil.copytree(self.out, self.tmp / "other")
+        write_text(self.skill, "broken")
+        self.ws.checks.unlink()
+        self.assertEqual(self.cli("check-plugin", str(self.tmp / "other"))[0], 0)
+        self.assertIn("CHECK", self.open())
+        self.assertIn("| validate --strict | STALE |", self.audited())
+
+
+
+    def test_a_newer_result_opens_the_audit_again(self):
+        """AUDIT.md kept the old score, and named exam cases that had left the plugin (TRDD-FO5ECHR5)."""
+        self.complete()
+        self.assertEqual(self.cli("check-plugin")[0], 0)
+        self.assertEqual(self.open(), [], "the same result once more is no news")
+        self.score_again()
+        self.assertEqual(self.open(), ["AUDIT"])
+        self.assertIn("Repeat the exam", self.audited())
+        self.assertEqual(self.open(), [])
+        shutil.rmtree(self.out / "evals")
+        self.assertEqual(self.open(), ["AUDIT"])
+        self.audited()
+        write_text(self.out / "AUDIT.md", "All is well.")
+        self.assertEqual(self.open(), ["AUDIT"], "nobody writes it by hand")
+
+
+class Exam(ExamCase):
     def test_questions_are_checked(self):
         self.assertIn("2 keys wait for a second reader", exam.check(self.ws)[0])
         self.keys()
@@ -534,7 +667,7 @@ class Exam(Built):
         self.put(self.qs)
         exam.sheet(self.ws)
         for name in ("answers-a.md", "answers-b.md"):
-            os.utime(self.ws.exam / name, (1, 1))
+            os.utime(self.ws.exam / name)  # copied or touched, and still the old answers
         with self.assertRaisesRegex(ForgeError, "older"):
             exam.score(self.ws, None)
         (self.ws.exam / "locked.json").unlink()
@@ -583,15 +716,28 @@ class Exam(Built):
         self.assertTrue(audit.examined(self.ws, self.out))
         audit.audit(self.ws, self.out)
         self.assertTrue(audit.examined(self.ws, self.out), "writing the audit is not an edit of the expert")
-        later = (self.ws.exam / "locked.json").stat().st_mtime + 5
-        os.utime(self.out / "README.md", (later, later))
-        self.assertTrue(audit.examined(self.ws, self.out), "the expert never reads its README")
-        self.assertIn("gain +50%", (self.out / "AUDIT.md").read_text())
+        write_text(self.out / "README.md", "mine")
         later = (self.ws.exam / "locked.json").stat().st_mtime + 5
         os.utime(self.out / "agents/pg-expert.md", (later, later))
-        self.assertFalse(audit.examined(self.ws, self.out))
-        audit.audit(self.ws, self.out)
-        self.assertIn("changed after its exam", (self.out / "AUDIT.md").read_text())
+        self.assertTrue(audit.examined(self.ws, self.out), "the expert never reads its README, and a touched file has not changed")
+        self.assertIn("gain +50%", (self.out / "AUDIT.md").read_text())
+        agent, ref = self.out / "agents/pg-expert.md", self.out / "skills/tune-vacuum/references/vacuum.md"
+        for path in (agent, ref):
+            text = path.read_text()
+            write_text(path, text + "More.\n")
+            os.utime(path, (1, 1))
+            self.assertFalse(audit.examined(self.ws, self.out))
+            path.unlink()
+            self.assertFalse(audit.examined(self.ws, self.out), "a deleted file leaves no time behind (TRDD-7PZB8CUL)")
+            audit.audit(self.ws, self.out)
+            self.assertIn("The score of the exam does not count: not about the files as they are now.", (self.out / "AUDIT.md").read_text())
+            write_text(path, text)
+            self.assertTrue(audit.examined(self.ws, self.out), "it is again what was examined")
+        exam.sheet(self.ws)
+        self.assertTrue(audit.examined(self.ws, self.out), "the same plugin and the same questions")
+        write_text(agent, agent.read_text() + "More.\n")
+        exam.sheet(self.ws)
+        self.assertFalse(audit.examined(self.ws, self.out), "the pass is of the plugin before, and nobody has answered yet")
 
     def test_a_number_without_evidence_cannot_be_demanded(self):
         self.put([{**self.qs[0], "must": ["wait 45 minutes"]}, self.qs[1]])
@@ -724,7 +870,7 @@ class Exam(Built):
         self.assertIsNone(marks)
         self.assertIn("disagree on 1 answers: start one forge-grader with model sonnet", text)
         sheet, = (self.ws.exam / "grading").glob("split-*.md")
-        self.assertIn("A wrong answer by b.", sheet.read_text())
+        self.assertIn("A wrong answer by b", sheet.read_text())
         self.assertNotIn("A right answer", sheet.read_text())
         block = re.search(r"=== (g\w+)", sheet.read_text()).group(1)
         write_text(sheet.with_suffix(".jsonl"), json.dumps({"block": block, "pass": False}) + "\n")
@@ -800,19 +946,6 @@ class Exam(Built):
         self.assertNotIn(self.out, Path(run[run.index("--output-dir") + 1]).parents, "results hold the keys and must not land in the plugin")
         self.assertIn("--no-publish", run)
 
-    def scored(self):
-        """An exam run by subagents, scored through the command line."""
-        self.graded([True, True], [True, False])
-        self.score_again()
-
-    def score_again(self):
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(cli.main(["-w", str(self.ws.root), "exam-score", *BY]), 0)
-
-    def audited(self):
-        audit.audit(self.ws, self.out)
-        return (self.out / "AUDIT.md").read_text()
-
     def test_the_audit_names_the_conditions_and_every_hand_out(self):
         draft.assemble(self.ws, False)
         self.assertNotIn("## Exam", self.audited())
@@ -836,7 +969,6 @@ class Exam(Built):
         self.assertIn("| 2 | 2 | 0 of 1 |", text, "refusing a foreign question says nothing about the baseline")
         exam.sheet(self.ws)
         with contextlib.redirect_stderr(io.StringIO()):
-            os.utime(self.ws.exam / "answers-a.md", (1, 1))
             self.assertEqual(cli.main(["-w", str(self.ws.root), "exam-score", *BY]), 2)
         text = self.audited()
         self.assertIn("Results of hand-out 1. A later hand-out has no valid score.", text)
@@ -1113,10 +1245,9 @@ class Practice(Built):
         self.assertNotIn(str(self.tmp), text)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(run(phrases, tasks), 0)
-        self.assertNotIn("changed after its practice", read())
-        later = (self.ws.exam / "try-cases.json").stat().st_mtime + 5
-        os.utime(self.out / "skills/tune-vacuum/SKILL.md", (later, later))
-        self.assertIn("The plugin was changed after its practice", read())
+        self.assertNotIn("result of the practice does not count", read())
+        write_text(self.out / "skills/tune-vacuum/SKILL.md", "Another skill.")
+        self.assertIn("The result of the practice does not count: not about the files as they are now.", read())
 
     def test_results_reach_the_audit(self):
         self.put()
@@ -1148,6 +1279,7 @@ class FieldExam(Built):
 
     def setUp(self):
         super().setUp()
+        draft.assemble(self.ws, False)
         row = read_jsonl(self.ws.sources_db)[0]
         write_text(self.ws.sources_db, json.dumps({**row, "kind": "official"}) + "\n")
         write_text(self.ws.exam / "questions.jsonl", "".join(json.dumps(
@@ -1381,10 +1513,8 @@ class Outside(ForgeCase):
 
     def test_a_changed_plugin_is_checked_again(self):
         self.run_cli("check-plugin")
-        later = time.time() + 60
-        for name, seen in ((".git/index", False), ("forge/run/map.tsv", False), ("skills/forge/SKILL.md", True)):
+        for name, seen in ((".git/index", False), ("forge/run/map.tsv", False), (".DS_Store", False), ("skills/forge/SKILL.md", True)):
             write_text(self.plug / name, "x")
-            os.utime(self.plug / name, (later, later))
             self.assertEqual("NEXT CHECK" in self.run_cli("status")[1], seen, name)
 
     def test_text_that_steers_and_links_that_lead_out_are_named(self):

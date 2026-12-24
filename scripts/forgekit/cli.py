@@ -5,7 +5,8 @@ import sys
 from pathlib import Path
 
 from . import audit, digest, draft, exam, ingest, practice, sources, validate
-from .core import ForgeError, checked, find_workspace
+from .core import ForgeError, find_workspace
+from .state import checked
 
 
 def meta_of(a):

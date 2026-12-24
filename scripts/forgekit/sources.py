@@ -24,6 +24,7 @@ from .convert import DOCUMENTS as DOC_EXT, READABLE, WESTERN, encoding, not_west
 from .core import (NAME, ForgeError, short_hash, frontmatter, plugin_name, read_json, read_jsonl, tokens, write_json,
                    write_jsonl, write_text)
 from .licence import detect, licence_file, parts, reuse_mode
+from .state import content
 
 # Authority, highest first. DIGEST and MERGE rank conflicting claims by it.
 RANK = {"official": 9, "standard": 9, "changelog": 8, "book": 7, "paper": 7, "guide": 6, "skill": 5, "agent": 5,
@@ -218,7 +219,7 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
             raise ForgeError(f"{origin}: no usable file found")
         row = {"sid": sid, "origin": origin, "kind": known.get("kind") or guess_kind(src), "title": known.get("title") or Path(src).name,
                "date": known.get("date", ""), "version": known.get("version", ""), "license": licence, "reuse": reuse,
-               "files": copied, "added": time.strftime("%Y-%m-%d")}
+               "files": copied, "content": content(fresh), "added": time.strftime("%Y-%m-%d")}
         stricter = {k: v for k, v in parts(src, licence).items() if not any(f"{k}/".startswith(a) for a, _ in skipped if a.endswith("/"))}
         if stricter:
             row["parts"] = stricter

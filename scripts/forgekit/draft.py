@@ -1,10 +1,10 @@
 """Assemble the plugin from merged topics and drafts, tie the drafts to evidence, and enforce source licences on the output."""
 import re
-import time
 from collections import defaultdict
 
 from .core import (ALONE, ANSWER, NAME, RUN, ForgeError, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, runs, short_hash, terms, weight, write_json, write_text)
 from .digest import CITE, IDENTIFIER, firm_ids, in_corpus, open_questions, paragraphs, standing, unconfirmed, unfounded_numbers
+from .state import made
 
 TODO = "TODO-FORGE"
 MIN_COPY = 20  # words in a row that count as copying from a summarize-only source
@@ -201,13 +201,27 @@ def rendered(ws, plan):
 
 def corpus_date(ws):
     """The day the corpus was read, not today: it is what the expert knows, and a rerun must not change the file."""
-    return time.strftime("%Y-%m-%d", time.localtime(ws.chunks.stat().st_mtime))
+    day = made(ws, "INGEST").get("on")
+    if not day:
+        raise ForgeError("the corpus was read by an earlier version of the forger, or never; run expert-forge ingest")
+    return day
+
+
+def about(ws, plan):
+    """{file: text} of what the plugin says of itself."""
+    manifest = {"name": plan["name"], "version": plan.get("version", "0.1.0"), "description": plan["description"]}
+    if plan.get("author"):
+        manifest["author"] = {"name": plan["author"]}
+    manifest.update(license=plan.get("license", "MIT"), keywords=plan.get("keywords", []))
+    return {".claude-plugin/plugin.json": json_text(manifest), "SOURCES.md": sources_table(ws),
+            "README.md": README.format(name=plan["name"], subject=read_json(ws.brief)["subject"], date=corpus_date(ws), version=plan["version_covered"],
+                                       skills=", ".join(f"`{s['name']}`" for s in plan.get("skills", [])) or "none")}
 
 
 def assemble(ws, force):
     """Drafts are written in `draft/`, with evidence marks. Everything under `out/` is rendered from them and from `merged/`."""
     plan, topics = load_plan(ws)
-    brief, out, drafts = read_json(ws.brief), ws.out / plan["name"], ws.root / "draft"
+    out, drafts = ws.out / plan["name"], ws.root / "draft"
     log_file = ws.root / "assembled.json"
     before = read_json(log_file) if log_file.exists() else {}
     now, kept, unfinished = {}, [], []
@@ -229,12 +243,8 @@ def assemble(ws, force):
         if not put(out, rel, text, rel):
             kept.append(rel)
 
-    date = corpus_date(ws)
-    manifest = {"name": plan["name"], "version": plan.get("version", "0.1.0"), "description": plan["description"]}
-    if plan.get("author"):
-        manifest["author"] = {"name": plan["author"]}
-    manifest.update(license=plan.get("license", "MIT"), keywords=plan.get("keywords", []))
-    publish(".claude-plugin/plugin.json", json_text(manifest))
+    for rel, text in about(ws, plan).items():
+        publish(rel, text)
     trace = ["file\ttopic\tatoms"]
     for rel, skeleton in skeletons(ws, plan, topics).items():
         draft = drafts / rel
@@ -257,9 +267,6 @@ def assemble(ws, force):
             now[rel] = before.get(rel, "")
         else:
             publish(rel, text)
-    publish("README.md", README.format(name=plan["name"], subject=brief["subject"], date=date, version=plan["version_covered"],
-                                       skills=", ".join(f"`{s['name']}`" for s in plan.get("skills", [])) or "none"))
-    publish("SOURCES.md", sources_table(ws))
     write_text(ws.root / "provenance.tsv", "\n".join(trace) + "\n")
     write_json(log_file, now)
     lines = [f"assembled {out}: {len(plan.get('skills', []))} skills, {sum(len(s['topics']) for s in plan.get('skills', []))} references"]
@@ -362,6 +369,8 @@ def check_draft(ws):
         count += found
     out = ws.out / plan["name"]
     stale = [rel for rel, text in rendered(ws, plan).items() if not (out / rel).exists() or (out / rel).read_text(encoding="utf-8") != text]
+    before = read_json(ws.root / "assembled.json") if (ws.root / "assembled.json").exists() else {}
+    stale += [rel for rel, text in about(ws, plan).items() if not (out / rel).exists() or digest_of(out / rel) == before.get(rel) != short_hash(text, 16)]  # these may be edited by hand, but not be out of date
     if stale:  # what ships must be what was checked
         problems.append(f"not the same as draft/ and merged/: {', '.join(stale)}; move hand edits there, then run expert-forge assemble")
     packet = ws.root / "draft-review.md"

@@ -9,9 +9,10 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from . import digest, ingest, sources
-from .core import (ANSWER, NAME, ForgeError, Workspace, append_jsonl, foreign, length, named, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, short_hash, tokens, unproven, write_json, write_text)
+from .core import (ANSWER, NAME, ForgeError, Workspace, append_jsonl, foreign, length, named, norm, odd_lines, output, read_json, read_jsonl, read_map, review_verdicts, short_hash, tokens, unproven, write_json, write_text)
 from .gate import steering
 from .sources import RANK
+from .state import content, made, stamp
 
 PASS_ALL = 0.85   # share of questions the expert must pass
 PASS_TOPIC = 0.6  # floor for each core topic
@@ -333,7 +334,7 @@ def check_cases(ws, result, kind):
 def export(ws, plugin):
     """Hand the exam out as official eval cases. The baseline arm answers the same question without the plugin."""
     refuse_evals(ws)
-    lock(ws, "official evals")  # first: it checks the ids that become folder names
+    lock(ws, "official evals", plugin)  # first: it checks the ids that become folder names
     write_cases(ws, plugin)
     bind(ws, plugin, "exam")
     result, results = shlex.quote(str(ws.exam / "result.json")), shlex.quote(str(ws.exam / "results"))
@@ -596,14 +597,15 @@ def record(ws, event, **more):
     append_jsonl(ws.exam / "history.jsonl", {"event": event, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **more})
 
 
-def lock(ws, way):
-    """Freeze the exam at the moment it is handed out. An exam that fails its check is not handed out."""
+def lock(ws, way, plugin):
+    """Freeze the exam at the moment it is handed out, and remember the plugin it is about. An exam that fails its check is not handed out."""
     text, ok = check(ws)
     if not ok:
         raise ForgeError(f"the exam may not be handed out yet:\n{text}")
     for old in ("scored.json", "exam-cases.json"):
         (ws.exam / old).unlink(missing_ok=True)
     write_json(ws.exam / "locked.json", fingerprints(ws))
+    stamp(ws, "EXAM", plugin, old=[content(p) for p in sorted(ws.exam.glob("answers-*.md"))])
     record(ws, "hand-out", way=way, keys=fingerprints(ws))
 
 
@@ -616,7 +618,8 @@ def check_lock(ws, qs, answered):
     moved = sorted(k for k in locked.keys() | qs.keys() if k not in qs or locked.get(k) != fingerprint(qs[k]))
     if moved:
         raise ForgeError(f"questions or keys changed after the exam was handed out: {' '.join(moved)}; hand it out and answer it again")
-    if answered.stat().st_mtime < path.stat().st_mtime:
+    # A result of `claude plugin eval` comes from outside the workspace, so only its file time can tell.
+    if content(answered) in made(ws, "EXAM").get("old", []) or answered.suffix == ".json" and answered.stat().st_mtime < path.stat().st_mtime:
         raise ForgeError(f"{answered.name} is older than the exam it should answer; collect new answers")
 
 
@@ -827,7 +830,7 @@ def sheet(ws, harmless=None):
     if results:
         raise ForgeError(f"move {results} out of the plugin first: its files hold the answer keys, and the expert reads the plugin folder")
     safe_to_act_on(ws, harmless)
-    lock(ws, "subagents")
+    lock(ws, "subagents", output(ws))
     for evals in ws.out.glob("*/evals"):
         remove_cases(evals, "exam")
     write_text(ws.exam / "sheet.md", "".join(f"## {q['id']}\n" + " ".join(q["question"].split()) + "\n\n" for q in load(ws)))

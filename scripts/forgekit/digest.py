@@ -9,6 +9,7 @@ from collections import Counter, defaultdict
 from .core import (ALONE, ANSWER, NAME, NUMBER, SMALL, ForgeError, append_jsonl, content_words, length, short_hash, longest_run, measures, norm, numbers, read_json, read_jsonl,
                    odd_lines, read_map, review_verdicts, terms, tokens, unproven, unspaced, weight, write_json, write_jsonl, write_text)
 from .sources import RANK
+from .state import stamp
 
 # Order in which a merged topic reads best: what it is, how to decide, what to do, what to avoid, details last.
 TYPES = ["principle", "fact", "decision", "procedure", "rule", "pitfall", "example", "template", "constant"]
@@ -992,6 +993,7 @@ def topic_packets(ws, size):
     if gaps:
         lines.append("GAPS (no knowledge found, add sources or change the map): " + ", ".join(gaps))
     lines += confirm_list(ws)
+    stamp(ws, "TOPICS")
     return "\n".join(lines), not core
 
 

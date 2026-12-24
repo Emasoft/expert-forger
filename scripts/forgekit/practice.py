@@ -12,6 +12,7 @@ from . import digest
 from .core import NAME, ForgeError, length, named, read_json, read_jsonl, read_map, write_json, write_text
 from .draft import load_plan
 from .exam import bind, check_cases, refuse_evals, remove_cases
+from .state import stamp
 
 START = 0.8    # share of phrases that start the right skill, and of near misses that do not
 TASKS = 0.6    # share of tasks done
@@ -133,6 +134,7 @@ def export(ws, plugin):
         return "\n".join([f"practice cases: problems {len(problems)}", *problems[:40], *notes]), False
     write_cases(ws, plugin, plan["name"])
     bind(ws, plugin, "try")
+    stamp(ws, "PRACTICE", plugin)
     kinds = Counter("task" if r["kind"] == "task" else "trigger" for r in rows_of(ws) if not r.get("missing"))
     said = [f"{sum(kinds.values())} cases in {plugin / 'evals'}: {kinds['trigger']} phrases and {kinds['task']} tasks, {kinds['trigger'] + 2 * kinds['task']} agent runs without a judge. Run, then score:"]
     results = []
