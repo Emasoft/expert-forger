@@ -28,7 +28,7 @@ from .licence import detect, licence_file, parts, reuse_mode
 # Authority, highest first. DIGEST and MERGE rank conflicting claims by it.
 RANK = {"official": 9, "standard": 9, "changelog": 8, "book": 7, "paper": 7, "guide": 6, "skill": 5, "agent": 5,
         "repo": 4, "tutorial": 3, "notes": 3, "qa": 2}
-TOOL_DIRS = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", ".idea", ".trashcan", ".janitor", ".Trash", ".Trashes", ".trash"}
+TOOL_DIRS = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", ".idea", ".trashcan", ".janitor"}
 # These names are also ordinary words: a skill or a chapter can be called so. Only a project file beside it makes such a folder build output.
 OUTPUT_DIRS = {"build", "dist", "target"}
 PROJECT_FILES = ("package.json", "pyproject.toml", "setup.py", "Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts", "build.sbt", "CMakeLists.txt", "Makefile", "go.mod")
@@ -351,6 +351,8 @@ def local_items(roots):
                             yield here.name[:-1], here / f, here / f
 
 
+BINS = {".Trash", ".Trashes", ".trash"}
+BEYOND = 10  # skills from outside the usual folders that are shown, also when the usual ones fill the list
 MEASURED = 2000  # files and folders that are counted for the size of a skill: one can lie in a folder with the whole of somebody's downloads
 ANSWER_LIMIT = 500  # files in one answer of lokii 0.2.5, whatever --limit says; it does not tell that there are more
 NOT_HERE = 0x40000000  # SF_DATALESS: the file lies in a cloud, and reading it would fetch it
@@ -370,31 +372,34 @@ def elsewhere(words, usual):
 
     Only lokii is asked, an index of file names on macOS. To search the disk itself would take minutes and slow the machine down.
     """
-    exe, found, cut = shutil.which("lokii"), {}, []
-    for word in words if exe else []:
-        try:
-            r = subprocess.run([exe, "search", "--json", "--online-only", "--match-path", "--limit", str(ANSWER_LIMIT), "--", f"{word} SKILL.md"], capture_output=True, text=True, timeout=20)
+    exe, found, cut, silent = shutil.which("lokii"), {}, [], []
+    if not exe:
+        return [], ["# only the usual folders were searched (lokii is not installed); name others with --root"]
+    for n, word in enumerate(words):
+        try:  # all in lower case: one capital, and lokii looks at the case of every letter
+            r = subprocess.run([exe, "search", "--json", "--online-only", "--match-path", "--limit", str(ANSWER_LIMIT), "--", f"{word} skill.md"], capture_output=True, text=True, timeout=20)
             files = [Path(row["path"]) for row in json.loads(r.stdout)] if not r.returncode else None
         except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError):
             files = None
-        if files is None:
-            exe = None
+        if files is None:  # its app is not running, or hangs: the next question would wait as long
+            silent = words[n:]
             break
         cut += [word] * (len(files) >= ANSWER_LIMIT)
         for f in files:  # the index can be behind the disk, and it matches loosely
             if f.name == "SKILL.md" and all(w in str(f).lower() for w in word.split()) and not any(f.is_relative_to(u) for u in usual) and readable(f):
                 found[f] = None
-    skills = [("skill", f.parent, f) for f in found if not any(p.name not in OUTPUT_DIRS and generated(p) for p in f.parents)]
-    if not exe:
-        return skills, [f"# only the usual folders were searched ({'lokii gave no answer; is its app running?' if shutil.which('lokii') else 'lokii is not installed'}); name others with --root"]
-    return skills, [f"# lokii shows only the first {ANSWER_LIMIT} files for: {', '.join(cut)}; a rarer word finds the rest"] if cut else []
+    skills = [("skill", f.parent, f) for f in found if not BINS & set(f.parts) and not any(p.name not in OUTPUT_DIRS and generated(p) for p in f.parents)]
+    notes = [f"# lokii shows only the first {ANSWER_LIMIT} files for: {', '.join(cut)}; a rarer word finds the rest"] if cut else []
+    if silent:
+        notes.append(f"# lokii gave no answer for: {', '.join(silent)}; is its app running? Without it, name other folders with --root")
+    return skills, notes
 
 
 def discover_local(terms, extra_roots, limit):
     words = [t.lower() for t in terms]
-    seen, rows, usual = set(), [], extra_roots or local_roots()
+    seen, names, near, beyond, usual = set(), set(), [], [], extra_roots or local_roots()
     more, notes = ([], []) if extra_roots else elsewhere(words, [Path(r).expanduser().resolve() for r in usual])
-    for kind, path, doc in itertools.chain(local_items(usual), more):  # of two copies the first counts
+    for rows, (kind, path, doc) in itertools.chain(((near, item) for item in local_items(usual)), ((beyond, item) for item in more)):  # of two copies the first counts
         text = doc.read_text(encoding="utf-8", errors="replace")
         key = short_hash(text, 16)
         if key in seen:
@@ -402,6 +407,8 @@ def discover_local(terms, extra_roots, limit):
         seen.add(key)
         meta, body = frontmatter(text)
         name, desc, low = meta.get("name", path.stem).lower(), meta.get("description", ""), body.lower()
+        if rows is near:
+            names.add(name)
         score = matched = 0
         for w in words:
             pat = re.compile(rf"\b{re.escape(w)}")
@@ -409,22 +416,31 @@ def discover_local(terms, extra_roots, limit):
             score += s
             matched += s > 0
         if matched:
-            rows.append((score * matched / len(words), kind, path, tokens(text), " ".join(desc.split())[:110]))
-    rows.sort(key=lambda r: -r[0])
+            rows.append((score * matched / len(words), kind, path, tokens(text), " ".join(desc.split())[:110], name))
+    near.sort(key=lambda r: -r[0])
+    others = []
+    for row in sorted(beyond, key=lambda r: -r[0]):  # a disk holds many copies and older versions of one skill
+        if row[-1] not in names:
+            names.add(row[-1])
+            others.append(row)
     look = functools.lru_cache(None)(licence_file)
 
-    def shown(score, kind, path, size, desc):
+    def shown(score, kind, path, size, desc, _):
         """Size and licence need a look into other folders, which can be huge: only for what is shown."""
         if path.is_dir():
             inside = [*itertools.islice(path.rglob("*"), MEASURED)]
             size = ("over " if len(inside) == MEASURED else "") + str(sum(f.stat().st_size for f in inside if f.is_file()) // 4)
         return "\t".join([f"{score:.1f}", kind, str(size), detect(path, look), str(path), desc])
 
-    lines = ["score\tkind\ttokens\tlicence\tpath\tdescription"]
-    lines += [shown(*r) for r in rows[:limit]]
-    if len(rows) > limit:
-        lines.append(f"# {len(rows) - limit} more; raise --limit or add a term")
-    return "\n".join([*(lines if rows else ["# no local skill, agent or command matches"]), *notes])
+    lines = ["score\tkind\ttokens\tlicence\tpath\tdescription", *(shown(*r) for r in near[:limit])]
+    if len(near) > limit:
+        lines.append(f"# {len(near) - limit} more; raise --limit or add a term")
+    if others:
+        room = max(limit - len(near), min(limit, BEYOND))
+        lines += ["# outside the usual folders, found by lokii: they may be old copies, or not meant for use", *(shown(*r) for r in others[:room])]
+        rest = [f"{len(others) - room} more outside them"] * (len(others) > room) + [f"{len(beyond) - len(others)} left out, because a skill of the same name is there already"] * (len(beyond) > len(others))
+        lines += [f"# {'; '.join(rest)}"] * bool(rest)
+    return "\n".join([*(lines if near or others else ["# no local skill, agent or command matches"]), *notes])
 
 
 # ---------------------------------------------------------------- GitHub
