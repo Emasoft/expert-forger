@@ -654,6 +654,21 @@ class Record(ExamCase):
         self.assertNotIn("not about the files", told)
         self.assertEqual(self.open(), ["CHECK", "EXAM", "AUDIT"])
 
+    def test_the_audit_names_what_no_statement_stands_behind(self):
+        """TRDD-8RA9B4H9."""
+        self.complete()
+        self.assertNotRegex(self.audited(), "Edited by hand|Written by the forger|Nobody can say")
+        write_text(self.out / "commands/tune.md", "---\ndescription: Tune.\n---\nTune it.")
+        write_text(self.out / "SOURCES.md", "All sources are free.")
+        told = self.audited()
+        self.assertIn("- Written by the forger, without statements as evidence: commands/tune.md", told)
+        self.assertIn("- Edited by hand after it was generated: SOURCES.md. No check compares it with the statements.", told)
+        self.assertEqual(told.count("Written by the forger"), 1)
+        write_text(self.ref, self.ref.read_text() + "\nUse 0.5 instead.\n")
+        code, text = self.cli("check-plugin")
+        self.assertEqual(code, 1)
+        self.assertIn("not the same as draft/ and merged/: skills/tune-vacuum/references/vacuum.md", text)
+
     def test_a_check_of_another_folder_says_nothing_about_this_plugin(self):
         """TRDD-4ROCVGAY."""
         self.complete()

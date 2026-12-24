@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .core import ForgeError, foreign, opening, output, plugin_name, read_json, read_jsonl, read_map, write_json, write_text  # noqa: F401 - cli asks here for `output`
 from .digest import OUT, across, check_atoms, check_merge, compared, firm_ids, halves, high_drops, no_news, open_questions, over_ceiling, pending, settled_across, standing, to_confirm, unconfirmed, unfounded, unpacked
-from .draft import check_draft, check_overlap, copied_runs, restricted
+from .draft import beside_the_run, check_draft, check_overlap, copied_runs, restricted
 from .exam import field_gaps, field_rows, no_field, report as exam_report, ship_cases
 from .gate import steering
 from .sources import UNKNOWN
@@ -321,6 +321,13 @@ def audit(ws, plugin):
     gaps += [f"- Left out of {r['title']}: {'; '.join(out[:20])}" + (f"; and {len(out) - 20} more" if len(out) > 20 else "") for r in src for out in [[x for x in r.get("left_out", []) if not x.endswith("made by a tool")]] if out]
     gaps += [f"- Out of scope by choice: {r['pattern']}: {r['reason']}" for r in read_jsonl(ws.scope)]
     gaps += unchecked(now, EXPECTED)
+    try:
+        edited, added = beside_the_run(ws, plugin)
+    except (ForgeError, OSError) as e:
+        gaps.append(f"- Nobody can say which files of the plugin come from the run: {type(e).__name__}. The plan or a draft is missing or wrong.")
+    else:
+        gaps += [f"- Edited by hand after it was generated: {rel}. No check compares it with the statements." for rel in edited]
+        gaps += [f"- Written by the forger, without statements as evidence: {rel}" for rel in added]
     aliases = read_json(ws.aliases) if ws.aliases.exists() else {}
     gaps += [f"- Proposed topic left out as outside the field: {k.removeprefix('new:')}" for k, v in aliases.items() if v == OUT]
     gaps += exam_gaps(ws, plugin)

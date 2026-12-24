@@ -25,7 +25,7 @@ INPUTS = {"check-atoms": (*CORPUS, "aliases.json", "packets", "atoms", "atoms.js
           "exam-practice": ("exam/practice.jsonl",)}
 OF_PLUGIN = ("validate", "check-draft", "check-overlap", "skill-scanner", "steering")  # these look at the plugin too, without AUDIT.md and the exam cases, which `audit` adds after them
 TOLD = (*CORPUS, "AUDIT.md", "ingest-report.jsonl", "left-runs.jsonl", "aliases.json", "packets", "atoms.jsonl", "merged", "across.tsv", "accepted.jsonl", "rejected.jsonl", "given-up.jsonl", "ceilings.jsonl", "scope.jsonl",
-        "loops.json", "exam/questions.jsonl", "exam/field.jsonl", "exam/no-field.txt", "exam/history.jsonl", "exam/harmless.json", "exam/scored.json", "exam/locked.json")  # what the audit repeats, besides the results
+        "plan.json", "draft", "loops.json", "exam/questions.jsonl", "exam/field.jsonl", "exam/no-field.txt", "exam/history.jsonl", "exam/harmless.json", "exam/scored.json", "exam/locked.json")  # what the audit repeats, besides the results
 
 
 def content(*places, aside=()):

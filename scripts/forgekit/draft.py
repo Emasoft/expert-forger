@@ -422,6 +422,15 @@ def check_draft(ws):
     return "\n".join(lines), not problems and not todo
 
 
+def beside_the_run(ws, out):
+    """(generated files that were edited by hand, files that no step wrote): no check compares these with the statements. LICENSE is asked for, and the audit writes AUDIT.md and the exam cases."""
+    plan = load_plan(ws)[0]
+    plain, texts = about(ws, plan), rendered(ws, plan)
+    files = {str(p.relative_to(out)) for p in out.rglob("*") if p.is_file() and p.name != ".DS_Store"}
+    return (sorted(rel for rel, text in plain.items() if rel in files and (out / rel).read_text(encoding="utf-8", errors="replace") != text),
+            sorted(rel for rel in files if rel not in {*plain, *texts, "LICENSE", "AUDIT.md"} and not rel.startswith("evals/")))
+
+
 def json_text(value):
     import json
     return json.dumps(value, indent=2, ensure_ascii=False) + "\n"
