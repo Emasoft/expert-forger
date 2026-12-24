@@ -31,7 +31,7 @@ def build():
     cmd("discover-local", "rank installed skills, agents and commands", ("terms", {"nargs": "+"}), ("--root", {"action": "append"}), ("--limit", {"type": int, "default": 25}))
     cmd("discover-github", "search GitHub repositories and SKILL.md files", ("terms", {"nargs": "+"}), ("--limit", {"type": int, "default": 15}))
     cmd("add", "add a file, folder or URL", ("target", {}), meta=True)
-    cmd("add-github", "add a repository or one folder of it", ("repo", {}), ("--path", {}), ("--include", {"action": "append", "help": "glob; default: documents and skill folders"}), meta=True)
+    cmd("add-github", "add a repository or one folder of it", ("repo", {}), ("--path", {}), ("--include", {"action": "append", "help": "glob, for example 'docs/**/*.md'; default: documents and skill folders"}), meta=True)
     cmd("skip", "record a source that cannot be used", ("origin_url", {}), ("reason", {}))
     cmd("remove", "remove a source", ("sid", {}))
     cmd("trust", "keep passages of a source that the gate withholds, with a label", ("sid", {}))
@@ -154,6 +154,9 @@ def main(argv=None):
         text, ok = run(args)
     except ForgeError as e:
         print(f"error: {runnable(str(e), args.workspace)}", file=sys.stderr)
+        return 2
+    except OSError as e:  # no permission, no room: nothing that a list of calls would explain
+        print(f"error: {e}", file=sys.stderr)
         return 2
     print(runnable(text, args.workspace) if args.cmd in ("status", "init", "exam-export", "exam-practice") else text)
     return 0 if ok else 1

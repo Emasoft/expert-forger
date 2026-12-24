@@ -34,7 +34,6 @@ OUTPUT_DIRS = {"build", "dist", "target"}
 PROJECT_FILES = ("package.json", "pyproject.toml", "setup.py", "Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts", "build.sbt", "CMakeLists.txt", "Makefile", "go.mod")
 SECRET_FILES = (".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*", ".netrc", ".npmrc",
                 "credentials*.json", "*.keychain*")
-DOC_EXT = {".md", ".mdx", ".markdown", ".rst", ".txt", ".adoc", ".ipynb", ".pdf", ".epub", ".docx", ".html", ".htm"}
 CODE_HOMES = {"scripts", "hooks", "references", "examples", "templates", "assets", "agents", "commands", "skills", "rules"}
 MAX_FILE = 200 * 1024 * 1024
 MAX_URL = 60 * 1024 * 1024
@@ -80,9 +79,12 @@ def examinable(target):
 # ---------------------------------------------------------------- copying
 
 def wanted(rel, include):
-    """In a repository keep documents everywhere, and code only where it is part of a skill or a plugin."""
+    """In a repository keep documents everywhere, and code only where it is part of a skill or a plugin.
+
+    In a pattern `*` also stands for `/`, and `**/` for no folder too.
+    """
     if include:
-        return any(fnmatch.fnmatch(str(rel), g) for g in include)
+        return any(fnmatch.fnmatch(str(rel), p) for g in include for p in (g, g.replace("**/", "")))
     return rel.suffix.lower() in DOC_EXT or bool(CODE_HOMES & set(rel.parts[:-1]))
 
 
@@ -100,6 +102,9 @@ def generated(folder):
     return f"build output beside {beside}, {sum(f.suffix.lower() in DOC_EXT for f in folder.rglob('*'))} documents in it"
 
 
+CLOSED = "cannot be read"
+
+
 def copy_in(src, dst, include=None, everything=True):
     """Copy regular files only. A symlink in an untrusted repository can point at any private file on this machine.
 
@@ -114,11 +119,15 @@ def copy_in(src, dst, include=None, everything=True):
         shutil.copyfile(src, dst / src.name)
         return 1, skipped
     left, into = [], dst.parent.resolve()
-    for folder, dirs, files in os.walk(src, followlinks=False):
+
+    def closed(error):
+        left.append((f"{Path(error.filename).relative_to(src)}/", CLOSED))
+
+    for folder, dirs, files in os.walk(src, onerror=closed, followlinks=False):
         kept = []
         for name in sorted(dirs):
             d = Path(folder) / name
-            why = "symlink" if d.is_symlink() else "this copy goes there" if d.resolve() == into else generated(d)
+            why = "symlink" if d.is_symlink() else CLOSED if not os.access(d, os.R_OK | os.X_OK) else "this copy goes there" if d.resolve() == into else generated(d)
             if why:
                 if name not in (".git", ".hg", ".svn"):  # the history of a project is no part of it that somebody could miss
                     (tools if name in TOOL_DIRS else left).append((f"{d.relative_to(src)}/", why))
@@ -132,9 +141,11 @@ def copy_in(src, dst, include=None, everything=True):
                 skipped.append((str(rel), "symlink"))
             elif any(fnmatch.fnmatch(name, g) for g in SECRET_FILES):
                 skipped.append((str(rel), "may hold credentials"))
+            elif not os.access(f, os.R_OK):
+                skipped.append((str(rel), CLOSED))
             elif f.stat().st_size > MAX_FILE:
                 skipped.append((str(rel), "over 200 MB"))
-            elif everything or wanted(rel, include):
+            elif everything and not include or wanted(rel, include):
                 (dst / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(f, dst / rel)
                 copied += 1
@@ -244,6 +255,8 @@ def add(ws, target, meta):
     path = Path(target).expanduser()
     if not path.exists():
         raise ForgeError(f"{target} not found")
+    if not os.access(path, os.R_OK):
+        raise ForgeError(f"{path.name} {CLOSED}")
     return register(ws, path, meta.get("origin") or str(path.resolve()), meta)
 
 

@@ -841,6 +841,74 @@ class Collecting(ForgeCase):
                 self.assertIn("only the usual folders were searched (lokii is not installed)", discover([]))
 
 
+class Copying(ForgeCase):
+    """What is taken from a folder, a repository or an address, and what is said about the rest."""
+
+    def files(self):
+        return sorted(str(f.relative_to(self.ws.sources)).partition("/")[2] for f in self.ws.sources.rglob("*") if f.is_file())
+
+    def test_a_file_that_may_not_be_read_does_not_stop_the_others(self):
+        for name in ("a.md", "locked.md", "shut/b.md"):
+            write_text(self.tmp / "in" / name, f"# {name}\n\nText about vacuum.")
+        (self.tmp / "in/locked.md").chmod(0)
+        (self.tmp / "in/shut").chmod(0)
+        self.addCleanup((self.tmp / "in/shut").chmod, 0o755)
+        out = sources.add(self.ws, str(self.tmp / "in"), {})
+        self.assertEqual(self.files(), ["a.md"])
+        for name in ("locked.md", "shut/"):
+            self.assertIn(f"{name} (cannot be read)", out)
+        with self.assertRaisesRegex(ForgeError, "locked.md cannot be read"):
+            sources.add(self.ws, str(self.tmp / "in/locked.md"), {})
+        self.assertEqual(len([*self.ws.sources.iterdir()]), 1, "nothing half done stays")
+
+    def test_patterns_choose_the_files_of_a_repository(self):
+        repo = self.tmp / "repo"
+        for name in ("docs/a.md", "docs/deep/b.md", "x.py", "talk.pptx", "talk.vtt", "page.xhtml", "book.odt", "notes.org", "code.c"):
+            write_text(repo / name, "Text")
+        for include, everything, want in ((["docs/**/*.md"], False, ["docs/a.md", "docs/deep/b.md"]), (["*.py"], True, ["x.py"]),
+                                          (None, False, ["book.odt", "docs/a.md", "docs/deep/b.md", "notes.org", "page.xhtml", "talk.pptx", "talk.vtt"])):
+            shutil.rmtree(self.tmp / "to", ignore_errors=True)
+            sources.copy_in(repo, self.tmp / "to", include, everything)
+            self.assertEqual(sorted(str(f.relative_to(self.tmp / "to")) for f in (self.tmp / "to").rglob("*") if f.is_file()), want)
+        self.assertEqual({e for e in sources.DOC_EXT if e not in convert.READABLE}, set(), "nothing is taken that nobody can read")
+
+    def test_the_type_of_a_page_comes_from_the_server(self):
+        for path, kind, want in (("docs/release-17.2", "text/plain", ".txt"), ("page", "application/xhtml+xml", ".html"), ("a/README.md", "text/plain", ".md"), ("x", "text/x-rst", ".txt"),
+                                 ("talk", "application/vnd.openxmlformats-officedocument.presentationml.presentation", ".pptx"), ("setup.py", "application/octet-stream", ".py"), ("v1.2", "application/octet-stream", ".txt")):
+            head = Message()
+            head["Content-Type"] = kind
+            reply = mock.MagicMock(headers=head)
+            reply.__enter__.return_value = reply
+            reply.read.return_value = b"Text"
+            with mock.patch.object(sources, "check_public"), mock.patch.object(sources.urllib.request, "build_opener") as opener:
+                opener.return_value.open.return_value = reply
+                sources.add(self.ws, f"https://example.org/{path}", {})
+            self.assertEqual(Path(self.files()[0]).suffix, want, path)
+            sources.remove(self.ws, read_jsonl(self.ws.sources_db)[0]["sid"])
+
+    def test_a_source_without_its_files_is_a_gap(self):
+        self.add("a.md", "# A\n\nText about vacuum.")
+        self.add("b.md", "# B\n\nText about indexes.")
+        gone = read_jsonl(self.ws.sources_db)[0]["sid"]
+        shutil.rmtree(self.ws.sources / gone)
+        out = self.ingest()[0]
+        self.assertIn("files read 1/2", out)
+        self.assertRegex(out, f"GAP {gone}/.*: missing its copy is gone; add the source again")
+
+    def test_signs_make_a_difference(self):
+        """Text without its signs was compared, so of two opposite rules one was dropped as a copy."""
+        long = "Restart the worker when lag {} 10 and retries {} 0 in the last hour."
+        self.add("a.md", "# A\n\n" + long.format(">", "!=") + "\n")
+        self.add("b.md", "# A\n\n" + long.format("<", "==") + "\n")
+        self.add("c.md", "# A\n\n\n" + long.format(">", "!=").replace("when lag", "when\nlag") + "\n")
+        chunks = self.ingest()[1]
+        self.assertEqual(["<" in c["text"] for c in chunks], [False, True])
+        self.assertEqual(len(chunks[0]["also"]), 1, "another line break makes no other text")
+        self.add("d.md", "# A\n\n" + long.format(">", "!=") + "\n\n" + "x " * 380 + "\n\n# A\n\n" + long.format("<", "==") + "\n\n" + "y " * 380)
+        ids = [c["id"] for c in self.ingest(limit=200)[1]]
+        self.assertEqual(len(ids), len(set(ids)))
+
+
 class Folders(ForgeCase):
     """A skill or a chapter can be called build, dist or target (TRDD-RR49KCTK)."""
 

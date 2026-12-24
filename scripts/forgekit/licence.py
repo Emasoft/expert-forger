@@ -49,6 +49,14 @@ def reuse_mode(licence):
     return "verbatim" if any(all(p in QUOTABLE for p in choice) for choice in names(licence)) else "summarize"
 
 
+def words_of(f):
+    """The text of a file, or nothing if it may not be read: a licence that nobody can read is an unknown one."""
+    try:
+        return f.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return ""
+
+
 def licence_file(folder):
     """The licence of a LICENSE file directly in this folder: its name, "unknown" if nobody can tell, "" without a file."""
     try:
@@ -58,7 +66,7 @@ def licence_file(folder):
         return ""
     for f in files:
         if f.is_file():
-            head = f.read_text(encoding="utf-8-sig", errors="replace")[:3000]
+            head = words_of(f)[:3000]
             return next((name for name, pat in TEXTS if re.search(pat, head, re.I)), "unknown")
     return ""
 
@@ -73,7 +81,7 @@ def detect(path, look=licence_file):
     own = path / "SKILL.md" if path.is_dir() else path
     folder = path if path.is_dir() else path.parent
     if own.is_file() and own.suffix.lower() == ".md":
-        field = frontmatter(own.read_text(encoding="utf-8-sig", errors="replace"))[0].get("license", "")
+        field = frontmatter(words_of(own))[0].get("license", "")
         if field:
             mode, known = reuse_mode(field), [k for choice in names(field) for k in choice]
             if mode == "forbidden":
