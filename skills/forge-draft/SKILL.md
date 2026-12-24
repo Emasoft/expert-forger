@@ -30,6 +30,7 @@ Write `plan.json` in the workspace:
 - One skill per task a user brings, not per book chapter. 3 to 8 skills. Each merged topic goes into one skill; `assemble` refuses a plan that loses one.
 - A small corpus (merged topics under about 4,000 tokens together) needs no skills: list the topics in `agent_topics`.
 - `tools`: `Skill` always, or the agent cannot open its own skills. Add only what the tasks need: Bash to run diagnostics, Write and Edit to change files.
+- `version_covered`: only numbers that a source (title, version or year), a statement or the subject gives as a version; `assemble` refuses others. If a source lacks its version, add it again with `--version`, or say in words what the plugin covers.
 - Descriptions decide whether anything is ever loaded. Say what it does, then `Use for` with the words, symptoms and error texts users type. Two skills must not share a phrase. Under 400 characters.
 
 ```bash

@@ -56,8 +56,10 @@ class Atoms(ForgeCase):
         for wrong in (["17"], "7" * 61):
             self.assertIn("'version' must be a short text", self.rejected(version=wrong))
         self.assertIn("version not in the chunk", self.rejected(version="17"))
-        sources.add(self.ws, str(self.tmp / "in/pg.md"), {"version": "16 to 17"})
-        for right in ("17", 17, "latest", None):  # the BEGIN line of the chunk gives it
+        sources.add(self.ws, str(self.tmp / "in/pg.md"), {"version": "16 to 17", "date": "2025-06-18"})
+        self.assertIn("version not in the chunk", self.rejected(version="18"), "the day of a date is no version")
+        (self.ws.root / "rejected.jsonl").unlink()
+        for right in ("17", 17, "2025", "latest", None):  # the BEGIN line of the chunk gives it
             self.write(self.atom(version=right))
             self.assertEqual(len(digest.check_atoms(self.ws)[0].split("version not")), 1)
             self.assertEqual(read_jsonl(self.ws.atoms)[0]["version"], str(right or ""))

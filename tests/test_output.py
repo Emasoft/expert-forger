@@ -28,7 +28,7 @@ class Built(ForgeCase):
 
     def setUp(self):
         super().setUp()
-        self.add("book.md", BOOK, license=self.licence, version="16 to 17")
+        self.add("book.md", BOOK, license=self.licence, version="16 to 17", date="2026-12-23")
         c = self.ingest()[1][0]
         self.packets()
         write_text(self.ws.atom_files / "p001.jsonl", json.dumps(
@@ -137,7 +137,7 @@ class Assembly(Built):
             draft.assemble(self.ws, False)
 
     def test_bad_plans_are_refused(self):
-        for change, why in (({"version_covered": "17, 500ms and 7777"}, "version_covered names 500, 7777, which no source"), ({"skills": [{**self.plan["skills"][0], "name": "../../x"}]}, "kebab-case"),
+        for change, why in (({"version_covered": "17, 500ms and 7777"}, "version_covered names 500, 7777, which no source"), ({"version_covered": "12"}, "version_covered names 12,"), ({"skills": [{**self.plan["skills"][0], "name": "../../x"}]}, "kebab-case"),
                             ({"tools": "Read, Grep"}, "must contain Skill"), ({"skills": []}, "would be lost")):
             write_json(self.ws.plan, {**self.plan, **change})
             with self.assertRaisesRegex(ForgeError, why):
@@ -296,6 +296,11 @@ class DraftEvidence(Built):
         self.assertTrue(ok, text)
         for f in self.out.rglob("*.md"):
             self.assertNotIn("<!--", f.read_text(), f)
+
+    def test_the_day_of_a_source_is_no_version(self):
+        write_json(self.ws.plan, {**self.plan, "version_covered": "17 (pages of 2026-12-23)"})
+        self.assertIn("numbers without evidence: 12", self.write("Say that release 12 is covered. <!-- method -->")[0])
+        self.assertNotIn("numbers", self.write("Say that release 17 of 2026 is covered. <!-- method -->")[0])
 
     def test_unsupported_text_fails(self):
         a = f"<!-- a:{self.atom} -->"

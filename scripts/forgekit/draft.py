@@ -3,7 +3,7 @@ import re
 from collections import defaultdict
 
 from .core import (ALONE, ANSWER, NAME, NUMBER, RUN, ForgeError, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, runs, short_hash, terms, weight, write_json, write_text)
-from .digest import CITE, IDENTIFIER, firm_ids, in_corpus, open_questions, paragraphs, standing, unconfirmed, unfounded_numbers
+from .digest import CITE, IDENTIFIER, firm_ids, in_corpus, open_questions, paragraphs, standing, unconfirmed, unfounded_numbers, versions_of
 from .state import made
 
 TODO = "TODO-FORGE"
@@ -105,12 +105,21 @@ def plan_shape(plan):
     return out + [f"skill {n}: topics must be a list of texts" for n, s in enumerate(skills, 1) if not texts(s.get("topics", []))]
 
 
-def unknown_versions(ws, covered):
-    """Numbers of `version_covered` that the run knows nothing about. The version of a source or a statement, a date, and the subject count; 3 is known from 3.7."""
-    told = [json_text(read_json(ws.brief)), *(f"{s.get('title')} {s.get('version')} {s.get('date')}" for s in read_jsonl(ws.sources_db) if not s.get("skip")), *(str(a.get("version") or "") for a in read_jsonl(ws.atoms))]
+def versions_covered(ws, plan):
+    """`version_covered` without the day on which a source was read, as in "3.x (pages of 2026-12-23)": 12 and 23 are no versions."""
+    text = str(plan.get("version_covered", ""))
+    for day in {str(s.get("date")) for s in read_jsonl(ws.sources_db) if re.fullmatch(r"\d{4}-\d\d(-\d\d)?", str(s.get("date")))}:
+        text = re.sub(rf"(?<![\d-]){day}(?![\d-])", day[:4], text)
+    return text
+
+
+def unknown_versions(ws, plan):
+    """Numbers of `version_covered` that the run knows nothing about. Title, version and year of a source, the version of a statement and the subject count; 3 is known from 3.7."""
+    brief = read_json(ws.brief)
+    told = [f"{brief.get('subject')} {brief.get('audience')} {brief.get('tasks')}", *(versions_of(s) for s in read_jsonl(ws.sources_db) if not s.get("skip")), *(str(a.get("version") or "") for a in read_jsonl(ws.atoms))]
     parts = [n.split(".") for text in told for n in NUMBER.findall(text)]
     known = {".".join(p[:k]) for p in parts for k in range(1, len(p) + 1)}
-    return sorted({n for n in NUMBER.findall(str(covered)) if n not in known})
+    return sorted({n for n in NUMBER.findall(versions_covered(ws, plan)) if n not in known})
 
 
 def load_plan(ws):
@@ -125,7 +134,7 @@ def load_plan(ws):
     for k in ("description", "version_covered"):
         if not str(plan.get(k, "")).strip():
             problems.append(f"{k} is missing")
-    strange = unknown_versions(ws, plan.get("version_covered", ""))
+    strange = unknown_versions(ws, plan)
     if strange:
         problems.append(f"version_covered names {', '.join(strange)}, which no source, no statement and not the subject gives as a version; add the source again with --version, or leave the number out")
     tools = plan.get("tools", "Skill, Read, Grep, Glob")
@@ -350,6 +359,7 @@ def check_draft(ws):
     alive = in_corpus(ws)
     atoms = {i: a for i, a in standing(ws).items() if i in alive}
     own = {plan["name"], *topics, *(t.strip() for t in plan["tools"].split(",")), *(n for s in plan.get("skills", []) for n in (s["name"], f"{plan['name']}:{s['name']}"))}
+    covers = versions_covered(ws, plan)
     verdicts, odd = review_verdicts(ws.root / "draft-review.jsonl")
     problems, todo, count = [], [], 0
     for rel, skeleton in skeletons(ws, plan, topics).items():
@@ -363,7 +373,7 @@ def check_draft(ws):
         for section, body in draft_blocks(text, skeleton):
             found += 1
             where = f"draft/{rel}: '{' '.join(METHOD.sub('', CITE.sub('', body)).split()[:9])}...'"
-            why = evidence_problem(section, body, atoms, own, plan["version_covered"])
+            why = evidence_problem(section, body, atoms, own, covers)
             if why:
                 problems.append(f"{where}: {why}")
                 continue

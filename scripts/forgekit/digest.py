@@ -245,8 +245,12 @@ def in_corpus(ws):
     return {a["id"] for a in read_jsonl(ws.atoms) if a["chunk"] in chunks}
 
 
+def versions_of(source):
+    """What a source says of versions: its title, its version and its year. The month and the day of its date are no versions."""
+    return f"{source.get('title') or ''} {source.get('version') or ''} {''.join(re.findall(r'[0-9]{4}', str(source.get('date') or ''))[:1])}"
+
 def judge_atom(a, chunk, alias, about=""):
-    """Return a reason to reject the atom, or None. The quote and the numbers tie every claim to its source. `about`: title, version and date of that source.
+    """Return a reason to reject the atom, or None. The quote and the numbers tie every claim to its source. `about`: versions_of() that source.
 
     A topic that the map does not have is no reason: the map may have changed, and the statement is as good as before.
     """
@@ -526,7 +530,7 @@ def check_atoms(ws, save=True):
     if not any(ws.atom_files.glob("p*.jsonl")):
         raise ForgeError(f"no atoms yet; workers write {ws.atom_files}/<packet>.jsonl")
     source = functools.lru_cache(None)(lambda cid: flat(chunks[cid]["text"]))
-    about = {s["sid"]: " ".join(str(s.get(k) or "") for k in ("title", "version", "date")) for s in read_jsonl(ws.sources_db)}
+    about = {s["sid"]: versions_of(s) for s in read_jsonl(ws.sources_db)}
     for f in sorted(ws.packets.glob("p*.json")):
         packet = read_json(f)
         mine, gone, rejects, covered = set(packet["chunks"]), set(packet.get("gone", [])), [], set()
