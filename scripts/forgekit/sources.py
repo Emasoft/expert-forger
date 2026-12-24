@@ -20,7 +20,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from .convert import WESTERN, encoding, not_western
+from .convert import DOCUMENTS as DOC_EXT, READABLE, WESTERN, encoding, not_western
 from .core import (NAME, ForgeError, short_hash, frontmatter, plugin_name, read_json, read_jsonl, tokens, write_json,
                    write_jsonl, write_text)
 from .licence import detect, licence_file, parts, reuse_mode
@@ -38,6 +38,9 @@ DOC_EXT = {".md", ".mdx", ".markdown", ".rst", ".txt", ".adoc", ".ipynb", ".pdf"
 CODE_HOMES = {"scripts", "hooks", "references", "examples", "templates", "assets", "agents", "commands", "skills", "rules"}
 MAX_FILE = 200 * 1024 * 1024
 MAX_URL = 60 * 1024 * 1024
+OFFICE = "application/vnd.openxmlformats-officedocument."
+PAGE_TYPES = {"text/html": ".html", "application/xhtml+xml": ".html", "application/pdf": ".pdf", "text/markdown": ".md", "application/epub+zip": ".epub", "application/json": ".json",
+              f"{OFFICE}wordprocessingml.document": ".docx", f"{OFFICE}presentationml.presentation": ".pptx"}
 # What an examination from outside leaves open. The audit repeats it.
 UNKNOWN = "So nobody can say here whether its rules rest on evidence, how well it uses what it was built from, or whether it repeats text that its sources do not allow to copy."
 
@@ -299,8 +302,8 @@ def add_url(ws, url, meta):
     if len(data) > MAX_URL:
         raise ForgeError(f"{url}: over 60 MB")
     stem = re.sub(r"[^A-Za-z0-9]+", "-", urllib.parse.urlsplit(url).netloc + urllib.parse.urlsplit(url).path).strip("-")[:80]
-    ext = {"text/html": ".html", "application/pdf": ".pdf", "text/markdown": ".md", "application/epub+zip": ".epub",
-           "application/json": ".json"}.get(kind, Path(urllib.parse.urlsplit(url).path).suffix or ".txt")
+    end = Path(urllib.parse.urlsplit(url).path).suffix.lower()  # what follows the last dot can be a version
+    ext = PAGE_TYPES.get(kind) or (end if end and end in READABLE else ".txt")
     if named and kind.startswith("text/") and not (named in WESTERN and not_western(data)):  # only the server says it, so it would be lost with the reply
         try:
             data.decode("utf-8")
