@@ -1,10 +1,10 @@
 ---
 trdd-id: LS9NT4X9
 title: Report malformed exam and plan files instead of crashing
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:34:16+0100
-updated: 2026-12-24T22:48:21+0100
+updated: 2026-12-24T23:15:18+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -40,6 +40,7 @@ schema-check rows and plan, raise ForgeError.
 - 2026-12-23T12:34:16+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T22:24:58+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T22:25:17+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-24T23:15:18+0100 — COMPLETE by main-agent@expert-forger. The review of 79b1c7a had no finding.
 
 ## Result
 

@@ -4,7 +4,7 @@ title: Tell sentences full of names from lists of values for the copy limit
 column: ai_review
 status: tasked
 created: 2026-12-24T22:48:41+0100
-updated: 2026-12-24T22:49:19+0100
+updated: 2026-12-24T23:15:15+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -15,7 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-24T22:48:41+0100
-implementation-commits: [9e2d3ba]
+implementation-commits: [9e2d3ba, 65a4063]
 ---
 
 # Tell sentences full of names from lists of values for the copy limit
@@ -40,3 +40,4 @@ Measure on sentences and code of the study documents, and choose the limits by t
 ## Result
 
 9e2d3ba: small words of ten languages from a share of 12 percent, and any text in letters other than Latin. On 4000 English sentences and 2010 pieces of code, 14 to 60 words each, 9.4 percent of the sentences pass as lists (9.8 before) and 32.2 percent of the code for prose (42.5 before). German, French and Russian stand in the test; Spanish and Italian were tried by hand. Other languages than English were not measured on real documents.
+65a4063, after the review: the limit was chosen on the same documents that gave the figures above. On 1500 other documents 7.4 percent of 3000 sentences pass as lists. For prose pass 35.5 percent of 2816 pieces of code, 33.6 of 280 pieces of settings, 27.6 of 1379 groups of table rows with names or sentences, and 15.9 of 264 with values. With the rule before 9e2d3ba the regression test fails. The message of 9e2d3ba names the closed card TRDD-VBQ4PUZ3 instead of this one.
