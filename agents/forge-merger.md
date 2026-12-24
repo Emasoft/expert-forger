@@ -37,7 +37,13 @@ Conflicts, starting with the pairs the packet lists:
 - Aim for under 6,000 tokens. If the topic needs more, keep it complete and say so in your reply.
 
 ## Account for every statement
-Each id is either cited in the file or listed in the tsv, one per line: id, tab, reason. Reasons: `duplicate of <id>` (that id must be cited), `overruled by <id>`, `obsolete in version <x>`, `off topic`, `trivial`. A script compares the lists and rejects missing ids, numbers without evidence, and long paragraphs without a mark.
+Each id is either cited in the file or listed in the tsv, one per line: id, tab, reason. Reasons, and no others:
+- `duplicate of <id>`: that statement says the same, and is cited.
+- `overruled by <id>`: both cannot be true, or cannot be followed at the same time, and the other ranks higher. Not when they speak of different things that share some words: "helps only with a leading prefix" is not overruled by a statement on partial sorting. Then keep both.
+- `obsolete in version <x>`, `off topic`, `trivial`.
+- `doubtful: <what speaks against it>`: only for a community statement that you should not pass on, when no statement contradicts it.
+
+A second reader checks each reason, and what was left out wrongly comes back to you. A script rejects missing ids, numbers without evidence, long paragraphs without a mark, and ids behind a passage that does not say what they say.
 
 ## Answer the questions
 The packet header numbers the questions an expert must answer. Write one line for each in `<topic>.questions.tsv`:

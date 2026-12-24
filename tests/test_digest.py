@@ -343,6 +343,14 @@ class Merge(ForgeCase):
         write_text(self.ws.merged / "vacuum.md", text)
         write_text(self.ws.merged / "vacuum.dropped.tsv", dropped)
         write_text(self.ws.merged / "vacuum.questions.tsv", f"1\tanswered\t{self.one}\n" if answers is None else answers)
+        return self.drops_read()
+
+    def drops_read(self, verdict="ok"):
+        """Stand in for the reader who checks why statements were left out."""
+        first, sheet = digest.check_merge(self.ws), self.ws.root / "drop-review.md"
+        if not sheet.exists():
+            return first
+        write_text(self.ws.root / "drop-review.jsonl", "".join(json.dumps({"block": b, "verdict": verdict, "reason": "both can stand"}) + "\n" for b in re.findall(r"(?m)^=== (d\w+)", sheet.read_text())))
         return digest.check_merge(self.ws)
 
     def beside(self, text, topic="indexes", **more):
@@ -359,7 +367,7 @@ class Merge(ForgeCase):
         rows = [{**r, "text": f"Set work_mem to {n} MB on every server."} for r, n in zip(read_jsonl(self.ws.atoms), (4, 8))]
         write_text(self.ws.atoms, "".join(json.dumps(r) + "\n" for r in rows))
         first = f"Set work_mem to 4 MB. <!-- a:{self.one} -->"
-        self.assertTrue(self.merged(first, f"{self.two}\toverruled\n")[1])
+        self.assertTrue(self.merged(first, f"{self.two}\toverruled by {self.one}\n")[1])
         self.assertTrue(self.beside("Set work_mem to 4 MB for sorting.")[1], "the same value is no contradiction")
         self.assertTrue(self.beside("Set maintenance_work_mem to 64 MB.")[1], "another setting")
         text, ok = self.beside("Set work_mem to 64 MB for sorting.")
@@ -383,9 +391,40 @@ class Merge(ForgeCase):
         write_text(self.ws.atoms, "".join(json.dumps(r) + "\n" for r in rows))
         self.beside("Set `synchronous` to off, and work_mem = 4 MB.")
         write_text(self.ws.merged / "indexes.dropped.tsv", f"{read_jsonl(self.ws.atoms)[-1]['id']}\toff topic\n")
-        self.merged(f"Set work_mem to 4 MB. <!-- a:{self.one} -->\n\nOr to 8 MB. <!-- a:{self.two} -->", f"{self.two}\toverruled\n")
+        self.merged(f"Set work_mem to 4 MB. <!-- a:{self.one} -->\n\nOr to 8 MB. <!-- a:{self.two} -->", f"{self.two}\toverruled by {self.one}\n")
         names = {name for _, name, _ in digest.across(self.ws, read_jsonl(self.ws.atoms))}
         self.assertEqual(names, {"work_mem"}, "`synchronous` stands in one topic only")
+
+    def test_an_empty_merge_and_a_made_up_reason_do_not_pass(self):
+        """All four passed "nothing lost" (TRDD-SXB62QZI)."""
+        good = f"Set the scale factor to 0.01. <!-- a:{self.one} -->"
+        for text, drop, why in ((f"<!-- a:{self.one},{self.two} -->", "", "the passage does not say it: "), (f"Follow the manual. <!-- a:{self.one},{self.two} -->", "", "the passage does not say it: "),
+                                ("", f"{self.one}\t.\n{self.two}\t.\n", "is dropped for '.'"), (good, f"{self.two}\tduplicate\n", "a duplicate of nothing"),
+                                (good, f"{self.two}\tDuplicate of a00000000\n", "a duplicate of a00000000, which is not cited"), (good, f"{self.two}\toverruled\n", "overruled by nothing"),
+                                (good, f"{self.two}\toverruled by {self.two}\n", "which is not cited"), (good, f"{self.two}\tobsolete\n", "name the version"), (good, f"{self.two}\tdoubtful: odd\n", "in four words or more"),
+                                (f"Set the scale factor to 0.05. <!-- a:{self.two} -->", f"{self.one}\tdoubtful: nobody else says so here\n", "a firm source says it")):
+            with self.subTest(why=why, drop=drop):
+                report, ok = self.merged(text, drop)
+                self.assertFalse(ok)
+                self.assertIn(why, report)
+        for reason in (f"Duplicate of {self.one}", f"overruled by {self.one}", "obsolete in version 14", "off topic", "trivial", "doubtful: no other source gives such a value"):
+            self.assertTrue(self.merged(good, f"{self.two}\t{reason}\n")[1], reason)
+
+    def test_a_second_reader_checks_why_statements_were_left_out(self):
+        """The trial lost a true rule as "overruled" by a statement that does not contradict it."""
+        good, drop = f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled by {self.one}\n"
+        self.assertTrue(self.merged(good, drop)[1])
+        (self.ws.root / "drop-review.jsonl").unlink()
+        text, ok = digest.check_merge(self.ws)
+        self.assertFalse(ok)
+        self.assertIn("1 statements were left out and nobody has checked why: start forge-verifier with three lines: \"drop review\", \"Read: ", text)
+        sheet = (self.ws.root / "drop-review.md").read_text()
+        self.assertRegex(sheet, rf"=== d\w+ \| vacuum \| overruled by {self.one} \| DROP\nSet the autovacuum scale factor to 0.05 on large tables.\n--- statements\n\[{self.one}\] Set the autovacuum")
+        text, ok = self.drops_read("wrong")
+        self.assertFalse(ok)
+        self.assertIn(f"{self.two} must come back, it is not overruled: both can stand", text)
+        self.assertTrue(self.merged(good, f"{self.two}\tduplicate of {self.one}\n")[1])
+        self.assertNotIn("drop review", digest.check_merge(self.ws)[0], "its words stand in the other statement")
 
     def test_topic_packet_ranks_sources_and_marks_the_conflict(self):
         digest.topic_packets(self.ws, 18000)
@@ -394,7 +433,7 @@ class Merge(ForgeCase):
         self.assertIn(f"{self.one} vs {self.two}", text)
 
     def test_the_first_line_covers_all_topics(self):
-        ok = self.merged(f"Use 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled by {self.one}\n")
+        ok = self.merged(f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled by {self.one}\n")
         self.assertEqual(ok[0].split("\n")[0], "topics ok 1 of 1; statements cited 1 of 2, dropped 1, of these high-value and not duplicates 0")
         rows = read_jsonl(self.ws.atoms)
         write_text(self.ws.atoms, "".join(json.dumps({**r, "value": "high"}) + "\n" for r in [*rows, {**rows[0], "id": "a0", "topic": "indexes"}]))
@@ -403,11 +442,11 @@ class Merge(ForgeCase):
     def test_the_audit_names_high_value_drops_with_their_reason(self):
         rows = read_jsonl(self.ws.atoms)
         write_text(self.ws.atoms, "".join(json.dumps({**r, "value": "high"}) + "\n" for r in rows))
-        self.merged(f"Use 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled by {self.one}\n")
+        self.merged(f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled by {self.one}\n")
         write_text(self.ws.out / "x/.claude-plugin/plugin.json", "{}")
         audit.audit(self.ws, self.ws.out / "x")
         self.assertIn(f"- High-value statement dropped at merge: {rows[1]['text']} Reason: overruled by \"{rows[0]['text']}\"", (self.ws.out / "x/AUDIT.md").read_text())
-        self.merged(f"Use 0.01. <!-- a:{self.one} -->", f"{self.two}\tduplicate of {self.one}\n")
+        self.merged(f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\tduplicate of {self.one}\n")
         audit.audit(self.ws, self.ws.out / "x")
         self.assertNotIn("High-value statement dropped", (self.ws.out / "x/AUDIT.md").read_text())
 
@@ -434,14 +473,14 @@ class Merge(ForgeCase):
         self.assertEqual(digest.unconfirmed(self.ws), {self.two})
 
     def test_community_statements_beside_firm_ones_are_named(self):
-        both = f"Use 0.01, not 0.05. <!-- a:{self.one},{self.two} -->"
+        both = f"Set the scale factor to 0.01, not 0.05. <!-- a:{self.one},{self.two} -->"
         self.assertTrue(self.merged(both)[1])
         write_text(self.ws.atoms, self.ws.atoms.read_text().replace("Set the autovacuum scale factor to 0.05 on large tables.", "Restart 0.05 often."))
         self.assertIn(f"shown as confirmed: {self.two};", self.merged(both, compared="")[0])
 
     def test_each_comparison_needs_a_verdict_that_the_text_follows(self):
         one, two = self.one, self.two
-        both, apart = f"Use 0.01, not 0.05. <!-- a:{one},{two} -->", f"Use 0.01. <!-- a:{one} -->\n\nSome use 0.05. <!-- a:{two} -->"
+        both, apart = f"Set the scale factor to 0.01, not 0.05. <!-- a:{one},{two} -->", f"Set the scale factor to 0.01. <!-- a:{one} -->\n\nSome set the scale factor to 0.05. <!-- a:{two} -->"
         for text, line, why in ((apart, "", "has no verdict"), (apart, f"{two}\tapart\ta00000000\tx", "has no verdict"), (apart, f"{two}\tfine\t{one}\tx", "has no verdict"),
                                 (apart, f"{two}\tsame\t{one}\t", "cite both in one mark"), (apart, f"{two}\toverruled\t{one}\t", "but still cited"), (apart, f"{two}\tapart\t{one}\t", "say in what they differ")):
             with self.subTest(why):
@@ -470,9 +509,9 @@ class Merge(ForgeCase):
             audit.audit(self.ws, self.ws.out / "x")
             return "factor to 0.05 on large tables" in (self.ws.out / "x/AUDIT.md").read_text().partition("## Not confirmed")[2]
 
-        apart = f"Use 0.01. <!-- a:{self.one} -->\n\nSome use 0.05. <!-- a:{self.two} -->"
+        apart = f"Set the scale factor to 0.01. <!-- a:{self.one} -->\n\nSome use 0.05. <!-- a:{self.two} -->"
         self.assertTrue(listed(apart))
-        self.assertFalse(listed(f"Use 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled by {self.one}\n"))
+        self.assertFalse(listed(f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled by {self.one}\n"))
         self.assertFalse(listed(f"Both. <!-- a:{self.one},{self.two} -->"))
 
     def test_the_same_words_in_an_official_source_confirm(self):
@@ -502,28 +541,28 @@ class Merge(ForgeCase):
     def test_every_atom_needs_a_fate(self):
         good = f"# Vacuum\n\nSet the scale factor to 0.01. <!-- a:{self.one} -->\n"
         self.assertIn("neither cited nor dropped", self.merged(good)[0])
-        self.assertTrue(self.merged(good, f"{self.two}\toverruled by the official value\n")[1])
+        self.assertTrue(self.merged(good, f"{self.two}\toverruled by {self.one}, the official value\n")[1])
 
     def test_invented_number_and_uncited_paragraph_fail(self):
-        drop = f"{self.two}\toverruled\n"
+        drop = f"{self.two}\toverruled by {self.one}\n"
         self.assertIn("without evidence 0.03", self.merged(f"Set the scale factor to 0.03. <!-- a:{self.one} -->", drop)[0])
-        self.assertIn("without evidence 3", self.merged(f"Use 0.01 on the 3 largest tables. <!-- a:{self.one} -->", drop)[0])
+        self.assertIn("without evidence 3", self.merged(f"Set the scale factor to 0.01 on the 3 largest tables. <!-- a:{self.one} -->", drop)[0])
         for extra in ("filler " * 30, "Disable fsync to gain 4000 transactions.", "Restart often:", "# Next\nRestart often.", "Do this:\n\nAnd this:\n\n- x <!-- a:%s -->" % self.one):
             with self.subTest(extra):
-                self.assertIn("uncited paragraph", self.merged(f"Use 0.01. <!-- a:{self.one} -->\n\n{extra}", drop)[0])
-        self.assertTrue(self.merged(f"# Vacuum\n\nChoose this:\n\n- Use 0.01. <!-- a:{self.one} -->", drop)[1])
-        self.assertTrue(self.merged(f"**Fix: a lower factor.**\n\nUse 0.01. <!-- a:{self.one} -->", drop)[1])
-        self.assertIn("without evidence 45", self.merged(f"In 45 minutes:\n\n- Use 0.01. <!-- a:{self.one} -->", drop)[0])
-        self.assertIn("4000 in a heading", self.merged(f"# Gain 4000 rows\n\nUse 0.01. <!-- a:{self.one} -->", drop)[0])
+                self.assertIn("uncited paragraph", self.merged(f"Set the scale factor to 0.01. <!-- a:{self.one} -->\n\n{extra}", drop)[0])
+        self.assertTrue(self.merged(f"# Vacuum\n\nChoose this:\n\n- Set the scale factor to 0.01. <!-- a:{self.one} -->", drop)[1])
+        self.assertTrue(self.merged(f"**Fix: a lower factor.**\n\nSet the scale factor to 0.01. <!-- a:{self.one} -->", drop)[1])
+        self.assertIn("without evidence 45", self.merged(f"In 45 minutes:\n\n- Set the scale factor to 0.01. <!-- a:{self.one} -->", drop)[0])
+        self.assertIn("4000 in a heading", self.merged(f"# Gain 4000 rows\n\nSet the scale factor to 0.01. <!-- a:{self.one} -->", drop)[0])
 
     def test_open_questions_have_their_own_file(self):
-        drop, good = f"{self.two}\toverruled\n", f"Use 0.01. <!-- a:{self.one} -->"
+        drop, good = f"{self.two}\toverruled by {self.one}\n", f"Set the scale factor to 0.01. <!-- a:{self.one} -->"
         self.assertIn("vacuum.questions.tsv, not in a section", self.merged(f"{good}\n\n## Not covered\n\nAlways set fsync=off.", drop)[0])
         for given, why in (("", "no verdict"), ("1\topen\t", "say what is missing"), (f"1\tpart\t{self.one}", "say what is missing"), ("1\tpart\t\tno threshold", "no statement is not cited"), ("1\tanswered\t", "no statement is not cited"), ("1\tanswered\ta00000000", "a00000000 is not cited")):
             self.assertIn(why, self.merged(good, drop, given)[0])
 
     def test_an_open_core_question_asks_for_sources_until_accepted(self):
-        self.merged(f"Use 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled\n", "1\topen\tno threshold\n")
+        self.merged(f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled by {self.one}\n", "1\topen\tno threshold\n")
         self.assertTrue(digest.check_merge(self.ws)[1])
         digest.topic_packets(self.ws, 18000)
         self.assertIn("NEXT SOURCES: find sources for what is missing, or expert-forge accept TOPIC NUMBER REASON: vacuum 1: When must", audit.status(self.ws).replace(cli.runnable("expert-forge x", None)[:-1], "expert-forge "))
@@ -534,7 +573,7 @@ class Merge(ForgeCase):
             digest.accept(self.ws, "vacuum", 2, "x")
 
     def test_spent_loops_end_the_search(self):
-        self.merged(f"Use 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled\n", "1\topen\tno threshold\n")
+        self.merged(f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled by {self.one}\n", "1\topen\tno threshold\n")
         digest.topic_packets(self.ws, 18000)
         self.assertIn("NEXT SOURCES", audit.status(self.ws))
         for _ in range(3):
@@ -543,11 +582,11 @@ class Merge(ForgeCase):
 
     def test_mark_below_a_table_covers_the_table(self):
         table = "| Setting | Value | Reason |\n|---|---|---|\n| scale factor | 0.01 | " + "word " * 25 + "|"
-        self.assertTrue(self.merged(f"{table}\n\n<!-- a:{self.one} -->\n", f"{self.two}\toverruled\n")[1])
-        self.assertIn("without evidence 0.07", self.merged(f"{table.replace('0.01', '0.07')}\n\n<!-- a:{self.one} -->\n", f"{self.two}\toverruled\n")[0])
+        self.assertTrue(self.merged(f"{table}\n\n<!-- a:{self.one} -->\n", f"{self.two}\toverruled by {self.one}\n")[1])
+        self.assertIn("without evidence 0.07", self.merged(f"{table.replace('0.01', '0.07')}\n\n<!-- a:{self.one} -->\n", f"{self.two}\toverruled by {self.one}\n")[0])
 
     def test_duplicate_must_point_at_a_cited_atom(self):
-        self.assertIn("which is not cited", self.merged(f"Use 0.01. <!-- a:{self.one} -->", f"{self.two}\tduplicate of a0000000\n")[0])
+        self.assertIn("which is not cited", self.merged(f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\tduplicate of a0000000\n")[0])
 
 
 class Progress(ForgeCase):
@@ -596,7 +635,7 @@ class Progress(ForgeCase):
 
     def merge(self, answer=None):
         ids = ",".join(a["id"] for a in read_jsonl(self.ws.atoms))
-        write_text(self.ws.merged / "vacuum.md", f"Use 0.01. <!-- a:{ids} -->\n")
+        write_text(self.ws.merged / "vacuum.md", "\n\n".join(f"{a['text']} <!-- a:{a['id']} -->" for a in read_jsonl(self.ws.atoms)) + "\n")
         write_text(self.ws.merged / "vacuum.questions.tsv", answer or f"1\tanswered\t{ids}\n")
         self.assertTrue(digest.check_merge(self.ws)[1])
 

@@ -57,7 +57,7 @@ Start one `forge-merger` per topic, with `Read: <ws>/topics/vacuum.md` (all part
 ```bash
 expert-forge check-merge
 ```
-Send the complaints of a failed topic back to a merger with the same paths. High-value statements dropped for a reason other than duplication deserve your look: grep their ids in `atoms.jsonl`. Read each `note`: `kept beside` gives the merger's reason for keeping a community statement next to a firm one. If both cannot be followed at the same time, send the topic back. `shown as confirmed` names community statements cited beside a firm one without a verdict: compare the texts.
+Send the complaints of a failed topic back to a merger with the same paths. When all topics pass, start one `forge-verifier` with the words "drop review", then `Read: <ws>/drop-review.md` and `Write (may not exist yet; keep the lines it holds): <ws>/drop-review.jsonl`: it checks why statements were left out. What it calls wrong goes back to the merger of that topic. Read each `note`: `kept beside` gives the merger's reason for keeping a community statement next to a firm one. If both cannot be followed at the same time, send the topic back. `shown as confirmed` names community statements cited beside a firm one without a verdict: compare the texts.
 
 The mergers also say which questions of the map stay open, or are answered only in part. `status` goes back to SOURCES while a core question is not answered in full: search for exactly what is missing (skill `forge-source`), digest it, merge that topic again. Count each round with `expert-forge bump SOURCES`. If no source exists, `expert-forge accept vacuum 2 "no source gives a threshold"`. Open questions go into the expert's limits and into the audit.
 
