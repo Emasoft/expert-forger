@@ -1,10 +1,10 @@
 ---
 trdd-id: HN92UDI0
 title: Give the chapters of a PDF without bookmarks their right part and title
-column: todo
-status: tasked
+column: complete
+status: archived
 created: 2026-12-24T13:18:25+0100
-updated: 2026-12-24T13:18:25+0100
+updated: 2026-12-24T14:23:02+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -34,12 +34,18 @@ What was removed was right in both books: 431 lines of two kinds, and 159 page n
 1: a page with CONTENTS among its first lines, or with three or more part and chapter lines, starts no chapter. 2 and 4: join word, number and a title in capitals from the next lines. 3: with parts in the book, parts are level 1 and everything else goes one deeper. 5: remove, look again until nothing changes, and compare letters only.
 
 ## Acceptance
-- [ ] In Planck every part and chapter that the text layer holds has its title, and each chapter stands under its own part
-- [ ] No contents page starts a chapter, and pages 21 to 57 stand under PART I
-- [ ] In the manual the chapters are as before and the two other header lines are gone
-- [ ] No line of content is removed in either book: every removed line is read
-- [ ] Regression tests fail without the fix
+- [x] In Planck every part and chapter that the text layer holds has its title, and each chapter stands under its own part
+- [x] No contents page starts a chapter, and pages 21 to 57 stand under PART I
+- [x] In the manual the chapters are as before and the two other header lines are gone
+- [x] No line of content is removed in either book: every removed line is read
+- [x] Regression tests fail without the fix
 
 ## Approval log
 
 - 2026-12-24T13:18:25+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T13:25:11+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-24T14:23:02+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column dev).
+
+## Notes
+
+- 2026-12-24: Planck has its 4 parts and 14 chapters, each with title and under its part; pages 21 to 57 stand under PART I. The Survival Manual keeps its 23 chapters and loses the two other header lines. Every kind of removed line was read; on the PostgreSQL manual the removed lines are the same as before. Headings there: 1355 right instead of 1298, 25 wrong instead of 77. Report in reports/pdf-ingest/.
