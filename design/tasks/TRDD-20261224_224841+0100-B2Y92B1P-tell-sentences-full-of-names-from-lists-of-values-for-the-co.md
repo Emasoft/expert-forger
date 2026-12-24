@@ -1,0 +1,42 @@
+---
+trdd-id: B2Y92B1P
+title: Tell sentences full of names from lists of values for the copy limit
+column: ai_review
+status: tasked
+created: 2026-12-24T22:48:41+0100
+updated: 2026-12-24T22:49:19+0100
+current-owner: main-agent@expert-forger
+created-by: main-agent@expert-forger
+task-type: bugfix
+min-approval-requirement: none
+assignee: main-agent@expert-forger
+mandate: true
+mandated-by: user
+approved: true
+approval-judge: main-agent@expert-forger
+approval-datetime: 2026-12-24T22:48:41+0100
+implementation-commits: [9e2d3ba]
+---
+
+# Tell sentences full of names from lists of values for the copy limit
+
+## Problem
+Follows the closed card TRDD-VBQ4PUZ3, whose result says that the rule was right on all 19 constants of the finished run. That is wrong: it was right on 18. 'PRAGMA incremental_vacuum(100) reclaims up to 100 pages' is a sentence and passed as a list. The part of the rule for other languages was never measured either.
+
+## Design
+Measure on sentences and code of the study documents, and choose the limits by that.
+
+## Acceptance
+- [x] The sentence above counts as prose, and sentences in German, French, Spanish, Italian and Russian do too
+- [x] The rule is measured on sentences and on code, and the figures stand beside it
+- [x] A regression test fails without the fix and passes with it
+
+## Approval log
+
+- 2026-12-24T22:48:41+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T22:49:06+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-24T22:49:19+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+9e2d3ba: small words of ten languages from a share of 12 percent, and any text in letters other than Latin. On 4000 English sentences and 2010 pieces of code, 14 to 60 words each, 9.4 percent of the sentences pass as lists (9.8 before) and 32.2 percent of the code for prose (42.5 before). German, French and Russian stand in the test; Spanish and Italian were tried by hand. Other languages than English were not measured on real documents.

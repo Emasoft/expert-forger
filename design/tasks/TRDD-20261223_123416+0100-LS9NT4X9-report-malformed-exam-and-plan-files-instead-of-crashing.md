@@ -4,7 +4,7 @@ title: Report malformed exam and plan files instead of crashing
 column: ai_review
 status: tasked
 created: 2026-12-23T12:34:16+0100
-updated: 2026-12-24T22:25:17+0100
+updated: 2026-12-24T22:48:21+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:34:16+0100
 priority: 2
-implementation-commits: [29ef866]
+implementation-commits: [29ef866, 79b1c7a]
 ---
 
 # Report malformed exam and plan files instead of crashing
@@ -44,3 +44,4 @@ schema-check rows and plan, raise ForgeError.
 ## Result
 
 29ef866: the form of plan.json, questions.jsonl, field.jsonl, practice.jsonl and the graders' files is checked where they are read. No document had to change: they describe the right form already. The result files of claude plugin eval are only checked to hold an object.
+79b1c7a, after the review: 'map' and 'key' of field questions are checked where they are read, and a practice prompt in Chinese has a test.

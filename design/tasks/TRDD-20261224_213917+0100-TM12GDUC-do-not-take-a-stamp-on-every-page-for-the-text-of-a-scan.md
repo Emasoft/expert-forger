@@ -1,10 +1,10 @@
 ---
 trdd-id: TM12GDUC
 title: Do not take a stamp on every page for the text of a scan
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-24T21:39:17+0100
-updated: 2026-12-24T21:39:17+0100
+updated: 2026-12-24T22:48:39+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-24T21:39:17+0100
+implementation-commits: [ff2857b]
 ---
 
 # Do not take a stamp on every page for the text of a scan
@@ -26,9 +27,15 @@ Known since TRDD-LTZB0FAW. A scanner writes a line such as 'Scanned by some app'
 Take lines that stand on most pages out before a page is judged.
 
 ## Acceptance
-- [ ] A scan with the same line of three words or more on each page is a gap without OCR, and is read by OCR
-- [ ] A regression test fails without the fix and passes with it
+- [x] A scan with the same line of three words or more on each page is a gap without OCR, and is read by OCR
+- [x] A regression test fails without the fix and passes with it
 
 ## Approval log
 
 - 2026-12-24T21:39:17+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T22:48:27+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-24T22:48:39+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+ff2857b: lines that stand on most pages do not count when a page holds less than 120 characters and the file has pictures. Tried with PDFs made for the test only, not with a real stamped scan. A page with a longer stamp still counts as text.
