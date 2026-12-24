@@ -6,7 +6,7 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 
-from .core import (ANSWER, NAME, NUMBER, ForgeError, append_jsonl, content_words, short_hash, longest_run, measures, norm, numbers, read_json, read_jsonl,
+from .core import (ANSWER, NAME, NUMBER, STOP, ForgeError, append_jsonl, content_words, short_hash, longest_run, measures, norm, numbers, read_json, read_jsonl,
                    odd_lines, read_map, review_verdicts, tokens, unproven, write_json, write_jsonl, write_text)
 from .sources import RANK
 
@@ -256,11 +256,17 @@ def judge_atom(a, chunk, alias):
     extra = unproven(a["text"], chunk["text"])
     if extra:
         return f"numbers not in the chunk: {', '.join(extra)}"
-    if chunk["reuse"] == "summarize" and a["type"] != "constant":
+    if chunk["reuse"] == "summarize" and (a["type"] != "constant" or is_prose(a["text"])):
         run = longest_run(norm(a["text"]).split(), source)
         if run >= COPIED_RUN:
             return f"{run} words in a row copied from a source that allows only a summary; reword"
     return None
+
+
+def is_prose(text):
+    """Whether a text is made of sentences and not of names and values: those have hardly any small words."""
+    words = norm(text).split()
+    return sum(w in STOP for w in words) >= 0.15 * len(words)
 
 
 def flat(text):

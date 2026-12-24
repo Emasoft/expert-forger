@@ -558,6 +558,17 @@ class Restricted(ForgeCase):
         self.assertFalse(digest.check_atoms(self.ws)[1])
         self.assertIn("reword", read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")[0]["why"])
 
+    def test_prose_does_not_pass_as_a_constant(self):
+        """Values may stand as they are, but any sentence could be called a constant (TRDD-VBQ4PUZ3)."""
+        table = "shared_buffers 128MB work_mem 4MB maintenance_work_mem 64MB effective_cache_size 4GB wal_buffers 16MB max_connections 100 random_page_cost 4.0 checkpoint_timeout 5min"
+        prose = "A partial index suits a sparse predicate because it stores only the matching rows and stays small in memory."
+        self.add("book.md", f"# Values\n\n{table}\n\n{prose}", license="All rights reserved")
+        c = self.ingest()[1][0]
+        for text, copied in ((table, False), (prose, True)):
+            a = {"topic": "indexes", "type": "constant", "value": "low", "text": text, "quote": text}
+            self.assertEqual("reword" in (digest.judge_atom(a, c, {}) or ""), copied, text)
+
+
 class Merge(ForgeCase):
     def setUp(self):
         super().setUp()
