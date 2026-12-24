@@ -81,6 +81,8 @@ def detect(path, look=licence_file):
     own = path / "SKILL.md" if path.is_dir() else path
     folder = path if path.is_dir() else path.parent
     if own.is_file() and own.suffix.lower() == ".md":
+        if not os.access(own, os.R_OK):  # it may say that it is closed, whatever stands around it
+            return "unknown"
         field = frontmatter(words_of(own))[0].get("license", "")
         if field:
             mode, known = reuse_mode(field), [k for choice in names(field) for k in choice]

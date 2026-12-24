@@ -861,6 +861,17 @@ class Copying(ForgeCase):
             sources.add(self.ws, str(self.tmp / "in/locked.md"), {})
         self.assertEqual(len([*self.ws.sources.iterdir()]), 1, "nothing half done stays")
 
+    def test_a_licence_that_nobody_can_read_is_unknown(self):
+        """A skill whose own file was closed took the licence of the open repository around it."""
+        write_text(self.tmp / "repo/LICENSE", "MIT License\n\nPermission is hereby granted, free of charge, to any person")
+        write_text(self.tmp / "repo/shut/SKILL.md", "---\nname: x\nlicense: Proprietary\n---\nText")
+        write_text(self.tmp / "repo/shut/more.md", "Text")
+        write_text(self.tmp / "repo/part/LICENSE", "Secret")
+        (self.tmp / "repo/shut/SKILL.md").chmod(0)
+        (self.tmp / "repo/part/LICENSE").chmod(0)
+        self.assertEqual(licence.detect(self.tmp / "repo"), "MIT")
+        self.assertEqual(licence.parts(self.tmp / "repo", "MIT"), {"shut": "unknown", "part": "unknown"})
+
     def test_patterns_choose_the_files_of_a_repository(self):
         repo = self.tmp / "repo"
         for name in ("docs/a.md", "docs/deep/b.md", "x.py", "talk.pptx", "talk.vtt", "page.xhtml", "book.odt", "notes.org", "code.c"):
