@@ -2,14 +2,17 @@
 import contextlib
 import filecmp
 import fnmatch
+import functools
 import hashlib
 import ipaddress
+import itertools
 import json
 import math
 import os
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import tempfile
 import time
@@ -20,12 +23,12 @@ from pathlib import Path
 from .convert import WESTERN, encoding, not_western
 from .core import (NAME, ForgeError, short_hash, frontmatter, plugin_name, read_json, read_jsonl, tokens, write_json,
                    write_jsonl, write_text)
-from .licence import detect, parts, reuse_mode
+from .licence import detect, licence_file, parts, reuse_mode
 
 # Authority, highest first. DIGEST and MERGE rank conflicting claims by it.
 RANK = {"official": 9, "standard": 9, "changelog": 8, "book": 7, "paper": 7, "guide": 6, "skill": 5, "agent": 5,
         "repo": 4, "tutorial": 3, "notes": 3, "qa": 2}
-TOOL_DIRS = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", ".idea", ".trashcan", ".janitor"}
+TOOL_DIRS = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", ".idea", ".trashcan", ".janitor", ".Trash", ".Trashes", ".trash"}
 # These names are also ordinary words: a skill or a chapter can be called so. Only a project file beside it makes such a folder build output.
 OUTPUT_DIRS = {"build", "dist", "target"}
 PROJECT_FILES = ("package.json", "pyproject.toml", "setup.py", "Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts", "build.sbt", "CMakeLists.txt", "Makefile", "go.mod")
@@ -348,10 +351,50 @@ def local_items(roots):
                             yield here.name[:-1], here / f, here / f
 
 
+MEASURED = 2000  # files and folders that are counted for the size of a skill: one can lie in a folder with the whole of somebody's downloads
+ANSWER_LIMIT = 500  # files in one answer of lokii 0.2.5, whatever --limit says; it does not tell that there are more
+NOT_HERE = 0x40000000  # SF_DATALESS: the file lies in a cloud, and reading it would fetch it
+
+
+def readable(f):
+    """Whether a file is there, may be read, and lies on this machine."""
+    try:
+        state = f.stat()
+    except OSError:
+        return False
+    return stat.S_ISREG(state.st_mode) and os.access(f, os.R_OK) and not getattr(state, "st_flags", 0) & NOT_HERE
+
+
+def elsewhere(words, usual):
+    """(skills outside the usual folders with one of the words in their path, notes for the reader).
+
+    Only lokii is asked, an index of file names on macOS. To search the disk itself would take minutes and slow the machine down.
+    """
+    exe, found, cut = shutil.which("lokii"), {}, []
+    for word in words if exe else []:
+        try:
+            r = subprocess.run([exe, "search", "--json", "--online-only", "--match-path", "--limit", str(ANSWER_LIMIT), "--", f"{word} SKILL.md"], capture_output=True, text=True, timeout=20)
+            files = [Path(row["path"]) for row in json.loads(r.stdout)] if not r.returncode else None
+        except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError):
+            files = None
+        if files is None:
+            exe = None
+            break
+        cut += [word] * (len(files) >= ANSWER_LIMIT)
+        for f in files:  # the index can be behind the disk, and it matches loosely
+            if f.name == "SKILL.md" and all(w in str(f).lower() for w in word.split()) and not any(f.is_relative_to(u) for u in usual) and readable(f):
+                found[f] = None
+    skills = [("skill", f.parent, f) for f in found if not any(p.name not in OUTPUT_DIRS and generated(p) for p in f.parents)]
+    if not exe:
+        return skills, [f"# only the usual folders were searched ({'lokii gave no answer; is its app running?' if shutil.which('lokii') else 'lokii is not installed'}); name others with --root"]
+    return skills, [f"# lokii shows only the first {ANSWER_LIMIT} files for: {', '.join(cut)}; a rarer word finds the rest"] if cut else []
+
+
 def discover_local(terms, extra_roots, limit):
     words = [t.lower() for t in terms]
-    seen, rows = set(), []
-    for kind, path, doc in local_items(extra_roots or local_roots()):
+    seen, rows, usual = set(), [], extra_roots or local_roots()
+    more, notes = ([], []) if extra_roots else elsewhere(words, [Path(r).expanduser().resolve() for r in usual])
+    for kind, path, doc in itertools.chain(local_items(usual), more):  # of two copies the first counts
         text = doc.read_text(encoding="utf-8", errors="replace")
         key = short_hash(text, 16)
         if key in seen:
@@ -366,14 +409,22 @@ def discover_local(terms, extra_roots, limit):
             score += s
             matched += s > 0
         if matched:
-            size = sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) // 4 if path.is_dir() else tokens(text)
-            rows.append((score * matched / len(words), kind, size, detect(path), str(path), " ".join(desc.split())[:110]))
+            rows.append((score * matched / len(words), kind, path, tokens(text), " ".join(desc.split())[:110]))
     rows.sort(key=lambda r: -r[0])
+    look = functools.lru_cache(None)(licence_file)
+
+    def shown(score, kind, path, size, desc):
+        """Size and licence need a look into other folders, which can be huge: only for what is shown."""
+        if path.is_dir():
+            inside = [*itertools.islice(path.rglob("*"), MEASURED)]
+            size = ("over " if len(inside) == MEASURED else "") + str(sum(f.stat().st_size for f in inside if f.is_file()) // 4)
+        return "\t".join([f"{score:.1f}", kind, str(size), detect(path, look), str(path), desc])
+
     lines = ["score\tkind\ttokens\tlicence\tpath\tdescription"]
-    lines += ["\t".join([f"{r[0]:.1f}", *map(str, r[1:])]) for r in rows[:limit]]
+    lines += [shown(*r) for r in rows[:limit]]
     if len(rows) > limit:
         lines.append(f"# {len(rows) - limit} more; raise --limit or add a term")
-    return "\n".join(lines if rows else ["# no local skill, agent or command matches"])
+    return "\n".join([*(lines if rows else ["# no local skill, agent or command matches"]), *notes])
 
 
 # ---------------------------------------------------------------- GitHub

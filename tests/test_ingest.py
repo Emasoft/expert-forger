@@ -761,6 +761,52 @@ class Collecting(ForgeCase):
         self.assertIn("pg-tuning", rows[1])
         self.assertIn("other", rows[2])
 
+    def test_a_skill_in_a_huge_folder_is_not_measured_to_the_end(self):
+        write_text(self.tmp / "heap/SKILL.md", "---\nname: heap\ndescription: Tune postgres\n---\n" + "x" * 400)
+        for n in range(30):
+            write_text(self.tmp / f"heap/{n}.md", "x" * 400)
+        size = lambda: sources.discover_local(["postgres"], [self.tmp / "heap"], 5).split("\n")[1].split("\t")[2]  # noqa: E731
+        self.assertEqual(size(), "3111")
+        with mock.patch.object(sources, "MEASURED", 10):
+            self.assertRegex(size(), r"^over \d{3,4}$")
+
+    def test_lokii_finds_skills_outside_the_usual_folders(self):
+        """A stand-in for the program: it writes down what it is asked and gives what the test says."""
+        skill = "---\nname: {}\ndescription: Tune postgres\n---\nText of {}"
+        usual, far = self.tmp / "usual", self.tmp / "disk"
+        for path, name in ((usual / "known", "known"), (far / "postgres/copy", "known"), (far / "postgres/new", "new"), (far / "postgres/.Trash/old", "old"), (far / "postgres/node_modules/x", "dep")):
+            write_text(path / "SKILL.md", skill.format(name, name))
+        write_text(far / "postgres/SKILL.md.bak", skill.format("backup", "backup"))
+        exe, answer = self.tmp / "bin/lokii", self.tmp / "answer.json"
+        write_text(exe, f'#!/bin/sh\necho "$@" >> "{self.tmp}/asked"\ncat "{answer}"\nexit $(cat "{self.tmp}/code")\n')
+        exe.chmod(0o755)
+
+        def discover(found, code=0, terms=("postgres",)):
+            write_text(answer, found if isinstance(found, str) else json.dumps([{"path": str(f)} for f in found]))
+            write_text(self.tmp / "code", str(code))
+            return sources.discover_local(terms, None, 10)
+
+        with mock.patch.object(sources, "local_roots", return_value=[usual]):
+            with mock.patch.dict(os.environ, PATH=f"{exe.parent}:{os.environ['PATH']}"):
+                out = discover([*far.rglob("SKILL.md*"), usual / "known/SKILL.md", far / "gone/postgres/SKILL.md"])
+                self.assertEqual(sorted(re.findall(r"\S+/(\w+)\tTune", out)), ["known", "new"])
+                self.assertIn(f"{usual}/known", out, "of two copies, the one in a usual folder")
+                self.assertIn("--match-path", (self.tmp / "asked").read_text())
+                self.assertIn("first 500 files for: postgres", discover([far / "postgres/new/SKILL.md"] * 500))
+                write_text(far / "pool/connection/SKILL.md", "---\nname: x\ndescription: Size a connection pool\n---\n")
+                self.assertIn("pool/connection\t", discover(far.rglob("SKILL.md"), terms=("Connection pool",)), "the words of a term can stand apart in the path")
+                (far / "postgres/new/SKILL.md").chmod(0)
+                self.assertIn("known", discover(far.rglob("SKILL.md")), "a file that may not be read costs nothing")
+                for found, code in (("", 2), ("no json", 0), ('{"a": 1}', 0), ("[1]", 0)):
+                    out = discover(found, code)
+                    self.assertIn("known", out)
+                    self.assertIn("only the usual folders were searched", out)
+                (self.tmp / "asked").unlink()
+                sources.discover_local(["postgres"], [usual], 10)
+                self.assertFalse((self.tmp / "asked").exists(), "who names folders wants only those")
+            with mock.patch.object(shutil, "which", return_value=None):
+                self.assertIn("only the usual folders were searched (lokii is not installed)", discover([]))
+
 
 class Folders(ForgeCase):
     """A skill or a chapter can be called build, dist or target (TRDD-RR49KCTK)."""
