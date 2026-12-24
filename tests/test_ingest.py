@@ -402,6 +402,9 @@ class Epub(ForgeCase):
         self.assertEqual(self.book([("1.jpg", "image/jpeg", "i3"), ("2.jpg", "image/jpeg", "i3"), ("3.jpg", "image/jpeg", "i3"), "t.xhtml"], files, spine=[0, 1, 2]),
                          ("In words", ["chapters without text: 2 of 3; pictures are not read"]))
         files["OEBPS/more.xhtml"] = "<p>More</p>"
+        files["OEBPS/note.xhtml"] = "<!-- made by a tool -->"
+        few = self.book([("1.jpg", "image/jpeg", ""), "note.xhtml", "t.xhtml", "more.xhtml", "z.xhtml"], {**files, "OEBPS/z.xhtml": "<p>Z</p>"})[1]
+        self.assertEqual(few, ["chapters without text: 2 of 5; pictures are not read"])
         self.assertEqual(self.book([("1.jpg", "image/jpeg", ""), "t.xhtml", "more.xhtml"], files), ("In words\n\nMore", []))  # a cover is no gap
         with self.assertRaisesRegex(convert.Unreadable, "without text: 2 of 2"):
             self.book([("1.jpg", "image/jpeg", "i1"), ("2.jpg", "image/jpeg", "i0")], files)  # a circle of replacements
@@ -649,6 +652,20 @@ class AddAgain(ForgeCase):
         self.assertNotEqual(after["changed.md"], before["changed.md"])
         write_text(root / "changed.md", "# changed.md\n\nText of changed.md as it is NOW.")
         self.assertIn("read again, files: 1 changed;", sources.add(self.ws, str(root), {}))
+
+    def test_a_list_from_an_older_version_loses_nothing(self):
+        self.add("a.md", "Autovacuum keeps running.", version="16", kind="book")
+        write_text(self.ws.sources_db, json.dumps({k: v for k, v in self.rows()[0].items() if k != "given"}) + "\n")
+        sources.add(self.ws, str(self.tmp / "in/a.md"), {"date": "2026-01-02"})
+        self.assertEqual([self.rows()[0][k] for k in ("version", "kind", "license", "date")], ["16", "book", "MIT", "2026-01-02"])
+
+    def test_a_stricter_statement_in_the_file_is_reported(self):
+        self.add("a/LICENSE", "MIT License\n")
+        write_text(self.tmp / "in/a/a.md", "Autovacuum keeps running.")
+        root = str(self.tmp / "in/a")
+        sources.add(self.ws, root, {"license": "MIT"})
+        write_text(self.tmp / "in/a/LICENSE", "GNU General Public License version 3\n")
+        self.assertIn("but the source itself now says", sources.add(self.ws, root, {}))
 
     def test_a_copy_that_fails_leaves_the_old_one(self):
         self.add("a.md", "Autovacuum keeps running.")

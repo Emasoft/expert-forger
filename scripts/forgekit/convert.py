@@ -184,12 +184,12 @@ def from_epub(path):
                     text, said = decode(z.read(name))
                     texts.append(from_html(text, ({"script", "style"},)) if item.get("media-type") == "image/svg+xml" else from_html(text))
                     notes += [f"{posixpath.basename(name)}: {note}" for note in said]
-    empty = texts.count("")
+    empty = sum(not re.sub(r"(?s)<!--.*?-->", "", t).strip() for t in texts)
     if missing:
         notes.append(f"chapters missing from the file: {len(missing)} ({', '.join(missing[:5])}{' and more' if len(missing) > 5 else ''})")
     if shut:
         notes.append(f"encrypted chapters, not read: {shut}")
-    if empty > len(texts) / 2:
+    if empty > 1 or empty == len(texts) > 0:  # one is the cover
         notes.append(f"chapters without text: {empty} of {len(texts)}; pictures are not read")
     if empty == len(texts):
         raise Unreadable("DRM-protected epub" if shut else "; ".join(notes) or "the epub lists no chapters")

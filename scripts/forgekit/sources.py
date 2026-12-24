@@ -172,7 +172,8 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
     old = next((r for r in same if not r.get("skip")), None)
     sid = old["sid"] if old else "s" + short_hash(origin, 6)
     said = {k: meta[k] for k in GIVEN if meta.get(k)}
-    kept = {k: old[k] for k in old.get("given", ()) if k not in said} if old else {}
+    # A list from before `given` existed does not tell what the user said, so all of it counts.
+    kept = {k: old[k] for k in old.get("given", GIVEN) if k not in said and old.get(k) not in (None, "", "unknown")} if old else {}
     known = {**(found or {}), **kept, **said}
     home, fresh = ws.sources / sid, ws.sources / f"{sid}.new"
 
@@ -181,6 +182,10 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
 
     licence = known.get("license") or detect(src)
     reuse = reuse_mode(licence)
+    own = detect(src) if "license" in kept else "unknown"
+    strictness = ("verbatim", "summarize", "forbidden").index
+    warning = (f"; WARNING: it stays under {licence}, as before, but the source itself now says {own}: if that holds, add it again with --license"
+               if own != "unknown" and strictness(reuse_mode(own)) > strictness(reuse) else "")
     if reuse == "forbidden":
         enter({"sid": sid, "origin": origin, "skip": f"licence: {licence}"})
         shutil.rmtree(home, ignore_errors=True)
@@ -209,7 +214,7 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
                 row["trusted"] = True
             if not files and {**row, "added": ""} == {**old, "added": ""}:
                 return f"{sid} is already in the corpus, and nothing in it has changed ({origin})"
-            news = (f"; read again, files: {files or 'as before'}" + (f"; still as you said before: {', '.join(f'{k} {v}' for k, v in kept.items())}" if kept else "")
+            news = (f"; read again, files: {files or 'as before'}" + (f"; still as you said before: {', '.join(f'{k} {v}' for k, v in kept.items())}" if kept else "") + warning
                     + ("; the gate is on again, because the text you trusted has changed" if old.get("trusted") and files else "") + "; run ingest again")
         shutil.rmtree(home, ignore_errors=True)
         fresh.rename(home)
