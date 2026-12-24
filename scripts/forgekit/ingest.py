@@ -9,10 +9,18 @@ from .core import ForgeError, short_hash, norm, read_jsonl, tokens, write_jsonl
 from .gate import clean
 from .licence import reuse_mode
 
-FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
-HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*$")
+FENCE = re.compile(r"[ \t]*(`{3,}(?=[^`\n]*(?:\n|\Z))|~{3,})")  # a backtick behind the mark means code inside a line
+SETTING = re.compile(r"[\w.$\"'-][^:]*:(?:\s|$)|-\s|#")
+HEADING = re.compile(r"^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$")  # closing signs stand behind a space: "# Programming in C#"
 UNDERLINE = re.compile(r"^(=+|-{3,})\s*$")
 TITLE = 1000  # characters; a longer line is a page without line breaks. The longest heading in 7077 study documents has 633.
+
+
+def front_matter(lines):
+    """Whether settings between two --- lines open the text. A rule above the first heading looks like their start."""
+    end = next((n for n, line in enumerate(lines) if n and line.strip() == "---"), 0) if lines[0].strip() == "---" else 0
+    own = [line for line in lines[1:end] if line.strip() and not line[0].isspace()]  # an indented line belongs to the value above it
+    return any(":" in line for line in own) and all(map(SETTING.match, own))
 
 
 def blocks(text):
@@ -25,7 +33,7 @@ def blocks(text):
         return [("text", 0, body, start)] if body.strip() else []
 
     lines = text.split("\n")
-    in_front = bool(lines and lines[0].strip() == "---")
+    in_front = front_matter(lines)
     for n, raw in enumerate(lines):
         parts = raw.split("\f")
         for k, line in enumerate(parts):

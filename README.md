@@ -40,7 +40,7 @@ Python 3.9 or later; no packages. These are used when present, and reported as g
 | `gh`, `git` | GitHub search and import |
 | `skill-scanner` (Cisco) | security scan of the result; runs locally |
 
-epub, docx, pptx, html, notebooks, subtitles and source code need nothing. Protected (DRM) books are not read.
+Markdown, reStructuredText, epub, docx, pptx, html, notebooks, subtitles and source code need nothing. Protected (DRM) books are not read.
 
 ## Cost
 

@@ -523,6 +523,37 @@ def from_pdf(path, lang="eng", ocr=True):
     return "\f".join(pages), flags
 
 
+# ---------------------------------------------------------------- reStructuredText
+
+RULE = re.compile(r"([=~^\"'`*+#-])\1+\s*$")
+
+
+def rst_headings(text):
+    """Write the titles of reStructuredText as Markdown headings. There a title stands on a line of signs, or between two; the first kind in the file is the top level."""
+    lines, out, kinds, i = text.split("\n"), [], [], 0
+
+    def under(at, title):
+        """The sign of a line that is long enough for the title above it."""
+        rule = lines[at].rstrip() if at < len(lines) and RULE.match(lines[at]) else ""
+        return rule[:1] if title and len(rule) >= min(len(title), 4) else ""
+
+    while i < len(lines):
+        first = not out or not out[-1].strip() or out[-1].startswith("#")  # a title begins a paragraph
+        for lead in (1, 0):
+            title = lines[i + lead].strip() if first and i + lead < len(lines) and (lead or not lines[i][:1].isspace()) else ""
+            sign = under(i + lead + 1, title)
+            if sign and (not lead or lines[i].rstrip() == lines[i + 2].rstrip()):
+                if (sign, lead) not in kinds:
+                    kinds.append((sign, lead))
+                out.append("#" * min(6, kinds.index((sign, lead)) + 1) + " " + title)
+                i += lead + 2
+                break
+        else:
+            out.append(lines[i])
+            i += 1
+    return "\n".join(out)
+
+
 # ---------------------------------------------------------------- dispatch
 
 def convert(path, lang="eng", ocr=True):
@@ -563,6 +594,8 @@ def convert(path, lang="eng", ocr=True):
     if ext in CODE:
         fence = "`" * max(3, 1 + max((len(m) for m in re.findall(r"`+", text)), default=0))
         return f"{fence}{CODE[ext]}\n{text.rstrip()}\n{fence}", []
+    if ext == ".rst" or path.name.lower().endswith(".rst.txt"):
+        return rst_headings(text), []
     if ext in TEXT:
         return text, []
     raise Unreadable(f"no reader for {ext} files")
