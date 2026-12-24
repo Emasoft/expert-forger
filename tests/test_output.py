@@ -395,7 +395,7 @@ class Verdict(unittest.TestCase):
 class Exam(Built):
     def setUp(self):
         super().setUp()
-        self.qs = [{"id": f"q{i}", "topic": "vacuum", "question": f"Which setting do you change for bloat, case {i}?", "must": ["scale factor of 0.01"], "without": ["the user keeps the default"],
+        self.qs = [{"id": f"q{i}", "topic": "vacuum", "question": f"Which setting do you change for bloat, case {i}?", "must": ["scale factor of 0.01"],
                     "must_not": ["run VACUUM FULL every night"], "evidence": [self.atom]} for i in (1, 2)]
         self.put(self.qs)
         self.kind("official")
@@ -536,19 +536,6 @@ class Exam(Built):
             with self.subTest(change):
                 self.put([{**self.qs[0], **change}, self.qs[1]])
                 self.assertIn("q1: question must be a text", exam.check(self.ws)[0])
-
-    def test_each_point_says_what_it_costs_to_leave_it_out(self):
-        """Two right answers of the baseline had failed for lack of a phrase of the source (TRDD-LR1V05AQ)."""
-        for lost in (None, [], ["the user keeps the default", "one too many of them"], ["knows less"], "the user keeps the default", [None]):
-            self.put([{**self.qs[0], "without": lost}, self.qs[1]])
-            text, ok = exam.check(self.ws)
-            self.assertFalse(ok, lost)
-            self.assertIn("q1: 'without' needs one text for each must point", text)
-        self.put(self.qs)
-        exam.check(self.ws)
-        self.assertIn("- must: scale factor of 0.01\n  without it: the user keeps the default\n- must not: run VACUUM FULL every night\n", (self.ws.exam / "key-review.md").read_text())
-        self.graded([True, True], [False, False])
-        self.assertNotIn("without it", "".join(p.read_text() for p in self.ws.exam.glob("grading/*.md")), "a grader judges by the points alone")
 
     def test_no_pass_without_a_baseline(self):
         self.graded([True, True], [])
@@ -1078,7 +1065,7 @@ class FieldExam(Built):
         row = read_jsonl(self.ws.sources_db)[0]
         write_text(self.ws.sources_db, json.dumps({**row, "kind": "official"}) + "\n")
         write_text(self.ws.exam / "questions.jsonl", "".join(json.dumps(
-            {"id": f"q{i}", "topic": "vacuum", "question": f"What do you change, case {i}?", "must": ["scale factor of 0.01"], "without": ["the user keeps the default"], "evidence": [self.atom]}) + "\n" for i in (1, 2)))
+            {"id": f"q{i}", "topic": "vacuum", "question": f"What do you change, case {i}?", "must": ["scale factor of 0.01"], "evidence": [self.atom]}) + "\n" for i in (1, 2)))
 
     def page(self, text=PAGE, name="official.md", **meta):
         write_text(self.tmp / name, text)
@@ -1086,9 +1073,9 @@ class FieldExam(Built):
 
     def field(self, *rows):
         chunk = read_jsonl(exam.key_space(self.ws).chunks)[0]["id"]
-        base = [{"id": "f1", "topic": "vacuum", "map": 1, "question": "Tables grow every night. When do you act?", "must": ["when dead rows grow faster than workers remove them"], "without": ["the user waits far too long"],
+        base = [{"id": "f1", "topic": "vacuum", "map": 1, "question": "Tables grow every night. When do you act?", "must": ["when dead rows grow faster than workers remove them"],
                  "key": [{"chunk": chunk, "quote": "dead rows grow faster than the workers remove them"}]},
-                {"id": "f2", "topic": "indexes", "map": 1, "question": "Few rows match. Which index?", "must": ["a partial index"], "without": ["the user builds a full index"], "key": [{"chunk": chunk, "quote": "A partial index fits a sparse predicate"}]}]
+                {"id": "f2", "topic": "indexes", "map": 1, "question": "Few rows match. Which index?", "must": ["a partial index"], "key": [{"chunk": chunk, "quote": "A partial index fits a sparse predicate"}]}]
         for i, change in enumerate(rows):
             base[i] = {**base[i], **change}
         write_text(self.ws.exam / "field.jsonl", "".join(json.dumps(r) + "\n" for r in base))
@@ -1174,7 +1161,7 @@ class FieldExam(Built):
     def test_the_reader_sees_the_text_around_a_quote(self):
         self.page("# V\n\nA plain VACUUM returns the disk space to the system. That holds only for empty pages at the end of the table.")
         chunk = read_jsonl(exam.key_space(self.ws).chunks)[0]["id"]
-        write_text(self.ws.exam / "field.jsonl", "".join(json.dumps({"id": f"f{i}", "topic": t, "map": 1, "question": "Does it shrink?", "must": ["it does"], "without": ["the user runs a full vacuum"],
+        write_text(self.ws.exam / "field.jsonl", "".join(json.dumps({"id": f"f{i}", "topic": t, "map": 1, "question": "Does it shrink?", "must": ["it does"],
                    "key": [{"chunk": chunk, "quote": "VACUUM returns the disk space to the system"}]}) + "\n" for i, t in enumerate(("vacuum", "indexes"))))
         exam.check(self.ws)
         self.assertIn("only for empty pages at the end", (self.ws.exam / "key-review.md").read_text())
