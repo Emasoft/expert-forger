@@ -512,11 +512,13 @@ def check_atoms(ws, save=True):
         lines.append("proposed topics (add to map.tsv and alias, or: expert-forge alias <new:id> <topic>, or - when out of scope): " + ", ".join(proposed))
     if unknown:
         lines.append("topics that map.tsv does not have; their statements are kept (renamed or misspelled: expert-forge alias <this topic> <topic of the map>; or put the topic back; or - when out of scope): " + ", ".join(unknown))
-    lines += [f"{t} is a topic of map.tsv and also the old name of {alias[t]}, so statements on it go there. Give the topic of the map another id, or end the old name with: expert-forge alias {t} {t}" for t in reused]
+    lines += [f"{t} is a topic of map.tsv and also the old name of {alias[t]}, so statements on both go there. Give the topic of the map another id, or take it out if it is no topic of its own" for t in reused]
     return "\n".join(lines), not bad and not fresh and not reused and not packets and not sheet
 
 
 def alias(ws, new, topic):
+    if new == topic:  # it would take back a rename, and move the finished statements to whatever has the old name now
+        raise ForgeError(f"{topic} cannot stand for itself; a new topic needs an id that no topic had before")
     if topic != OUT and topic not in {t["topic"] for t in read_map(ws)}:
         raise ForgeError(f"{topic} is not in {ws.map.name}")
     table = read_json(ws.aliases) if ws.aliases.exists() else {}

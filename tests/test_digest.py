@@ -159,9 +159,13 @@ class Atoms(ForgeCase):
         text, ok = digest.check_atoms(self.ws)
         self.assertFalse(ok)
         self.assertIn("vacuum is a topic of map.tsv and also the old name of autovacuum", text)
-        digest.alias(self.ws, "vacuum", "vacuum")
-        self.assertTrue(digest.check_atoms(self.ws)[1])
-        self.assertEqual([a["topic"] for a in read_jsonl(self.ws.atoms)], ["vacuum"])
+        self.assertNotIn("alias vacuum vacuum", text)
+        with self.assertRaisesRegex(ForgeError, "cannot stand for itself"):  # the finished statements would move to the new topic
+            digest.alias(self.ws, "vacuum", "vacuum")
+        write_text(self.ws.map, self.ws.map.read_text().replace("\nvacuum\t", "\nmanual-vacuum\t"))
+        text, ok = digest.check_atoms(self.ws)
+        self.assertTrue(ok, text)
+        self.assertEqual([a["topic"] for a in read_jsonl(self.ws.atoms)], ["autovacuum"])
 
     def test_out_of_scope_topic_is_discarded_and_recorded(self):
         self.write(self.atom(topic="new:gossip"))
