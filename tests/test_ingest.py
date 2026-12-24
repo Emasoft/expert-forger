@@ -406,6 +406,12 @@ class Formats(ForgeCase):
             convert.convert(scan)
         text, notes = convert.convert(tiny, ocr=False)
         self.assertEqual(re.findall(r"\w+", text), "Part One Part Two The End".split())
+        subprocess.run(["pdftoppm", "-r", "40", "-jpeg", str(tiny), str(self.tmp / "page")], check=True)
+        make_pdf(self.tmp / "heads.pdf", ["Part One", "Part Two", next(self.tmp.glob("page*.jpg")).read_bytes()])
+        with self.assertRaisesRegex(convert.Unreadable, "hardly any text on any page, and OCR is switched off"):  # short lines above pictures of the text
+            convert.convert(self.tmp / "heads.pdf", ocr=False)
+        with self.assertRaisesRegex(convert.Unreadable, "no data for the language xxx"):
+            convert.convert(self.tmp / "heads.pdf", lang="xxx")
         with self.assertRaises(convert.Unreadable):  # a stamp on each page is not its text
             convert.convert(stamped, ocr=False)
 

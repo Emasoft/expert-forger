@@ -667,6 +667,15 @@ def lacking(lang):
     return [one for one in lang.split("+") if one not in there] if "eng" in there or "osd" in there else []
 
 
+def pictured(path):
+    """Whether a PDF holds pictures, or nobody can tell."""
+    try:
+        r = run(["pdfimages", "-list", str(path)], 60)
+    except (OSError, subprocess.SubprocessError):
+        return True
+    return bool(r.returncode) or len(r.stdout.strip().split("\n")) > 2  # two lines are the head of the list
+
+
 def solid(page):
     """How much stands on a page, layout aside."""
     return len(re.sub(r"\s", "", page))
@@ -914,7 +923,7 @@ def nest_parts(pages):
     if sum(bool(re.search(rf"(?m)^# {PART}\s", p)) for p in pages) < 2:
         return pages
     return [re.sub(rf"(?m)^(?=#{{1,5}} )(?!# (?:{PART}|(?i:appendix|appendice|anhang))\s)", "#", p) for p in pages]
-    return "\n".join(out)
+
 
 def from_pdf(path, lang="eng", ocr=True, cache=None):
     flags = []
@@ -957,8 +966,9 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
         flags.append(f"empty:{len(empty)} of {len(pages)} pages")
     # Pages of one or two words each are a text; the same words on every page are a stamp on a scan.
     own = {re.sub(r"[\W\d]+", " ", p) for p in pages if re.search(r"[^\W\d_]{2,}", p)}
-    if pages and len(empty) == len(pages) and len(own) * 2 <= len(pages):
-        raise Unreadable(problem or "no text on any page, and OCR is " + ("switched off" if not ocr else "not possible: a scanned PDF needs tesseract and pdftoppm" if not tools else "of no help: it found none either"))
+    looked = ocr and tools and not problem  # then OCR has seen the pages, and there is no more on them
+    if pages and len(empty) == len(pages) and (len(own) * 2 <= len(pages) or not looked and pictured(path)):
+        raise Unreadable(problem or ("hardly any" if own else "no") + " text on any page, and OCR is " + ("switched off" if not ocr else "not possible: a scanned PDF needs tesseract and pdftoppm" if not tools else "of no help: it found none either"))
     pages = [plain(p) for p in pages]
     titles, lost, removed = {}, [], Counter()
     try:
