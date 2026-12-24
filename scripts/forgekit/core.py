@@ -226,7 +226,7 @@ def tokens(text):
 def numbers(text):
     """Numbers above ten, wherever they stand. `measures` also reads small ones and units."""
     out = set()
-    for n in NUMBER.findall(text):
+    for n in NUMBER.findall(western(text)):
         if n.isdigit() and int(n) <= 10:
             continue
         out.add(n.replace(",", ""))
@@ -241,22 +241,29 @@ UNITS = {word: unit for unit, words in {
 COUNTS = {word: str(n) for n, word in enumerate("zero one two three four five six seven eight nine ten".split())}
 UNIT = "|".join(sorted(map(re.escape, UNITS), key=len, reverse=True))
 MEASURE = re.compile(rf"(?<![\w.])(?:(\d+(?:[.,:]\d+)*)(?:[ \u00a0-]?({UNIT})(?!\w))?|({'|'.join(COUNTS)})\b(?:[ -]({UNIT})(?!\w))?)", re.I)
-# A digit that names a place in the text, not a quantity: "2. ", "(2)", "2nd", "step 2".
-PLACE = re.compile(rf"(?m)^\s*\d+[.)]\s|\(\d\)|\b\d(?:st|nd|rd|th)\b|\b(?:step|phase|option|case|part|section|chapter|figure) \d(?![\w.]|[ -]?(?:{UNIT})(?!\w))", re.I)
+# A digit that names a place in the text, not a quantity: "2. ", "(2)", "2nd", "step 2". Also a month: 5月 is May, and 5个月 are five months.
+PLACE = re.compile(rf"(?m)^\s*\d+[.)]\s|\(\d\)|(?<!\d)\d\d?月|\b\d(?:st|nd|rd|th)\b|\b(?:step|phase|option|case|part|section|chapter|figure) \d(?![\w.]|[ -]?(?:{UNIT})(?!\w))", re.I)
 
 
 def measures(text):
     """Yield (number, unit or None, whether it was written as a word)."""
-    for digits, unit, word, after in MEASURE.findall(text):
+    for digits, unit, word, after in MEASURE.findall(western(text)):
         yield digits.replace(",", "") or COUNTS[word.lower()], UNITS.get((unit or after).lower()), bool(word)
 
 
 DIGITS = {c: n for n, group in enumerate(("零〇", "一", "二两兩", "三", "四", "五", "六", "七", "八", "九")) for c in group}
 TENS = {"十": 10, "百": 100, "千": 1000, "万": 10 ** 4, "萬": 10 ** 4, "亿": 10 ** 8, "億": 10 ** 8}
-AFTER = {word: unit for unit, words in {"years": "年", "months": "个月 個月 箇月 ヶ月 か月 カ月 月", "weeks": "星期 週間 周 週", "days": "日間 天 日", "h": "小时 小時 時間 钟头", "min": "分钟 分鐘 分間 分",
+AFTER = {word: unit for unit, words in {"years": "周年 週年 年", "months": "个月 個月 箇月 ヶ月 か月 カ月 月", "weeks": "星期 週間 周 週", "days": "日間 天 日", "h": "小时 小時 時間 钟头", "min": "分钟 分鐘 分間 分",
                                         "s": "秒钟 秒", "ms": "毫秒"}.items() for word in words.split()}
 SPELLED = re.compile(rf"(\d+(?:\.\d+)?)?([{''.join([*DIGITS, *TENS])}]+)({'|'.join(sorted(AFTER, key=len, reverse=True))})?")
 
+
+WIDE = str.maketrans("０１２３４５６７８９％．", "0123456789%.")
+COUNTED = re.compile(rf"(?<=\d)[ \u00a0]?({'|'.join(sorted(AFTER.keys() - {'月'}, key=len, reverse=True))})")
+
+def western(text):
+    """The digits of a Chinese or Japanese text as `measures` reads them: 保留５天 becomes 保留 5 days."""
+    return COUNTED.sub(lambda m: f" {AFTER[m[1]]} ", re.sub(r"(?<=[\u3040-\u30ff\u3400-\u9fff])(?=\d)", " ", text.translate(WIDE)))
 
 def spelled(text):
     """(number, unit or None) for numbers in Chinese characters, such as 两千万 and 两个月; large ones also in thousands, millions and billions, as an English text gives them."""

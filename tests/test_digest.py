@@ -715,7 +715,9 @@ class Unspaced(ForgeCase):
             self.assertEqual(unproven(text, source), [], (source, text))
         self.assertEqual(unproven("Send it within 3 months and 45 days.", "两个月内提交"), ["3 months", "45 days"])
         for source, text, lost in (("两个月内提交", "within 2 years", ["2 years"]), ("两个月内提交", "2 GB of it", ["2 GB"]), ("三十分钟之后", "after 30 seconds", ["30 s"]), ("二十四小时", "within 24 hours", []), ("五年", "for 5 years", []), ("三週間以内", "within 3 weeks", []),
-                                   ("百分之十的行", "10% of the rows", []), ("最多五个", "5 GB at most", []), ("超过两千万行", "2 rows", ["2"])):
+                                   ("2个月内提交", "within 2 years", ["2 years"]), ("2 个月内提交", "within 2 months", []), ("保留30天", "30 GB kept", ["30 GB"]), ("30天", "kept for 30 days", []), ("5月3日", "on May 3", []), ("2024年", "since 2024", []), ("within 2 months", "2个月内提交", []),
+                                   ("within 2 months", "2年内提交", ["2 years"]), ("百分之十的行", "10% of the rows", []),
+                                   ("保留5天", "kept for 5 days", []), ("设置为5", "set to 5", []), ("保留３０天，占１０％", "30 days, 10%", []), ("10周年", "after 10 years", []), ("on May 3", "在5月3日", []), ("最多3个", "at most 4", ["4"]), ("最多五个", "5 GB at most", []), ("超过两千万行", "2 rows", ["2"])):
             self.assertEqual(unproven(text, source), lost, (source, text))
         chunk = {"text": "两个月内提交简要说明。其他文件应当在五天之内补交。\n\n表格最多有七页。", "reuse": "verbatim"}
         self.assertIn("7 does not stand beside", digest.doubts({"text": "Send the form within 7 days.", "quote": "两个月内提交简要说明"}, chunk).replace("7 days", "7"))
