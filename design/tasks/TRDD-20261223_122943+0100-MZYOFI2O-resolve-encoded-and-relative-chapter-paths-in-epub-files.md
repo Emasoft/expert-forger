@@ -1,10 +1,10 @@
 ---
 trdd-id: MZYOFI2O
 title: Resolve encoded and relative chapter paths in epub files
-column: dev
+column: ai_review
 status: tasked
 created: 2026-12-23T12:29:43+0100
-updated: 2026-12-24T16:02:46+0100
+updated: 2026-12-24T16:29:00+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:29:43+0100
 priority: 1
+implementation-commits: [5668a18]
 ---
 
 # Resolve encoded and relative chapter paths in epub files
@@ -30,11 +31,18 @@ Repro: href "ch%C3%A9.xhtml" (file ché.xhtml) -> only the other chapter; href "
 urllib.parse.unquote + posixpath.normpath; note every unresolved spine item.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:29:43+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T16:02:46+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-24T16:29:00+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+2026-12-24: addresses are decoded and resolved, also with other upper and lower case or another form of an accent. Missing chapters are named, and a book without any text is a gap. Both reproductions of the card give all chapters now.
+Measured on 47 books (45 samples of the EPUB standard, 2 of Project Gutenberg): 44 give the same letters as before; three picture books change. In two of them JPEG bytes had been read as text, 495198 and 730126 letters. None of the 47 had lost a chapter by its address, so that part rests on tests alone. All six tests fail on the old code, 24 broken variants are caught.
+README says that text inside pictures is read in scanned PDF pages only. No skill or agent file describes the epub reader.
