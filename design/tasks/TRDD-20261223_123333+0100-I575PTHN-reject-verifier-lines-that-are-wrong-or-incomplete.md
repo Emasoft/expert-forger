@@ -1,10 +1,10 @@
 ---
 trdd-id: I575PTHN
 title: Reject verifier lines that are wrong or incomplete
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:33:33+0100
-updated: 2026-12-23T12:33:33+0100
+updated: 2026-12-24T21:19:36+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:33:33+0100
 priority: 2
+implementation-commits: [976f765]
 ---
 
 # Reject verifier lines that are wrong or incomplete
@@ -31,10 +32,16 @@ Consequence: verifier rejections lost.
 reject unknown verdict, missing reason, unknown atom id; count only real removals.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:33:33+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T21:19:18+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-24T21:19:36+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+976f765: a drop with another word, without a reason or with a wrong id is refused and stays open until written correctly. Only real removals are counted.

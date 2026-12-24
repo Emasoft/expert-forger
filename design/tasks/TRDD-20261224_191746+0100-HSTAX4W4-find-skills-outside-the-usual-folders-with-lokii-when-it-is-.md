@@ -4,7 +4,7 @@ title: Find skills outside the usual folders with lokii when it is there
 column: ai_review
 status: tasked
 created: 2026-12-24T19:17:46+0100
-updated: 2026-12-24T20:03:54+0100
+updated: 2026-12-24T21:18:17+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -15,7 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-24T19:17:46+0100
-implementation-commits: [b1cf936, 5ea0155, c3d0072]
+implementation-commits: [b1cf936, 5ea0155, c3d0072, 38810cb]
 ---
 
 # Find skills outside the usual folders with lokii when it is there
@@ -45,3 +45,4 @@ If lokii is on PATH, ask it for each search word together with SKILL.md in the p
 
 b1cf936, 5ea0155: lokii is asked for each word when it is installed and no folder is named. All of 132 skills known to be on disk were in its index. The first try took 7 minutes, because the licence of 211 hits was searched in a folder with 316538 names; now 15 s with a load of about 200 on the machine, most of it the walk through the usual folders. A skill whose path holds none of the words is not found outside them.
 c3d0072, after the review: installed skills first, at least ten others below a line of their own, each name once; words without an answer are named; the question is in lower case, because one capital makes lokii look at the case of every letter. Tried with the question of the plugin on 120 known skills outside the usual folders: 117 found, one answer cut at 500, two test fixtures of a repository not in the index. A new skill was in the index after half a second. One search on 2026-12-24 hit a limit of 60 s after its output was complete, at a load of 300; the cause is unknown, ten others took 11 to 22 s.
+38810cb, after the review: only a listed skill hides one of the same name, and the paths of the hidden ones are given. The sample was repeated in four folder trees without anything from the usual folders: 98 of 99 known skills found, one answer cut at 500.

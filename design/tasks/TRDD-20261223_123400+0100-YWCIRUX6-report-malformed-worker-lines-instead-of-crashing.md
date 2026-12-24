@@ -1,10 +1,10 @@
 ---
 trdd-id: YWCIRUX6
 title: Report malformed worker lines instead of crashing
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:34:00+0100
-updated: 2026-12-23T12:34:00+0100
+updated: 2026-12-24T21:19:08+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:34:00+0100
 priority: 2
+implementation-commits: [976f765]
 ---
 
 # Report malformed worker lines instead of crashing
@@ -30,10 +31,16 @@ medium. Malformed atom lines crash (traceback, exit 1 = "check failed", contract
 type-check chunk/atom as str, reject surrogates, catch decode errors per file.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:34:00+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T21:18:51+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-24T21:19:08+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+976f765: lists for ids, half characters and bytes that are no UTF-8 are refused lines.

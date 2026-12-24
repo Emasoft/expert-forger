@@ -1,10 +1,10 @@
 ---
 trdd-id: 32AVETXL
 title: Refuse a merged topic that has no statements
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:31:35+0100
-updated: 2026-12-24T20:24:29+0100
+updated: 2026-12-24T21:16:25+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -41,7 +41,9 @@ check_merge must fail on every merged/*.md without atoms; load_plan must reject 
 - 2026-12-23T12:31:35+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T20:24:09+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T20:24:29+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-24T21:16:25+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
 5d0219a: assemble refuses a merged topic that cites no statement; check-merge names topics without statements since 2d86519.
+Closed after the review. The last gate run of that day had left out the only test of this card; it runs in every one now.

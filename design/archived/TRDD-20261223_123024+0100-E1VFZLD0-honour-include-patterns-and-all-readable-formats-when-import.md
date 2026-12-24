@@ -1,10 +1,10 @@
 ---
 trdd-id: E1VFZLD0
 title: Honour include patterns and all readable formats when importing from GitHub
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:30:24+0100
-updated: 2026-12-24T20:27:14+0100
+updated: 2026-12-24T21:17:21+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -42,7 +42,9 @@ apply include always; document/implement `**`; align DOC_EXT with convert.
 - 2026-12-23T12:30:24+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T20:26:52+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T20:27:14+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-24T21:17:21+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
 a43dc5a: one list of formats for repositories and ingest; --include always holds; '**/' also stands for no folder. '*' still goes through folders.
+Closed after the review, which asked for no change here. a43dc5a covers SUZCCHBU too.

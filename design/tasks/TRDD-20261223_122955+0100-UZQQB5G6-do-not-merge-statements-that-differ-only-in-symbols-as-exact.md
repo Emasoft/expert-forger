@@ -4,7 +4,7 @@ title: Do not merge statements that differ only in symbols as exact duplicates
 column: ai_review
 status: tasked
 created: 2026-12-23T12:29:55+0100
-updated: 2026-12-24T20:25:30+0100
+updated: 2026-12-24T21:17:58+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:29:55+0100
 priority: 2
-implementation-commits: [fcef6cb]
+implementation-commits: [fcef6cb, ce11ef8]
 ---
 
 # Do not merge statements that differ only in symbols as exact duplicates
@@ -45,3 +45,4 @@ dedup key = whitespace-collapsed raw text.
 ## Result
 
 fcef6cb: sections and statements are told apart by their text with its signs. Two such statements on one section had lost the first in silence. Most ids change, so a run from before must be digested again.
+ce11ef8, after the review: a run from before keeps the ids of all that has not changed. On the finished SQLite run 53 of 53 unchanged sections and their 193 statements kept them; the other 22 sections read differently since then for other reasons. The sentence above, that such a run must be digested again, no longer holds.

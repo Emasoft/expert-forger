@@ -4,7 +4,7 @@ title: Handle unreadable files while a folder is copied
 column: ai_review
 status: tasked
 created: 2026-12-23T12:30:32+0100
-updated: 2026-12-24T20:27:43+0100
+updated: 2026-12-24T21:18:11+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:30:32+0100
 priority: 2
-implementation-commits: [a43dc5a]
+implementation-commits: [a43dc5a, cc214f9]
 ---
 
 # Handle unreadable files while a folder is copied
@@ -44,3 +44,4 @@ per-file try, add to `skipped`; CLI maps OSError to exit 2.
 ## Result
 
 a43dc5a: files and folders that cannot be read are named under left out; a single file is refused in one line; the command ends with 2 on errors of the system.
+cc214f9, after the review: a skill whose own file cannot be read has an unknown licence. Since a43dc5a it took the one of the folder above.
