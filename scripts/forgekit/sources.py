@@ -413,7 +413,7 @@ def elsewhere(words, usual):
 
 def discover_local(terms, extra_roots, limit):
     words = [t.lower() for t in terms]
-    seen, names, near, beyond, usual = set(), set(), [], [], extra_roots or local_roots()
+    seen, near, beyond, usual = set(), [], [], extra_roots or local_roots()
     more, notes = ([], []) if extra_roots else elsewhere(words, [Path(r).expanduser().resolve() for r in usual])
     for rows, (kind, path, doc) in itertools.chain(((near, item) for item in local_items(usual)), ((beyond, item) for item in more)):  # of two copies the first counts
         text = doc.read_text(encoding="utf-8", errors="replace")
@@ -423,8 +423,6 @@ def discover_local(terms, extra_roots, limit):
         seen.add(key)
         meta, body = frontmatter(text)
         name, desc, low = meta.get("name", path.stem).lower(), meta.get("description", ""), body.lower()
-        if rows is near:
-            names.add(name)
         score = matched = 0
         for w in words:
             pat = re.compile(rf"\b{re.escape(w)}")
@@ -434,11 +432,10 @@ def discover_local(terms, extra_roots, limit):
         if matched:
             rows.append((score * matched / len(words), kind, path, tokens(text), " ".join(desc.split())[:110], name))
     near.sort(key=lambda r: -r[0])
-    others = []
+    names, others, same = {r[-1] for r in near if r[1] == "skill"}, [], []
     for row in sorted(beyond, key=lambda r: -r[0]):  # a disk holds many copies and older versions of one skill
-        if row[-1] not in names:
-            names.add(row[-1])
-            others.append(row)
+        (same if row[-1] in names else others).append(row)
+        names.add(row[-1])
     look = functools.lru_cache(None)(licence_file)
 
     def shown(score, kind, path, size, desc, _):
@@ -454,8 +451,9 @@ def discover_local(terms, extra_roots, limit):
     if others:
         room = max(limit - len(near), min(limit, BEYOND))
         lines += ["# outside the usual folders, found by lokii: they may be old copies, or not meant for use", *(shown(*r) for r in others[:room])]
-        rest = [f"{len(others) - room} more outside them"] * (len(others) > room) + [f"{len(beyond) - len(others)} left out, because a skill of the same name is there already"] * (len(beyond) > len(others))
-        lines += [f"# {'; '.join(rest)}"] * bool(rest)
+        lines += [f"# {len(others) - room} more outside them; raise --limit or add a term"] * (len(others) > room)
+    if same:
+        lines.append(f"# {len(same)} left out, because a skill of the same name is listed: {', '.join(str(r[2]) for r in same[:5])}" + (f" and {len(same) - 5} more" if len(same) > 5 else ""))
     return "\n".join([*(lines if near or others else ["# no local skill, agent or command matches"]), *notes])
 
 

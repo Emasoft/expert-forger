@@ -810,6 +810,9 @@ class Collecting(ForgeCase):
                 self.assertIn(f"{usual}/known", out, "of two copies, the one in a usual folder")
                 self.assertIn("--match-path --limit 500 -- postgres skill.md\n", (self.tmp / "asked").read_text(), "one capital, and lokii looks at the case of every letter")
                 write_text(far / "Postgres/older/SKILL.md", skill.format("known", "an older known"))
+                write_text(usual / "agents/n.md", "---\nname: postgres-3\ndescription: Tune postgres\n---\n")  # another kind
+                write_text(usual / "off/SKILL.md", "---\nname: size\ndescription: Bake bread\n---\n")  # no answer to this search
+                write_text(far / "postgres/size/SKILL.md", skill.format("size", "size"))
                 for n in range(30):
                     write_text(far / f"postgres/n{n}/SKILL.md", f"---\nname: postgres-{n % 20}\ndescription: Tune postgres\n---\npostgres {n}")
                 out = discover(far.rglob("SKILL.md"))
@@ -817,7 +820,9 @@ class Collecting(ForgeCase):
                 self.assertIn("/known\t", near, "an installed skill comes first, although others score higher")
                 self.assertNotIn("disk", near)
                 self.assertEqual((beyond.count("\tTune"), "/older" in beyond), (10, False))
-                self.assertIn("# 11 more outside them; 11 left out, because a skill of the same name is there already", beyond)
+                self.assertIn("# 12 more outside them; raise --limit", beyond)
+                self.assertRegex(beyond, r"# 11 left out, because a skill of the same name is listed: (\S+, ){4}\S+ and 6 more\n?")
+                self.assertIn("/older", discover([far / "Postgres/older/SKILL.md"]).split("because a skill of the same name is listed: ")[1])
                 self.assertIn("first 500 files for: postgres", discover([far / "postgres/new/SKILL.md"] * 500))
                 write_text(exe, exe.read_text().replace("\ncat ", '\ncase "$*" in *vacuum*) exit 2;; esac\ncat '))
                 exe.chmod(0o755)
