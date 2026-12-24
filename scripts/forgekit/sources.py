@@ -77,9 +77,11 @@ def wanted(rel, include):
 
 
 def generated(folder):
-    """Why nobody wrote what lies in this folder, or None."""
+    """Why nobody wrote what lies in this folder for a reader, or None."""
     if folder.name in TOOL_DIRS:
         return "made by a tool"
+    if all((folder / name).exists() for name in ("brief.json", "map.tsv", "sources")):  # its corpus is other people's text, its drafts are ours
+        return "the workspace of a run"
     if folder.name == "venv" and (folder / "pyvenv.cfg").exists():
         return "a Python environment"
     beside = next((name for name in PROJECT_FILES if (folder.parent / name).exists()), None) if folder.name in OUTPUT_DIRS else None
@@ -101,12 +103,12 @@ def copy_in(src, dst, include=None, everything=True):
         dst.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst / src.name)
         return 1, skipped
-    left = []
+    left, into = [], dst.parent.resolve()
     for folder, dirs, files in os.walk(src, followlinks=False):
         kept = []
         for name in sorted(dirs):
             d = Path(folder) / name
-            why = "symlink" if d.is_symlink() else generated(d)
+            why = "symlink" if d.is_symlink() else "this copy goes there" if d.resolve() == into else generated(d)
             if why:
                 if name not in (".git", ".hg", ".svn"):  # the history of a project is no part of it that somebody could miss
                     (tools if name in TOOL_DIRS else left).append((f"{d.relative_to(src)}/", why))
