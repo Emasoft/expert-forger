@@ -19,6 +19,8 @@ from .validate import validate
 MAX_LOOPS = 3
 SEVERITY = ("critical", "high", "medium", "low", "info")
 OUTPUT_CHECKS = ("validate", "check-overlap", "skill-scanner")
+EXPECTED = ("check-atoms", "check-merge", "check-draft", *OUTPUT_CHECKS, "exam-check")  # an audit without one of these says so
+FROM_OUTSIDE = ("steering", *OUTPUT_CHECKS, "exam-check")
 
 
 def scanned(plugin):
@@ -223,9 +225,10 @@ def bump(ws, stage):
 
 # ---------------------------------------------------------------- audit
 
-def unchecked(now):
-    """What no check has seen as it is now."""
-    return ([f"- Check is out of date: {row['check']}: {row['stale']}." for kind, row in now.items() if row.get("stale") and kind not in HANDED_OUT]  # the exam and the practice have gaps of their own
+def unchecked(now, expected):
+    """What no check has seen, or not as it is now."""
+    return ([f"- Check never ran: {kind}." for kind in expected if kind not in now]
+            + [f"- Check is out of date: {row['check']}: {row['stale']}." for kind, row in now.items() if row.get("stale") and kind not in HANDED_OUT]  # the exam and the practice have gaps of their own
             + [f"- Check did not run: {row['check']}: {row['detail']}" for row in now.values() if not row.get("stale") and row["exit"] in ("UNAVAILABLE", "TIMEOUT", "SKIPPED")])
 
 
@@ -259,7 +262,7 @@ def audit(ws, plugin):
     out += [f"| {c['check']} | {'STALE' if c.get('stale') else c['exit']} | {c['stale'].capitalize() + '. It said: ' if c.get('stale') else ''}{str(c['detail']).replace('|', '/')} | {c['at'][:16]} |" for c in now.values()]
     out += exam_report(ws)
     if foreign(ws):  # into the workspace: the folder of somebody else's plugin stays as it is
-        gaps = [f"- This plugin was not forged in this run, but examined from outside. The sources it was built from are not at hand. {UNKNOWN}", *unchecked(now), *exam_gaps(ws, plugin)]
+        gaps = [f"- This plugin was not forged in this run, but examined from outside. The sources it was built from are not at hand. {UNKNOWN}", *unchecked(now, FROM_OUTSIDE), *exam_gaps(ws, plugin)]
         write_text(ws.root / "AUDIT.md", "\n".join([*out, "", "## Gaps", "", *gaps, ""]))
         stamp(ws, "AUDIT", plugin)
         return f"{ws.root / 'AUDIT.md'}: {len(now)} checks, {len(gaps)} gaps"
@@ -305,7 +308,7 @@ def audit(ws, plugin):
     gaps += [f"- Source skipped: {r['origin'] if r['origin'].startswith('http') else 'local file'}: {r['skip']}" for r in src if r.get("skip")]
     gaps += [f"- Left out of {r['title']}: {'; '.join(out[:20])}" + (f"; and {len(out) - 20} more" if len(out) > 20 else "") for r in src for out in [[x for x in r.get("left_out", []) if not x.endswith("made by a tool")]] if out]
     gaps += [f"- Out of scope by choice: {r['pattern']}: {r['reason']}" for r in read_jsonl(ws.scope)]
-    gaps += unchecked(now)
+    gaps += unchecked(now, EXPECTED)
     aliases = read_json(ws.aliases) if ws.aliases.exists() else {}
     gaps += [f"- Proposed topic left out as outside the field: {k.removeprefix('new:')}" for k, v in aliases.items() if v == OUT]
     gaps += exam_gaps(ws, plugin)

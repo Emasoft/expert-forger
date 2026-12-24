@@ -617,6 +617,13 @@ class Record(ExamCase):
         self.assertIn("CHECK", self.open())
         self.assertIn("| validate --strict | STALE |", self.audited())
 
+    def test_checks_that_never_ran_are_gaps(self):
+        """TRDD-RY26HTQZ."""
+        self.complete()
+        self.ws.checks.unlink()
+        told = self.audited()
+        for kind in ("check-atoms", "check-merge", "check-draft", "validate", "check-overlap", "skill-scanner", "exam-check"):
+            self.assertIn(f"- Check never ran: {kind}.", told)
 
     def test_a_finding_of_the_scanner_keeps_the_check_open(self):
         """TRDD-Z86LC6A5."""

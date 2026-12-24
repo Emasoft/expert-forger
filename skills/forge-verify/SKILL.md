@@ -75,7 +75,7 @@ Only `gain shown` is a success. With the note `FRAGILE` it hangs on one or two v
 expert-forge audit
 expert-forge check-plugin
 ```
-`AUDIT.md` is generated from recorded results; do not edit its numbers. After a scored exam `audit` also puts its questions and keys into `evals/` of the plugin and names the command that repeats the exam. Report to the user: path, how to load it, check results with exit codes, score and gain, gaps, unavailable tools, your own choices, and what would improve it most.
+`AUDIT.md` is generated from recorded results; do not edit it. A result counts only for the files it looked at: `STALE` and `out of date` name a check whose files have changed since, `never ran` one that is missing. Run these again, then `audit`, until `status` says COMPLETE. After a scored exam `audit` also puts its questions and keys into `evals/` of the plugin and names the command that repeats the exam. Report to the user: path, how to load it, check results with exit codes, score and gain, gaps, unavailable tools, your own choices, and what would improve it most.
 
 ## 6. A plugin that was not forged here
 Only its text is at hand, not what it was built from. That is enough for the checks and for the second part of the exam. It is not enough to say whether its rules rest on evidence, whether it uses its corpus, or whether it copies what it may not. Say this to the user before you start, and again in the report. Say also what the exam costs: with 34 questions it took about 0.7 million tokens in the one run that was measured.
