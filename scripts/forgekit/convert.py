@@ -556,6 +556,23 @@ def rst_headings(text):
 
 # ---------------------------------------------------------------- dispatch
 
+def decode(data):
+    """(text, notes) of a text file. One damaged spot does not make UTF-8 another encoding: read as such, every letter with an accent would be wrong."""
+    wide = data.startswith((b"\xff\xfe", b"\xfe\xff"))
+    code = "utf-16" if wide else "utf-8-sig"
+    try:
+        return data.decode(code), []
+    except UnicodeDecodeError:
+        text = data.decode(code, "replace")
+    lost = text.count("\ufffd")
+    if wide or sum(c > "\x7f" for c in text) > 2 * lost:  # more letters beyond ASCII came out right than wrong
+        return text, [f"damaged characters: {lost}, shown as \ufffd"]
+    try:
+        return data.decode("cp1252"), []
+    except UnicodeDecodeError:
+        return data.decode("latin-1"), []
+
+
 def convert(path, lang="eng", ocr=True):
     """Return (text, flags). Raises Unreadable when the file holds something this machine cannot read."""
     path = Path(path)
@@ -578,24 +595,19 @@ def convert(path, lang="eng", ocr=True):
     data = path.read_bytes()
     if b"\0" in data[:8192] and not data.startswith((b"\xff\xfe", b"\xfe\xff")):
         raise Unreadable("binary file")
-    for enc in ("utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig", "cp1252", "latin-1"):
-        try:
-            text = data.decode(enc)
-            break
-        except UnicodeDecodeError:
-            continue
+    text, notes = decode(data)
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     if ext in (".html", ".htm", ".xhtml"):
-        return from_html(text), []
+        return from_html(text), notes
     if ext == ".ipynb":
-        return from_ipynb(text), []
+        return from_ipynb(text), notes
     if ext in (".srt", ".vtt"):
-        return from_subtitles(text), []
+        return from_subtitles(text), notes
     if ext in CODE:
         fence = "`" * max(3, 1 + max((len(m) for m in re.findall(r"`+", text)), default=0))
-        return f"{fence}{CODE[ext]}\n{text.rstrip()}\n{fence}", []
+        return f"{fence}{CODE[ext]}\n{text.rstrip()}\n{fence}", notes
     if ext == ".rst" or path.name.lower().endswith(".rst.txt"):
-        return rst_headings(text), []
+        return rst_headings(text), notes
     if ext in TEXT:
-        return text, []
+        return text, notes
     raise Unreadable(f"no reader for {ext} files")

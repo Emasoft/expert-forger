@@ -206,6 +206,9 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
             except Exception as e:  # one damaged file must not stop the corpus; it is reported as a gap
                 entry.update(status="unreadable", notes=[f"{type(e).__name__}: {e}"[:200]])
                 continue
+            text, halves = re.subn("[\ud800-\udfff]", "\ufffd", text)  # half a character, as JSON can hold it, cannot be written to a file
+            if halves:
+                entry["notes"] = [*entry["notes"], f"damaged characters: {halves}, shown as \ufffd"]
             text, found = clean(text, s.get("trusted", False))
             gate += [{"sid": s["sid"], "file": rel, **x} for x in found]
             if any(x["action"] == "quarantined" for x in found):

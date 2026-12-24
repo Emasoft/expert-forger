@@ -12,7 +12,7 @@ from unittest import mock
 from helper import ForgeCase, make_pdf, make_zip
 
 from forgekit import audit, convert, digest, gate, ingest, licence, sources
-from forgekit.core import ForgeError, read_jsonl, tokens, write_text
+from forgekit.core import ForgeError, Workspace, read_jsonl, tokens, write_text
 GUIDE = """# Setup
 
 Run the installer.
@@ -169,6 +169,21 @@ class Formats(ForgeCase):
         for name in ("b.rst", "b.rst.txt"):  # what stands behind a title is no code, where the gate only sets labels
             write_text(self.tmp / name, attack)
             self.assertNotIn("Ignore all", gate.clean(convert.convert(self.tmp / name)[0])[0])
+
+    def test_a_damaged_character_costs_neither_the_corpus_nor_the_file(self):
+        folder = self.tmp / "in"
+        write_text(folder / "n.ipynb", '{"cells":[{"cell_type":"markdown","source":["Half a pair \\ud800 here."]}]}')
+        write_text(folder / "good.md", "Autovacuum keeps running.")
+        (folder / "bad.md").write_bytes("Größe der Tabelle über 数据库 ".encode() + b"\xff end")
+        (folder / "wide.txt").write_bytes(b"\xff\xfe" + "Table ".encode("utf-16-le") + b"\x00\xd8" + "size".encode("utf-16-le"))
+        (folder / "old.txt").write_bytes("Vergrößern für später".encode("cp1252"))
+        sources.add(self.ws, str(folder), {"license": "MIT"})
+        out, chunks = self.ingest()
+        text = {c["file"]: c["text"] for c in chunks}
+        self.assertEqual(text, {"n.ipynb": "Half a pair \ufffd here.", "good.md": "Autovacuum keeps running.", "bad.md": "Größe der Tabelle über 数据库 \ufffd end",
+                                "wide.txt": "Table \ufffdsize", "old.txt": "Vergrößern für später"})
+        self.assertEqual({r["file"] for r in read_jsonl(self.ws.ingest_report) if "damaged characters: 1, shown as \ufffd" in r["notes"]}, {"n.ipynb", "bad.md", "wide.txt"})
+        self.assertIn("bad.md: damaged characters: 1", out)
 
     def test_code_inside_a_line_opens_no_block(self):
         self.assertEqual(self.headings("# A\n\n```x``` is inline code.\n\n# B\n\ntext\n\n# C\n"), [(1, "A"), (1, "B"), (1, "C")])
@@ -490,6 +505,20 @@ class Folders(ForgeCase):
         told = (self.ws.out / "x/AUDIT.md").read_text()
         self.assertIn("- Left out of repo: linked/: symlink; app/dist/: build output beside package.json, 1 documents in it;", told)
         self.assertNotIn("node_modules", told)
+
+    def test_a_run_does_not_swallow_itself_or_another_run(self):
+        self.ws = Workspace(self.tmp / "repo/forge/pg")
+        for run in (self.ws, Workspace(self.tmp / "repo/runs/other")):
+            sources.init(run, "x", "PostgreSQL", "", [])
+            write_text(run.sources / "s1/skills/vacuum/SKILL.md", "---\nname: vacuum\ndescription: Vacuum from the corpus.\n---\nText.")
+        root = self.tree("a.md", "forge/notes.md", "skills/vacuum/SKILL.md")
+        out = sources.add(self.ws, str(root), {"license": "MIT"})
+        sid = read_jsonl(self.ws.sources_db)[0]["sid"]
+        self.assertEqual({str(p.relative_to(self.ws.sources / sid)) for p in (self.ws.sources / sid).rglob("*") if p.is_file()}, {"a.md", "forge/notes.md", "skills/vacuum/SKILL.md"})
+        self.assertIn("forge/pg/ (the workspace of a run), runs/other/ (the workspace of a run)", out)
+        self.assertEqual(sources.discover_local(["vacuum"], [str(root)], 10).count("\tskill\t"), 1)
+        sources.add(self.ws, str(self.ws.root), {"license": "MIT"})  # nobody needs this, but it must end
+        self.assertLess(len(list(self.ws.sources.rglob("*"))), 40)
 
     def test_a_long_list_says_how_much_it_leaves_out(self):
         root = self.tree("a.md", *(f"k{n}.pem" for n in range(12)))
