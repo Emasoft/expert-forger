@@ -84,8 +84,8 @@ class Markdown(HTMLParser):
         if tag == "body":
             self.dropped = []  # </head> may be left out
         given = {k: v or "" for k, v in attrs}
-        if tag in ("p", "ul", "ol", "li", "table", "pre", "td", "th") and not self.dropped:
-            self.title = False  # these cannot stand in a title, so it was never closed
+        if tag in ("ul", "ol", "li", "table", "pre", "td", "th") and not self.dropped:
+            self.title = False  # more than a title, whatever stands around it
         beside = tag != "aside" or self.BESIDE.search(" ".join(given.get(k, "") for k in ("class", "id", "role")))
         if tag in self.DROP and beside:
             self.dropped.append(tag)
@@ -94,7 +94,7 @@ class Markdown(HTMLParser):
                 self.dropped.append(tag)
         elif re.fullmatch(r"h[1-6]", tag):
             self.say("\n\n" + "#" * int(tag[1]) + " ")
-            self.title = True
+            self.title = "unclosed" not in given
         elif tag == "pre":
             self.pre.append(tag)
             self.out.append([])
@@ -187,7 +187,18 @@ class Markdown(HTMLParser):
         return "".join(self.out[0])
 
 
+def mark_unclosed(text):
+    """Give each heading that is not closed before the next one an attribute that says so: what follows it is not its title."""
+    marks, out, at = list(re.finditer(r"(?i)<(/?)h[1-6]\b", text)), [], 0
+    for m, after in zip(marks, [*marks[1:], None]):
+        if not m.group(1) and not (after and after.group(1)):
+            out.append(text[at:m.end()] + " unclosed")
+            at = m.end()
+    return "".join(out) + text[at:]
+
+
 def from_html(text, drop=Markdown.DROP):
+    text = mark_unclosed(text)
     while True:
         parser = Markdown()
         parser.DROP = drop
@@ -989,7 +1000,7 @@ def encoding(name):
 def not_western(data):
     """Whether bytes are text in letters that Western European files do not hold: there a letter beyond ASCII stands alone, elsewhere they form whole words.
 
-    Tried with the interface texts of macOS, 40 in a file, each language in its old encodings: 0 of 15697 files in 21 languages with Latin letters were taken for
+    Tried with the interface texts of macOS, 40 in a file, each language in its old encodings: 0 of 15697 files in 21 of them with Latin letters were taken for
     another kind, and 9093 of 9096 in 11 others were found. With 3 texts in a file it was 29 of 209147, and 120560 of 121185.
     """
     high, words = len(re.findall(rb"[\x80-\xff]", data)), sum(len(r) for r in BYTES.findall(data) if len(set(r)) > len(r) // 2)

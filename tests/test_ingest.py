@@ -490,6 +490,11 @@ class Html(unittest.TestCase):
             self.assertTrue(convert.from_html(f"{start}<div>one</div><div>two</div>").endswith("\n\none\n\ntwo"), start)
         self.assertNotIn("Namex", convert.from_html("<pre><h2>Name</h2>x</pre>"))
 
+    def test_a_heading_that_is_never_closed_ends_before_the_next_block(self):
+        self.assertEqual(convert.from_html("<h2>Open<div>one</div><div>two<br>lines</div><H3 id=x>Next</H3><div>c</div><h2>Last<div>d</div>"),
+                         "## Open\n\none\n\ntwo\nlines\n\n### Next\n\nc\n\n## Last\n\nd")
+        self.assertEqual(convert.from_html("<h2><p>In a paragraph</p></h2><div>text</div>"), "##  In a paragraph\n\ntext")
+
     def test_a_table_keeps_its_rows(self):
         self.assertEqual(convert.from_html("<table><caption>Costs</caption><tr><th><p>Name</p></th><th><p>Default</p></th></tr><tr><td><p>a|b</p><td>x<br>y<ul><li>one</ul><tr><td>c<td></table><p>after</p>"),
                          "Costs\n\n| Name | Default |\n| a\\|b | x y - one |\n| c |  |\n\nafter")
