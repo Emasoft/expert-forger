@@ -228,7 +228,7 @@ def audit(ws, plugin):
     gaps += [f"- Topic without a firm source, community knowledge only: {t['title']} ({t['priority']})" for t in unfounded(ws)]
     gaps += [f"- The search for official confirmation of {t['title']} was given up: {accepted[t['topic']]}" for t in topics if t["topic"] in accepted]
     texts = {a["id"]: f'"{a["text"]}"' for a in atoms}  # an id means nothing to the reader of the audit
-    gaps += [f"- High-value statement dropped at merge: {a['text']} Reason: " + re.sub(r"\ba[0-9a-f]{8}\b", lambda m: texts.get(m.group(), m.group()), why) for a, why in high_drops(ws, {a["id"]: a for a in atoms})]
+    gaps += [f"- {'High-value statement' if a['value'] == 'high' else 'Statement'} dropped at merge: {a['text']} Reason: " + re.sub(r"\ba[0-9a-f]{8}\b", lambda m: texts.get(m.group(), m.group()), why) for a, why in high_drops(ws, {a["id"]: a for a in atoms})]
     if no_news(ws):
         gaps.append("- No changelog or release notes among the sources: what changed after their versions is unknown.")
     gaps += [f"- Question {'answered in part' if q['part'] else 'without an answer'} ({q['priority']}): {q['question']} Missing: {q['missing']}" + (f" Accepted: {q['accepted']}" if q["accepted"] else "") for q in open_questions(ws)]

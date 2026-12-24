@@ -426,6 +426,24 @@ class Merge(ForgeCase):
         self.assertTrue(self.merged(good, f"{self.two}\tduplicate of {self.one}\n")[1])
         self.assertNotIn("drop review", digest.check_merge(self.ws)[0], "its words stand in the other statement")
 
+    def test_one_topical_sentence_cannot_carry_ten_statements(self):
+        rows = read_jsonl(self.ws.atoms)
+        many = [{**rows[0], "id": f"a{n:08d}", "text": f"Set the autovacuum scale factor to 0.01 when a large table has case {'abcdefghij'[n]}."} for n in range(10)]
+        write_text(self.ws.atoms, "".join(json.dumps(r) + "\n" for r in many))
+        text = f"Set the autovacuum scale factor to 0.01 on a large table. <!-- a:{','.join(r['id'] for r in many)} -->"
+        self.assertIn("10 statements behind 12 words", self.merged(text, compared="")[0])
+
+    def test_a_duplicate_must_stand_in_the_same_topic(self):
+        self.beside("Set the autovacuum scale factor to 0.05 on large tables here.")
+        other = read_jsonl(self.ws.atoms)[-1]["id"]
+        report = self.merged(f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\tduplicate of {other}\n")[0]
+        self.assertIn(f"a duplicate of {other}, which is not cited", report)
+
+    def test_the_audit_names_every_doubtful_drop(self):
+        self.merged(f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\tdoubtful: no other source gives such a value\n")
+        audit.audit(self.ws, self.ws.out / "x")
+        self.assertIn("- Statement dropped at merge: Set the autovacuum scale factor to 0.05 on large tables. Reason: doubtful: no other source", (self.ws.out / "x/AUDIT.md").read_text())
+
     def test_topic_packet_ranks_sources_and_marks_the_conflict(self):
         digest.topic_packets(self.ws, 18000)
         text = (self.ws.topics / "vacuum.md").read_text()

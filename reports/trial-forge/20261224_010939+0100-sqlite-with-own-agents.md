@@ -2,6 +2,8 @@
 
 Card TRDD-YXVEHBNH, 2026-12-23 21:03 to 2026-12-24 01:06. Subject: SQLite performance for application developers, 5 topics, 7 sources, 24,513 tokens of text in 3 packets. Result: status COMPLETE.
 
+COMPLETE holds for the plugin of that night only. Later checks (TRDD-SXB62QZI, TRDD-Z9GUO0NA) open MERGE again: nine left-out statements wait for a second reader and six settings for a decision.
+
 ## Verdict
 
 The process runs from the map to the audit with its own agents. That the expert is better than the bare model is **not** well shown: one changed verdict would turn the result.

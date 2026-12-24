@@ -857,21 +857,23 @@ def left_aside(ws, topic):
 
 
 def high_drops(ws, atoms):
-    """(statement, reason) for each high-value one that was dropped for another reason than being a duplicate."""
+    """(statement, reason) for what a reader should know was left out: high-value ones that are no duplicates, and all doubtful ones."""
     topics = sorted({a["topic"] for a in atoms.values()})
-    return [(atoms[i], why) for t in topics for i, why in left_aside(ws, t).items() if i in atoms and atoms[i]["value"] == "high" and not why.lower().startswith("duplicate")]
+    return [(atoms[i], why) for t in topics for i, why in left_aside(ws, t).items() if i in atoms and (atoms[i]["value"] == "high" and not why.lower().startswith("duplicate") or why.lower().startswith("doubtful"))]
 
 
 DROP = re.compile(r"^(duplicate|overruled|obsolete|off[ -]topic|trivial|doubtful)\b(?:\s*(?:of|by|in version|:))?\s*(.*)$", re.I | re.S)
+DENSE = 4  # least words for each statement where a passage cites three or more: 5.8 was the lowest of 110 honest passages
 USED = 0.15  # least share of a statement's words in the passage that cites it: 0.20 was the lowest of 659 honest ones in two trials
 
 
-def drop_problem(aid, reason, cited, firm):
-    """What is wrong with the reason for leaving a statement out, or None. `cited` holds what the texts of all topics use."""
+def drop_problem(aid, reason, here, cited, firm):
+    """What is wrong with the reason for leaving a statement out, or None. `here` holds what the text of the topic uses, `cited` what all texts use."""
     m = DROP.match(reason)
     if not m:
         return f"{aid} is dropped for '{reason[:40]}': the reasons are duplicate of <id>, overruled by <id>, obsolete in version <x>, off topic, trivial, doubtful: <why>"
     kind, rest = m.group(1).lower(), m.group(2).strip()
+    cited = here if kind == "duplicate" else cited  # each topic becomes a file of its own, so a duplicate elsewhere is no duplicate here
     other = re.match(r"a[0-9a-f]{8}\b|a\w+", rest)
     if kind in ("duplicate", "overruled") and (not other or other.group() not in cited):
         return f"{aid} is dropped as {'a duplicate of' if kind == 'duplicate' else 'overruled by'} {other.group() if other else 'nothing'}, which is not cited"
@@ -949,6 +951,8 @@ def check_merge(ws, save=True):
             if extra:
                 problems.append(f"numbers without evidence {', '.join(extra)} in '{' '.join(body.split()[:8])}...'")
             cited |= ids
+            if len(ids) > 2 and len(norm(body).split()) < DENSE * len(ids):
+                problems.append(f"{len(ids)} statements behind {len(norm(body).split())} words: '{' '.join(body.split()[:8])}...'; say what each of them says")
             said = {w[:5] for w in norm(body).split()}  # word stems, roughly: "indexes" for "index"
             for i in ids & atoms.keys():
                 meant = {w[:5] for w in content_words(atoms[i]["text"])}
@@ -966,7 +970,7 @@ def check_merge(ws, save=True):
         verdicts = compared(ws, topic)
         mixed = {i for m in CITE.findall(text) for i in [{x.strip() for x in m.split(",")}] if i & weak and i & firm for i in i & weak if verdicts.get(i, ("",))[0] != "same"}
         for aid, reason in dropped.items():
-            why = drop_problem(aid, reason, everywhere, firm)
+            why = drop_problem(aid, reason, cited, everywhere, firm)
             if why:
                 problems.append(why)
         problems += refused[topic]
@@ -990,5 +994,5 @@ def check_merge(ws, save=True):
             lines.append(f"  note: cited beside firm statements, so shown as confirmed: {' '.join(sorted(mixed))}; right only if those say the same")
     clash = [] if failed else [*unread, *across_problems(ws, list(atoms.values()), save)]  # only finished topics can be compared
     lines += clash
-    lines.insert(0, f"topics ok {len(topics) - failed} of {len(topics)}; statements cited {used} of {len(atoms)}, dropped {left_out}, of these high-value and not duplicates {len(high_drops(ws, atoms))}")
+    lines.insert(0, f"topics ok {len(topics) - failed} of {len(topics)}; statements cited {used} of {len(atoms)}, dropped {left_out}, of these high-value and not duplicates {sum(a['value'] == 'high' for a, _ in high_drops(ws, atoms))}")
     return "\n".join(lines), not failed and not clash
