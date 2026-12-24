@@ -431,9 +431,10 @@ def matter(raw):
     return named, "r" + short_hash(norm(str(a.get("text") or raw)), 8), bool(named) or drops or bool(re.search(r'"value"\s*:\s*"high"', raw, re.I)), str(a.get("chunk"))
 
 
-def refusal(why, raw):
+def refusal(why, raw, among=None):
+    """`among`: the only ids that this line can be about. A drop is never about a refused statement."""
     named, own, *_ = matter(raw)
-    return {"id": " ".join(named or [own]), "why": why, "line": raw}
+    return {"id": " ".join([i for i in named if among is None or i in among] or [own]), "why": why, "line": raw}
 
 
 def unsettled(ws, settled):
@@ -445,7 +446,7 @@ def unsettled(ws, settled):
     gone = {f.stem: read_json(f).get("gone", []) for f in ws.packets.glob("p*.json")}  # nobody can correct what stands on a chunk that left the packet
     for r in read_jsonl(ws.root / "rejected.jsonl"):
         named, own, high, chunk = matter(r["line"])
-        out[r["packet"]].update({i: r for i in named or [own] if high and i not in done and chunk not in gone.get(r["packet"], [])})
+        out[r["packet"]].update({i: r for i in r.get("id", "").split() or named or [own] if high and i not in done and chunk not in gone.get(r["packet"], [])})
     return out
 
 
@@ -535,7 +536,7 @@ def check_atoms(ws, save=True):
                 if "verdict" in a:
                     why = bad_verdict(a, ids)
                     if why:
-                        rejects.append(refusal(why, raw))
+                        rejects.append(refusal(why, raw, slips))
                         continue
                     if str(a["verdict"]).lower() != "ok":
                         dropped[a.get("atom") or a.get("block")] = a["reason"]
