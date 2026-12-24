@@ -4,7 +4,7 @@ title: Do not lose a fully scanned book when a few pages time out
 column: ai_review
 status: tasked
 created: 2026-12-24T14:33:14+0100
-updated: 2026-12-24T17:51:43+0100
+updated: 2026-12-24T18:08:07+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -15,7 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-24T14:33:14+0100
-implementation-commits: [a4085bf]
+implementation-commits: [a4085bf, 9c923c6]
 ---
 
 # Do not lose a fully scanned book when a few pages time out
@@ -40,3 +40,4 @@ Keep each page that OCR has read in the workspace, by hash of the file, page and
 ## Result
 
 a4085bf: read pages are kept in sources/.ocr by hash of the file, page and language. Tried with a real scan of three pages: 10 s, then 1 s. With three timeouts in a row the first pages count, and the next run asks for the missing ones only (test). Time per page doubled to 240 and 300 s. No whole scanned book has been read.
+9c923c6, after the review, with a correction: the scan of three pages was made for the test from generated lines, it was no real scan. A page that cannot be drawn is an error and is not stored; stored pages go with their source; pages in Chinese, Japanese, Korean or Thai count as text.
