@@ -4,7 +4,7 @@ title: Do not delete statements when a map topic is renamed
 column: ai_review
 status: tasked
 created: 2026-12-23T12:31:49+0100
-updated: 2026-12-24T18:56:26+0100
+updated: 2026-12-24T19:46:44+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:31:49+0100
 priority: 1
-implementation-commits: [2d86519]
+implementation-commits: [2d86519, e2fe060]
 ---
 
 # Do not delete statements when a map topic is renamed
@@ -45,3 +45,4 @@ do not remove lines rejected only for unknown topic; report them as needing an a
 ## Result
 
 2d86519: a statement whose topic is not in the map stays in the worker's file, and the check waits for an alias. Aliases follow each other, also back. A topic that is no valid name is still refused.
+e2fe060, after the review: when the map uses an old name for a new topic, the check names it and waits. Before, the statements went to the renamed topic in silence.

@@ -1,10 +1,10 @@
 ---
 trdd-id: 1CQMOJKZ
 title: Remove the text of a removed source from the plugin and keep checking for it
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:31:56+0100
-updated: 2026-12-24T18:56:30+0100
+updated: 2026-12-24T19:48:15+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -41,7 +41,9 @@ fail assemble/check-plugin while atoms or merged ids point to removed chunks; ke
 - 2026-12-23T12:31:56+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T18:55:55+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T18:56:30+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-24T19:48:15+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
 2d86519: the copy check keeps numbers for the restricted text that left the corpus. assemble and check-draft refuse a topic that rests on statements that are gone, and check-merge names merged topics without any statement. Text that was removed before this version is not known to the check.
+Closed after the review of 2d86519, which asked for no change here.
