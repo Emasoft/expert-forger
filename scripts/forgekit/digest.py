@@ -473,6 +473,11 @@ def bad_verdict(a, ids):
     return f"{one} is no statement of this packet" if said != "ok" and one not in ids else None
 
 
+def thin(packet, statements):
+    """Whether so little was found in a packet that a second worker must look, also when nothing in it is important. The packets of a trial gave 15 to 27 statements for 2000 tokens."""
+    return packet["tokens"] >= 500 and 2000 * statements < packet["tokens"]
+
+
 def check_atoms(ws, save=True):
     """Accept or reject each line the workers wrote. A chunk must yield atoms or a stated reason for none."""
     topics, alias = resolve(ws)
@@ -579,6 +584,12 @@ def check_atoms(ws, save=True):
     rows = list(kept.values())
     doubt = {a["id"]: doubts(a, chunks[a["chunk"]]) for a in rows}
     packets, sheet, left = second_reading(ws, rows, chunks, doubt, save)
+    count, once = Counter(a["chunk"] for a in rows), []
+    for pid in found:
+        p = read_json(ws.packets / f"{pid}.json")
+        n = sum(count[c] for c in p["chunks"])
+        if thin(p, n) and not (ws.atom_files / f"{pid}.verify.jsonl").exists():
+            once.append(f"{pid}: {n} statements in {p['tokens']} tokens: a second worker must read it; run expert-forge audit-list")
     if save:
         write_jsonl(ws.atoms, rows)
         for old in ws.root.glob("kept/*.jsonl"):
@@ -598,7 +609,7 @@ def check_atoms(ws, save=True):
     lines.insert(0, f"atoms {len(rows)}; dropped by verifiers {removed}; packets needing work {bad}; not read twice {len(packets)} packets, {sheet} statements")
     if packets:
         lines.append(f"{' '.join(sorted(packets))}: high-value or doubtful statements that only one worker has read; run expert-forge audit-list")
-    lines += left
+    lines += once + left
     if sheet:
         lines.append(f"start one forge-verifier for each {ws.root / 'second-reading'}/s*.md without a .jsonl beside it, with three lines: \"statement review\", \"Read: <that file>\", "
                      "\"Write (does not exist yet): <the same path, ending in .jsonl>\"; then run check-atoms again")
@@ -607,7 +618,7 @@ def check_atoms(ws, save=True):
     if unknown:
         lines.append("topics that map.tsv does not have; their statements are kept (renamed or misspelled: expert-forge alias <this topic> <topic of the map>; or put the topic back; or - when out of scope): " + ", ".join(unknown))
     lines += [f"{t} is a topic of map.tsv and also the old name of {alias[t]}, so statements on both go there. Give the topic of the map another id, or take it out if it is no topic of its own" for t in reused]
-    return "\n".join(lines), not bad and not fresh and not reused and not packets and not sheet
+    return "\n".join(lines), not bad and not fresh and not reused and not packets and not once and not sheet
 
 
 def alias(ws, new, topic):
@@ -630,7 +641,7 @@ def alias(ws, new, topic):
 
 
 def audit_list(ws, share):
-    """Packets to read a second time: all with a high-value or doubtful statement, and of the rest the share with the lowest yield."""
+    """Packets to read a second time: all with a high-value or doubtful statement or with hardly any, and of the rest the share with the lowest yield."""
     ws.need(ws.atoms, "run check-atoms first")
     must, rest = [], []
     for f in sorted(ws.packets.glob("p*.json")):
@@ -638,7 +649,7 @@ def audit_list(ws, share):
         if not p["chunks"] or (ws.atom_files / f"{p['id']}.verify.jsonl").exists():
             continue
         atoms = read_jsonl(ws.root / "kept" / f"{p['id']}.jsonl")
-        if any(a["value"] == "high" or a.get("doubt") for a in atoms):
+        if thin(p, len(atoms)) or any(a["value"] == "high" or a.get("doubt") for a in atoms):
             must.append(p["id"])
         else:
             rest.append((len(atoms) / max(1, p["tokens"]), p["id"]))

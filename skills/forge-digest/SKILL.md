@@ -41,7 +41,7 @@ The check asks for an exact quote, for numbers and units that stand in the chunk
 ```bash
 expert-forge audit-list
 ```
-It lists every packet with a high-value or doubtful statement, so nearly all of them. Start one `forge-verifier` per listed packet, with `Read: <ws>/packets/p001.md`, `Statements: <ws>/kept/p001.jsonl` and `Write (does not exist yet): <ws>/atoms/p001.verify.jsonl`. Run `check-atoms` again.
+It lists every packet with a high-value or doubtful statement, or with hardly any statement at all, so nearly all of them. Start one `forge-verifier` per listed packet, with `Read: <ws>/packets/p001.md`, `Statements: <ws>/kept/p001.jsonl` and `Write (does not exist yet): <ws>/atoms/p001.verify.jsonl`. Run `check-atoms` again.
 
 Each high-value or doubtful statement needs an "ok" of its own. Those that second readers added or left without a line then wait in `<ws>/second-reading/`. Start one `forge-verifier` per sheet with the words "statement review", then `Read: <ws>/second-reading/s….md` and `Write (does not exist yet): <ws>/second-reading/s….jsonl`. Run `check-atoms` until it passes. A statement called wrong becomes a rejected line; have it corrected or given up like any other.
 

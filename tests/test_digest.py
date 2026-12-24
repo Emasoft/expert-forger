@@ -172,6 +172,21 @@ class Atoms(ForgeCase):
                 self.assertIn("dropped by verifiers 1", text)
                 (self.ws.root / "rejected.jsonl").unlink()
 
+    def test_a_full_packet_with_nothing_in_it_is_read_twice(self):
+        """One line 'none' for each section passed a whole packet (TRDD-N7YDHNPX)."""
+        self.add("long.md", "# Long\n\n" + "Every sentence here tells how a table is kept small and quick. " * 60)
+        long = self.ingest(limit=2000)[1][-1]
+        digest.packets(self.ws, 10000)
+        self.write({"chunk": self.chunk["id"], "none": "short, so nobody asks"})
+        none = json.dumps({"chunk": long["id"], "none": "x"}) + "\n"
+        write_text(self.ws.atom_files / "p002.jsonl", none)
+        text, ok = digest.check_atoms(self.ws)
+        self.assertFalse(ok)
+        self.assertRegex(text, r"p002: 0 statements in \d+ tokens")
+        self.assertEqual(digest.audit_list(self.ws, 0), "p002")
+        write_text(self.ws.atom_files / "p002.verify.jsonl", "")  # the second reader found nothing either
+        self.assertTrue(digest.check_atoms(self.ws)[1])
+
     def test_a_quote_is_kept_as_the_source_has_it(self):
         """'section 14. 500 rows', quoted as 'section 14,500 rows', was evidence for the number 14,500 (TRDD-RDFFDOF4)."""
         self.add("q.md", "# Batches\n\nSee section 14. 500 rows are **inserted** in one\nbatch, in the Cafe\u0301 at 10\u00b2 degrees.")
