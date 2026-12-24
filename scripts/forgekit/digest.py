@@ -369,7 +369,8 @@ def matter(raw):
         a = None
     a = a if isinstance(a, dict) else {}
     named = re.findall(r"\br[0-9a-f]{8}\b", str(a.get("fixes") or ""))
-    return named, "r" + short_hash(norm(str(a.get("text") or raw)), 8), bool(named) or bool(re.search(r'"value"\s*:\s*"high"', raw, re.I)), str(a.get("chunk"))
+    drops = str(a.get("verdict", "ok")).lower() != "ok"  # a reader wanted a statement out, and it is still in
+    return named, "r" + short_hash(norm(str(a.get("text") or raw)), 8), bool(named) or drops or bool(re.search(r'"value"\s*:\s*"high"', raw, re.I)), str(a.get("chunk"))
 
 
 def refusal(why, raw):
@@ -396,7 +397,7 @@ def namer(ws):
     Up to 2026-12-24 the signs were left out. Verdicts and merged files of such a run name the old ids, so they stay where they are in use for the same text.
     """
     places = [ws.atoms, *ws.atom_files.glob("*.verify.jsonl"), *ws.root.glob("second-reading/*.jsonl")]
-    used = {i for f in places if f.exists() for i in re.findall(r'"(a[0-9a-f]{8})"', f.read_text(encoding="utf-8"))}
+    used = {i for f in places if f.exists() for i in re.findall(r'"(a[0-9a-f]{8})"', f.read_text(encoding="utf-8", errors="replace"))}
     texts = {a["id"]: a["text"] for a in read_jsonl(ws.atoms)}
 
     def name(cid, text):
@@ -406,13 +407,44 @@ def namer(ws):
     return name
 
 
+def written(raw):
+    """(the object in a line of a worker, why it cannot be used)."""
+    try:
+        a = json.loads(raw.decode("utf-8"))
+        if not isinstance(a, dict):
+            raise ValueError("not an object")
+        json.dumps(a, ensure_ascii=False).encode("utf-8")
+    except UnicodeDecodeError:
+        return None, "not UTF-8"
+    except UnicodeEncodeError:
+        return None, "half a character, as \\ud800 is one"
+    except ValueError as e:
+        return None, f"invalid JSON: {e}"
+    return a, None
+
+
+def bad_verdict(a, ids):
+    """Why the verdict of a second reader cannot count, or None. `ids` are the statements that the packet has or had."""
+    one, said = a.get("atom") or a.get("block"), str(a["verdict"]).lower()
+    if not isinstance(one, str):
+        return "'atom' must be one id"
+    if said not in ("ok", "drop", "wrong"):  # "wrong" and "block" are the form of the other reviews
+        return f"verdict '{a['verdict']}' is not ok or drop"
+    if said != "ok" and not str(a.get("reason") or "").strip():
+        return "a drop needs a reason"
+    return f"{one} is no statement of this packet" if said != "ok" and one not in ids else None
+
+
 def check_atoms(ws, save=True):
     """Accept or reject each line the workers wrote. A chunk must yield atoms or a stated reason for none."""
     topics, alias = resolve(ws)
     chunks = {c["id"]: c for c in read_jsonl(ws.chunks)}
     if any(set(read_json(f)["chunks"]) - chunks.keys() for f in ws.packets.glob("p*.json")):
         raise ForgeError("a source was removed or changed after its packets were written; run expert-forge packets")
-    kept, dropped, answers, lines, bad, found, settles, name = {}, {}, reader_verdicts(ws), [], 0, {}, {}, namer(ws)
+    kept, dropped, answers, lines, bad, found, settles, name, mended = {}, {}, reader_verdicts(ws), [], 0, {}, {}, namer(ws), set()
+    refused = defaultdict(list)
+    for r in read_jsonl(ws.root / "rejected.jsonl"):
+        refused[r["packet"]].append(r["line"].encode("utf-8", "replace"))
     if not any(ws.atom_files.glob("p*.jsonl")):
         raise ForgeError(f"no atoms yet; workers write {ws.atom_files}/<packet>.jsonl")
     for f in sorted(ws.packets.glob("p*.json")):
@@ -423,25 +455,31 @@ def check_atoms(ws, save=True):
             lines.append(f"{packet['id']}: not digested yet")
             bad += 1
             continue
-        for path in (p for p in files if p.exists()):
+        given = {p: p.read_bytes() for p in files if p.exists()}
+        rows = {p: [(line.strip(), *written(line.strip())) for line in data.removeprefix(b"\xef\xbb\xbf").split(b"\n") if line.strip() and not line.strip().startswith(b"```")] for p, data in given.items()}
+        ids = {name(a["chunk"], a["text"].strip()) for a in [*(a for part in rows.values() for _, a, _ in part), *(written(line)[0] for line in refused[packet["id"]])]
+               if a and isinstance(a.get("chunk"), str) and isinstance(a.get("text"), str)}
+        for path, data in given.items():
             good = []
-            for raw in path.read_text(encoding="utf-8").split("\n"):
-                raw = raw.strip()
-                if not raw or raw.startswith("```"):
-                    continue
-                try:
-                    a = json.loads(raw)
-                    if not isinstance(a, dict):
-                        raise ValueError("not an object")
-                except ValueError as e:
-                    rejects.append(refusal(f"invalid JSON: {e}", raw))
+            for line, a, why in rows[path]:
+                raw = line.decode("utf-8", "replace")
+                if why:
+                    rejects.append(refusal(why, raw))
                     continue
                 if "verdict" in a:
-                    if a["verdict"] in ("drop", "wrong") and a.get("reason"):  # "wrong" and "block" are the form of the other reviews
+                    why = bad_verdict(a, ids)
+                    if why:
+                        rejects.append(refusal(why, raw))
+                        continue
+                    if str(a["verdict"]).lower() != "ok":
                         dropped[a.get("atom") or a.get("block")] = a["reason"]
+                    mended |= set(matter(raw)[0])
                     good.append(raw)
                     continue
                 cid = a.get("chunk")
+                if not isinstance(cid, str):
+                    rejects.append(refusal("'chunk' must be one id", raw))
+                    continue
                 if cid in gone:
                     good.append(raw)
                     continue
@@ -469,13 +507,14 @@ def check_atoms(ws, save=True):
                              "text": a["text"].strip(), "quote": a["quote"].strip(), "version": str(a.get("version") or "")}
             # Rejected lines leave the worker's file, so the next check judges only new work.
             text = "".join(g + "\n" for g in good)
-            if save and text != path.read_text(encoding="utf-8"):  # an unchanged file keeps its age, or topics would look stale
+            if save and text.encode("utf-8") != data:  # an unchanged file keeps its age, or topics would look stale
                 write_text(path, text)
         found[packet["id"]] = rejects, [c for c in packet["chunks"] if c not in covered]
+    removed = len(dropped.keys() & kept.keys())
     for aid in dropped:  # before anything counts as settled: a correction that a verifier drops corrects nothing
         kept.pop(aid, None)
         settles.pop(aid, None)
-    earlier = unsettled(ws, set().union(*settles.values()))  # read before this check adds its own
+    earlier = unsettled(ws, mended.union(*settles.values()))  # read before this check adds its own
     for pid, (rejects, missing) in found.items():
         now = {i for r in rejects for i in r["id"].split()}
         waiting = {i: r for i, r in earlier[pid].items() if i not in now}
@@ -517,7 +556,7 @@ def check_atoms(ws, save=True):
     fresh = sorted(t for t in count if t not in topics)
     reused = sorted(topics & alias.keys())
     proposed, unknown = ([f"{t} x{count[t]}" for t in fresh if t.startswith("new:") == new] for new in (True, False))
-    lines.insert(0, f"atoms {len(rows)}; dropped by verifiers {len(dropped)}; packets needing work {bad}; not read twice {len(packets)} packets, {sheet} statements")
+    lines.insert(0, f"atoms {len(rows)}; dropped by verifiers {removed}; packets needing work {bad}; not read twice {len(packets)} packets, {sheet} statements")
     if packets:
         lines.append(f"{' '.join(sorted(packets))}: high-value or doubtful statements that only one worker has read; run expert-forge audit-list")
     lines += left

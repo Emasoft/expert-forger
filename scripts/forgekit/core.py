@@ -221,7 +221,7 @@ ANSWER = "Write one line for each block: {\"block\":\"<id>\",\"verdict\":\"ok\"}
 def review_verdicts(path):
     """({block: verdict}, lines that do not count) from the file of a second reader. "atom" stands for "block" and "drop" for "wrong"."""
     said, odd = {}, []
-    for raw in Path(path).read_text(encoding="utf-8").split("\n") if Path(path).exists() else []:
+    for raw in Path(path).read_text(encoding="utf-8", errors="replace").split("\n") if Path(path).exists() else []:
         raw = raw.strip()
         if not raw or raw.startswith("```"):
             continue
@@ -232,7 +232,7 @@ def review_verdicts(path):
         row = row if isinstance(row, dict) else {}
         block, verdict = row.get("block") or row.get("atom"), {"ok": "ok", "wrong": "wrong", "drop": "wrong"}.get(str(row.get("verdict")).lower())
         if isinstance(block, str) and verdict:
-            said[block] = {"verdict": verdict, "reason": str(row.get("reason") or "")}
+            said[block] = {"verdict": verdict, "reason": str(row.get("reason") or "").encode("utf-8", "replace").decode("utf-8")}  # JSON can hold half a character, a file cannot
         else:
             odd.append(raw)
     return said, odd

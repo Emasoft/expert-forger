@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import re
+import shutil
 import unittest
 
 from helper import MAP, ROOT, ForgeCase
@@ -126,6 +127,50 @@ class Atoms(ForgeCase):
         self.assertIn("new:bloat", digest.check_atoms(self.ws)[0])
         digest.alias(self.ws, "new:bloat", "vacuum")
         self.assertTrue(self.read_twice()[1])
+
+    def test_a_broken_line_is_named_and_stops_nothing(self):
+        """Such lines ended the check, and status with it, in a traceback (TRDD-YWCIRUX6)."""
+        good = json.dumps(self.atom())
+        file = self.ws.atom_files / "p001.jsonl"
+        for bad, why in ((json.dumps({**self.atom(), "chunk": [self.chunk["id"]]}).encode(), "'chunk' must be one id"), (json.dumps({**self.atom(), "text": "Half \ud800 a character stands in this text."}).encode(), "half a character"),
+                         (b'{"chunk": "x", "text": "caf\xe9"}', "not UTF-8"), (json.dumps({"atom": ["a1"], "verdict": "drop", "reason": "x"}).encode(), "one id"), (json.dumps({**self.atom(), "topic": "\ud800"}).encode(), "half a character")):
+            with self.subTest(why):
+                self.ws.atom_files.mkdir(exist_ok=True)
+                file.write_bytes(b"\xef\xbb\xbf" + good.encode() + b"\n" + bad + b"\n")
+                audit.status(self.ws)
+                text, ok = digest.check_atoms(self.ws)
+                self.assertFalse(ok)
+                self.assertIn("atoms 1;", text)
+                self.assertIn(why, " ".join(r["why"] for r in read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")))
+                self.assertEqual(file.read_text(encoding="utf-8"), good + "\n")
+                shutil.rmtree(self.ws.atom_files)
+                (self.ws.root / "rejected.jsonl").unlink()
+        file.parent.mkdir()
+        file.write_text(good + "\n")
+        self.read_twice()
+        sheet = next((self.ws.root / "second-reading").glob("*.jsonl"), None) or self.ws.atom_files / "p001.verify.jsonl"
+        sheet.write_bytes(b'{"atom": "a00000001", "verdict": "ok", "reason": "caf\xe9 \\ud800"}\n' + sheet.read_bytes())
+        self.assertIsInstance(digest.check_atoms(self.ws)[1], bool)
+
+    def test_a_verdict_that_cannot_count_is_refused(self):
+        """A drop with a slip in it did nothing, or was counted although it dropped nothing (TRDD-I575PTHN)."""
+        self.write(self.atom())
+        self.read_twice()
+        one = read_jsonl(self.ws.atoms)[0]["id"]
+        for line, why in (({"atom": one, "verdict": "remove", "reason": "x"}, "verdict 'remove' is not ok or drop"), ({"atom": one, "verdict": "drop"}, "a drop needs a reason"), ({"atom": "a00000000", "verdict": "drop", "reason": "x"}, "a00000000 is no statement of this packet")):
+            with self.subTest(why):
+                self.write({"atom": one, "verdict": "ok"}, line, kind=".verify")
+                text, ok = digest.check_atoms(self.ws)
+                self.assertFalse(ok)
+                self.assertIn("dropped by verifiers 0", text)
+                row, = read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")
+                self.assertIn(why, row["why"])
+                self.assertFalse(digest.check_atoms(self.ws)[1], "it stays open: a statement that a reader wanted out is still in")
+                self.write({"atom": one, "verdict": "ok"}, {"atom": one, "verdict": "Drop", "reason": "misread", "fixes": row["id"]}, {"chunk": self.chunk["id"], "none": "nothing left"}, kind=".verify")
+                text, ok = digest.check_atoms(self.ws)
+                self.assertTrue(ok, text)
+                self.assertIn("dropped by verifiers 1", text)
+                (self.ws.root / "rejected.jsonl").unlink()
 
     def test_statements_that_differ_in_a_sign_are_two(self):
         self.add("lag.md", "# Lag\n\nRestart when lag > 10 on a replica. Wait when lag < 10 on a replica.")
@@ -496,7 +541,6 @@ class Restricted(ForgeCase):
         write_text(self.ws.atom_files / "p001.jsonl", json.dumps(row))
         self.assertFalse(digest.check_atoms(self.ws)[1])
         self.assertIn("reword", read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")[0]["why"])
-
 
 class Merge(ForgeCase):
     def setUp(self):
