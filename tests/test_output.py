@@ -618,6 +618,13 @@ class Record(ExamCase):
         self.assertIn("| validate --strict | STALE |", self.audited())
 
 
+    def test_a_finding_of_the_scanner_keeps_the_check_open(self):
+        """TRDD-Z86LC6A5."""
+        self.complete()
+        for said, stays in ((1, True), ("TIMEOUT", True), ("NO RESULT", True), ("UNAVAILABLE", False), ("SKIPPED", False), (0, False)):
+            self.scan = (said, "critical 1")
+            self.assertEqual(self.cli("check-plugin")[0], int(stays))
+            self.assertEqual("CHECK" in self.open(), stays, said)
 
     def test_a_newer_result_opens_the_audit_again(self):
         """AUDIT.md kept the old score, and named exam cases that had left the plugin (TRDD-FO5ECHR5)."""

@@ -18,7 +18,7 @@ from .validate import validate
 
 MAX_LOOPS = 3
 SEVERITY = ("critical", "high", "medium", "low", "info")
-OUTPUT_CHECKS = ("validate", "check-overlap")
+OUTPUT_CHECKS = ("validate", "check-overlap", "skill-scanner")
 
 
 def scanned(plugin):
