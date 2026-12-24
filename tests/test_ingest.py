@@ -529,6 +529,82 @@ class Folders(ForgeCase):
         self.assertEqual(len(read_jsonl(self.ws.sources_db)[0]["left_out"]), 12)
 
 
+class AddAgain(ForgeCase):
+    """A second add reads the source afresh under the same id (TRDD-PK1A0GB3)."""
+
+    def rows(self):
+        return read_jsonl(self.ws.sources_db)
+
+    def texts(self):
+        return [c["text"] for c in self.ingest()[1]]
+
+    def test_a_skipped_source_can_be_added_later(self):
+        write_text(self.tmp / "in/a.md", "Autovacuum keeps running.")
+        self.assertIn("recorded", sources.skip(self.ws, str(self.tmp / "in/a.md"), "login"))
+        sources.skip(self.ws, str(self.tmp / "in/a.md"), "a login is needed")
+        self.assertEqual([r["skip"] for r in self.rows()], ["a login is needed"])
+        self.add("a.md", "Autovacuum keeps running.")
+        self.assertEqual([(r.get("skip"), r["files"]) for r in self.rows()], [(None, 1)])
+        with self.assertRaisesRegex(ForgeError, "in the corpus as s.*expert-forge remove s"):
+            sources.skip(self.ws, str(self.tmp / "in/a.md"), "login")
+        self.assertEqual(self.texts(), ["Autovacuum keeps running."])
+        with self.assertRaises(ForgeError):
+            sources.skip(Workspace(self.tmp / "nowhere"), "https://example.com", "login")
+        self.assertFalse((self.tmp / "nowhere").exists())
+
+    def test_a_new_word_on_the_licence_counts(self):
+        self.add("a.md", "Autovacuum keeps running.", license="no-AI")
+        self.assertIn("skip", self.rows()[0])
+        self.add("a.md", "Autovacuum keeps running.", license="proprietary")
+        self.assertEqual([r["reuse"] for r in self.rows()], ["summarize"])
+        self.add("a.md", "Autovacuum keeps running.")
+        self.assertEqual([r["reuse"] for r in self.rows()], ["verbatim"])
+        out = self.add("a.md", "Autovacuum keeps running.", license="no-AI")
+        self.assertIn("its copy is gone, run ingest again", out)
+        self.assertEqual(([r["skip"] for r in self.rows()], list(self.ws.sources.iterdir())), (["licence: no-AI"], []))
+
+    def test_changed_files_are_read_and_the_rest_keeps_its_ids(self):
+        root = self.tmp / "in"
+        for name in ("same.md", "changed.md", "gone.md"):
+            write_text(root / name, f"# {name}\n\nText of {name} as it was at first.")
+        self.add("other.md", "Another source.")
+        os.rename(root / "other.md", self.tmp / "other.md")
+        sources.add(self.ws, str(root), {"license": "MIT", "version": "16", "kind": "guide"})
+        before = {c["file"]: c["id"] for c in self.ingest()[1]}
+        sid = self.rows()[1]["sid"]
+        sources.trust(self.ws, sid)
+        stamp = self.ws.sources_db.stat().st_mtime_ns
+        self.assertIn("nothing in it has changed", sources.add(self.ws, str(root), {}))
+        self.assertEqual(self.ws.sources_db.stat().st_mtime_ns, stamp, "an untouched list leaves the run as finished as it was")
+        self.assertIn("files: as before; still as you said before: kind guide, license MIT; run ingest again", sources.add(self.ws, str(root), {"version": "17"}))
+        self.assertTrue(self.rows()[1]["trusted"])
+        write_text(root / "changed.md", "# changed.md\n\nText of changed.md as it is now.")
+        write_text(root / "new.md", "A file that was not there.")
+        os.remove(root / "gone.md")
+        out = sources.add(self.ws, str(root), {})
+        self.assertIn("read again, files: 1 changed, 1 new, 1 gone; still as you said before: kind guide, version 17, license MIT; the gate is on again", out)
+        row = self.rows()[1]
+        self.assertEqual((row["sid"], row["version"], row["kind"], row["files"], "trusted" in row, len(self.rows())), (sid, "17", "guide", 3, False, 2))
+        after = {c["file"]: c["id"] for c in self.ingest()[1]}
+        self.assertEqual(after.keys(), {"other.md", "same.md", "changed.md", "new.md"})
+        self.assertEqual((after["same.md"], after["other.md"]), (before["same.md"], before["other.md"]))
+        self.assertNotEqual(after["changed.md"], before["changed.md"])
+        write_text(root / "changed.md", "# changed.md\n\nText of changed.md as it is NOW.")
+        self.assertIn("read again, files: 1 changed;", sources.add(self.ws, str(root), {}))
+
+    def test_a_copy_that_fails_leaves_the_old_one(self):
+        self.add("a.md", "Autovacuum keeps running.")
+
+        def broken(src, dst, *_):
+            write_text(dst / "a.md", "Some")
+            raise OSError("disk full")
+
+        with mock.patch.object(sources, "copy_in", broken), self.assertRaises(OSError):
+            self.add("a.md", "Something else.")
+        self.assertEqual(self.texts(), ["Autovacuum keeps running."])
+        self.assertEqual([p.name for p in self.ws.sources.iterdir()], [self.rows()[0]["sid"]])
+
+
 class GitHub(ForgeCase):
     def setUp(self):
         super().setUp()
@@ -540,6 +616,7 @@ class GitHub(ForgeCase):
         git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
         for args in (["init", "-q", "-b", "main"], ["add", "LICENSE", "pg", "src"], ["commit", "-q", "-m", "x"]):
             subprocess.run([*git, *args], check=True, capture_output=True, timeout=60)
+        self.repo, self.git = repo, git
         # Every github.com address leads to the local folder, so the test needs no network.
         env = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{self.tmp}/remote/.insteadOf", "GIT_CONFIG_VALUE_0": "https://github.com/"}
         patch = mock.patch.dict(os.environ, env)
@@ -556,6 +633,22 @@ class GitHub(ForgeCase):
         notes = self.ws.sources / row["sid"] / "notes.md"
         self.assertFalse(notes.is_symlink())
         self.assertNotIn("localhost", notes.read_text() if notes.exists() else "")
+
+    def test_a_newer_commit_replaces_the_older_one(self):
+        for sub in ("pg", None):
+            sources.add_github(self.ws, "owner/skills", sub, None, {"version": "16"})
+        before = read_jsonl(self.ws.sources_db)
+        self.assertIn("nothing in it has changed", sources.add_github(self.ws, "owner/skills", "pg", None, {}))
+        write_text(self.repo / "pg/SKILL.md", "---\nname: pg\ndescription: Tune it\n---\n# PG\n\nA new rule for partial indexes.")
+        subprocess.run([*self.git, "commit", "-q", "-a", "-m", "y"], check=True, capture_output=True, timeout=60)
+        for sub in ("pg", None):
+            self.assertIn("files: 1 changed; still as you said before: version 16", sources.add_github(self.ws, "owner/skills", sub, None, {}))
+            self.assertEqual([r["sid"] for r in read_jsonl(self.ws.sources_db)], [r["sid"] for r in before])  # the first source owns what several say
+        after = read_jsonl(self.ws.sources_db)
+        self.assertEqual(len({r["commit"] for r in after}), 1)
+        self.assertNotEqual(after[0]["commit"], before[0]["commit"])
+        self.assertIn(after[0]["commit"], after[0]["origin"])
+        self.assertTrue(all("A new rule" in c["text"] for c in self.ingest()[1] if "PG" in c["text"]))
 
     def test_a_whole_repository_brings_documents_and_skills_only(self):
         sources.add_github(self.ws, "owner/skills", None, None, {})

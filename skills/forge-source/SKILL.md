@@ -44,6 +44,7 @@ expert-forge add ~/Books/internals.pdf --kind book --date 2024 --version 16
 - Give a kind, date and version when you know them: they rank conflicting claims. Kinds: official, standard, changelog, book, paper, guide, skill, agent, repo, tutorial, notes, qa.
 - Licence decides use. Permissive and Creative Commons BY: may be quoted. All others, and unknown: facts in new words, enforced by a check. Only whole licence names count, and the nearest statement wins: a closed skill in an open repository stays closed (`in new words only: ...` in the output). `--license own` for the user's own material. Never add pirated copies or pages behind a paywall.
 - `left out` in the output of `add` names what was not copied, and why: links, files that may hold keys, tool folders, the workspaces of runs, and build output beside a project file. If such a folder holds knowledge, for example `app/dist/ (build output beside package.json, 12 documents in it)`, add it by itself: `expert-forge add <path>/app/dist`, or `add-github owner/repo --path app/dist`. The audit lists the rest.
+- To read a source again, because it has changed, its licence is now known or it was skipped, use the same `add` or `add-github` once more. It keeps its id. Run `ingest` and `packets` afterwards: a packet that held changed text is digested again as a whole, the others stay as they are. What you said before (kind, title, date, version, licence) holds until you say otherwise, and the output repeats it.
 - Do not add the plugin you are forging or the forger itself.
 
 ## 3. Enough?

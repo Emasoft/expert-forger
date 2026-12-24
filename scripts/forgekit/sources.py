@@ -1,4 +1,5 @@
 """Create a workspace, find knowledge sources (local skills, GitHub, files, URLs) and copy them in with provenance."""
+import filecmp
 import fnmatch
 import ipaddress
 import json
@@ -14,7 +15,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from .core import (NAME, ForgeError, append_jsonl, short_hash, frontmatter, plugin_name, read_json, read_jsonl, tokens, write_json,
+from .core import (NAME, ForgeError, short_hash, frontmatter, plugin_name, read_json, read_jsonl, tokens, write_json,
                    write_jsonl, write_text)
 from .licence import detect, parts, reuse_mode
 
@@ -144,36 +145,81 @@ def guess_kind(path):
     return "notes"
 
 
-def register(ws, src, origin, meta, include=None, everything=True):
+GIVEN = ("kind", "title", "date", "version", "license")
+
+
+def unpinned(origin):
+    """The address without the commit: a folder of a repository stays the same source when the repository moves on."""
+    return re.sub(r"(?<=/tree/)[0-9a-f]{40}(?=/|$)", "", origin)
+
+
+def difference(old, new):
+    """How the files of two folders differ, in words; empty if they do not."""
+    a, b = ({str(p.relative_to(d)) for p in d.rglob("*") if p.is_file()} for d in (old, new))
+    counts = {"changed": sum(not filecmp.cmp(old / f, new / f, shallow=False) for f in a & b), "new": len(b - a), "gone": len(a - b)}
+    return ", ".join(f"{n} {word}" for word, n in counts.items() if n)
+
+
+def register(ws, src, origin, meta, include=None, everything=True, found=None):
+    """Copy a source and list it. One that is listed already is read afresh under its old id, so that unchanged sections keep theirs.
+
+    `meta` is what the user says, and holds until the user says otherwise; `found` is what the way here showed.
+    """
     if meta.get("kind") and meta["kind"] not in RANK:
         raise ForgeError(f"unknown kind '{meta['kind']}'; use one of: {', '.join(RANK)}")
-    sid = "s" + short_hash(origin, 6)
     rows = read_jsonl(ws.sources_db)
-    if any(r["sid"] == sid for r in rows):
-        return f"{sid} is already in the corpus ({origin})"
-    licence = meta.get("license") or detect(src)
+    same = [r for r in rows if unpinned(r["origin"]) == unpinned(origin)]
+    old = next((r for r in same if not r.get("skip")), None)
+    sid = old["sid"] if old else "s" + short_hash(origin, 6)
+    said = {k: meta[k] for k in GIVEN if meta.get(k)}
+    kept = {k: old[k] for k in old.get("given", ()) if k not in said} if old else {}
+    known = {**(found or {}), **kept, **said}
+    home, fresh = ws.sources / sid, ws.sources / f"{sid}.new"
+
+    def enter(row):
+        write_jsonl(ws.sources_db, [row if r is old else r for r in rows if r is old or r not in same] + ([] if old else [row]))
+
+    licence = known.get("license") or detect(src)
     reuse = reuse_mode(licence)
     if reuse == "forbidden":
-        append_jsonl(ws.sources_db, {"sid": sid, "origin": origin, "skip": f"licence: {licence}"})
-        return f"{sid} skipped: the licence forbids this use"
-    copied, skipped = copy_in(src, ws.sources / sid, include, everything)
-    if not copied:
-        raise ForgeError(f"{origin}: no usable file found")
-    row = {"sid": sid, "origin": origin, "kind": meta.get("kind") or guess_kind(src), "title": meta.get("title") or Path(src).name,
-           "date": meta.get("date", ""), "version": meta.get("version", ""), "license": licence, "reuse": reuse,
-           "files": copied, "added": time.strftime("%Y-%m-%d")}
-    stricter = {k: v for k, v in parts(src, licence).items() if not any(f"{k}/".startswith(a) for a, _ in skipped if a.endswith("/"))}
-    if stricter:
-        row["parts"] = stricter
-    if skipped:
-        row["left_out"] = [f"{a}: {b}" for a, b in skipped]
-    if meta.get("commit"):
-        row["commit"] = meta["commit"]
-    append_jsonl(ws.sources_db, row)
+        enter({"sid": sid, "origin": origin, "skip": f"licence: {licence}"})
+        shutil.rmtree(home, ignore_errors=True)
+        return f"{sid} skipped: the licence forbids this use" + ("; its copy is gone, run ingest again" if old else "")
+    shutil.rmtree(fresh, ignore_errors=True)
+    try:
+        copied, skipped = copy_in(src, fresh, include, everything)
+        if not copied:
+            raise ForgeError(f"{origin}: no usable file found")
+        row = {"sid": sid, "origin": origin, "kind": known.get("kind") or guess_kind(src), "title": known.get("title") or Path(src).name,
+               "date": known.get("date", ""), "version": known.get("version", ""), "license": licence, "reuse": reuse,
+               "files": copied, "added": time.strftime("%Y-%m-%d")}
+        stricter = {k: v for k, v in parts(src, licence).items() if not any(f"{k}/".startswith(a) for a, _ in skipped if a.endswith("/"))}
+        if stricter:
+            row["parts"] = stricter
+        if skipped:
+            row["left_out"] = [f"{a}: {b}" for a, b in skipped]
+        if known.get("commit"):
+            row["commit"] = known["commit"]
+        if said or kept:
+            row["given"] = [k for k in GIVEN if k in said or k in kept]
+        news = ""
+        if old:
+            files = difference(home, fresh)
+            if old.get("trusted") and not files:
+                row["trusted"] = True
+            if not files and {**row, "added": ""} == {**old, "added": ""}:
+                return f"{sid} is already in the corpus, and nothing in it has changed ({origin})"
+            news = (f"; read again, files: {files or 'as before'}" + (f"; still as you said before: {', '.join(f'{k} {v}' for k, v in kept.items())}" if kept else "")
+                    + ("; the gate is on again, because the text you trusted has changed" if old.get("trusted") and files else "") + "; run ingest again")
+        shutil.rmtree(home, ignore_errors=True)
+        fresh.rename(home)
+    finally:
+        shutil.rmtree(fresh, ignore_errors=True)
+    enter(row)
     more = len(skipped) - 8
     note = f"; left out {len(skipped)}: " + ", ".join(f"{a} ({b})" for a, b in skipped[:8]) + (f" and {more} more, listed in {ws.sources_db.name}" if more > 0 else "") if skipped else ""
     note += f"; in new words only: {', '.join(f'{k} ({v[:60]})' for k, v in stricter.items())}" if stricter else ""
-    return f"{sid} {row['kind']} '{row['title']}' files={copied} licence={licence} reuse={reuse}{note}"
+    return f"{sid} {row['kind']} '{row['title']}' files={copied} licence={licence} reuse={reuse}{news}{note}"
 
 
 def add(ws, target, meta):
@@ -236,9 +282,7 @@ def add_url(ws, url, meta):
     with tempfile.TemporaryDirectory() as tmp:
         f = Path(tmp) / (stem.removesuffix(ext.replace(".", "-")) + ext)
         f.write_bytes(data)
-        meta = dict(meta, title=meta.get("title") or url, license=meta.get("license") or "unknown",
-                    kind=meta.get("kind") or "guide", date=meta.get("date") or "")
-        return register(ws, f, url, meta)
+        return register(ws, f, url, meta, found={"title": url, "license": "unknown", "kind": "guide"})
 
 
 # ---------------------------------------------------------------- local discovery
@@ -370,11 +414,9 @@ def add_github(ws, slug, sub, include, meta):
         src = clone / sub if sub else clone
         if not src.exists():
             raise ForgeError(f"{sub} not found in {slug}")
-        licence = meta.get("license") or detect(src)
+        found = {"commit": commit, "date": date, "title": slug + (f"/{sub}" if sub else "")}
         whole = src.is_file() or (src / "SKILL.md").exists()
-        meta = dict(meta, commit=commit, date=meta.get("date") or date, license=licence,
-                    title=meta.get("title") or slug + (f"/{sub}" if sub else ""), kind=meta.get("kind") or guess_kind(src))
-        return register(ws, src, f"https://github.com/{slug}" + (f"/tree/{commit}/{sub}" if sub else ""), meta, include, whole)
+        return register(ws, src, f"https://github.com/{slug}" + (f"/tree/{commit}/{sub}" if sub else ""), meta, include, whole, found)
 
 
 def trust(ws, sid):
@@ -397,7 +439,16 @@ def list_sources(ws):
 
 
 def skip(ws, origin, reason):
-    append_jsonl(ws.sources_db, {"sid": "s" + short_hash(origin, 6), "origin": origin, "skip": reason})
+    ws.need(ws.brief, "run expert-forge init first")
+    path = Path(origin).expanduser()
+    if not re.match(r"^https?://", origin) and path.exists():
+        origin = str(path.resolve())  # as add() writes it
+    rows = read_jsonl(ws.sources_db)
+    same = [r for r in rows if unpinned(r["origin"]) == unpinned(origin)]
+    for r in same:
+        if not r.get("skip"):
+            raise ForgeError(f"{origin} is in the corpus as {r['sid']}; to do without it: expert-forge remove {r['sid']}, then skip it")
+    write_jsonl(ws.sources_db, [r for r in rows if r not in same] + [{"sid": "s" + short_hash(origin, 6), "origin": origin, "skip": reason}])
     return f"recorded as a gap: {origin} ({reason})"
 
 
