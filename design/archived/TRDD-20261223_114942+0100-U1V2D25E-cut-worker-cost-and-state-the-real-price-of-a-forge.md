@@ -1,10 +1,10 @@
 ---
 trdd-id: U1V2D25E
 title: Cut worker cost and state the real price of a forge
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T11:49:42+0100
-updated: 2026-12-24T01:54:11+0100
+updated: 2026-12-24T02:04:13+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T11:49:42+0100
 priority: 0
-implementation-commits: [1ef46f9, b8d84b5]
+implementation-commits: [1ef46f9, b8d84b5, c9015a4]
 ---
 
 # Cut worker cost and state the real price of a forge
@@ -31,7 +31,7 @@ Corrected after 9421759: the 32 waiting statements now fill sheets of 38,072 byt
 Set `omitClaudeMd: true` on the five workers, measure one packet with the plugin's own digester before and after, and correct README and forge-router from the measurement. `packets` prints the expected total, not only the input text. Add a token ceiling to the brief that stops new workers.
 
 ## Acceptance
-- [ ] Measured tokens per packet with and without the field are in this card
+- [x] Measured tokens per packet with and without the field are in this card
 - [x] README, forge-router and `packets` give an estimate within 30% of the measurement
 - [x] A ceiling exists and stops the run with a clear message
 - [x] A reader with the final instructions finished the second reading of one packet: share of high-value and doubtful statements with a line of their own, and planted errors found, are in this card
@@ -40,6 +40,7 @@ Set `omitClaudeMd: true` on the five workers, measure one packet with the plugin
 
 - 2026-12-23T11:49:42+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T00:31:15+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-24T02:04:13+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column dev).
 
 ## Notes
 
@@ -49,3 +50,4 @@ Set `omitClaudeMd: true` on the five workers, measure one packet with the plugin
 - 2026-12-24, reader with the final instructions (Haiku, plugin's own forge-verifier, no user rules, first answer), PostgreSQL packet p003 with 79 statements, 8 planted errors: 52 of 52 high-value or doubtful statements got a line of their own, 8 of 8 planted errors called wrong, 2 of 44 real ones dropped (both a little stronger than the source), 19 statements added. Cost of the packet reading 154,000 weighted tokens with later rounds, for a packet of about 9,400 tokens. The same 52 statements on review sheets, two readers: 52 of 52, 8 of 8, 4 real ones refused, 53,000. One run each.
 - Corrections to the reader test: 6 of the 8 planted errors carried a doubt of the script, which the reader sees; only a7521be20 and aa2f67a42 were found without a hint. Packet and errors are those of the earlier test. First pass of the packet reading 132,000 weighted tokens, 22,000 after the first hand-back, where the session was stopped. That is 15 tokens per token of text for the second reading, against 9 in the SQLite trial, so READ went from 20 to 22 and the estimate stays rough: on this packet both readings would come to about 26.
 - 2026-12-24, digester with and without omitClaudeMd on the same packet (SQLite p003, 6,000 tokens), with a copy of the user's CLAUDE.md and rules (175,709 bytes) as the project's CLAUDE.md. First request: 3,812 new tokens with the field, 69,157 without it. So the field saves about 65,000 new tokens for each worker started, and a tenth of that again for each further request.
+- 2026-12-24, whole packet, first pass until the first hand-back, one run each: with omitClaudeMd 42,604 weighted tokens (25,099 new, 7,052 read again, 16,800 out, 3 requests), without it 293,592 (261,901 new, 69,155 read again, 24,776 out, 4 requests). Accepted statements 66 and 62, of high value 23 and 18, all 10 chunks answered by both. The slow computer let the cache expire between requests, so the rules were paid as new input more than once; on a fast one the gap is smaller, but at least the 65,000 tokens of the first request. The copy of the user's rules was deleted after the test.
