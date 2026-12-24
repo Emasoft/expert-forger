@@ -360,7 +360,7 @@ class Html(unittest.TestCase):
 
     def test_no_wrapper_hides_the_page(self):
         for page in (f"{self.BEFORE}<form id='aspnet'>{self.MAIN}</form>", f"{self.BEFORE}<nav><a>Home</a>{self.MAIN}", f"<head><title>x</title><body>{self.BEFORE}{self.MAIN}",
-                     f"{self.BEFORE}</nav></footer>{self.MAIN}", f"{self.BEFORE}<nav><footer>x</nav>{self.MAIN}", f"<nav>{self.MAIN}</nav>"):
+                     f"{self.BEFORE}</nav></footer>{self.MAIN}", f"{self.BEFORE}<nav><footer>x</nav>{self.MAIN}", f"<nav>{self.MAIN}</nav>", f"{self.BEFORE}<aside class=sidebar>Menu{self.MAIN}"):
             with self.subTest(page[-60:]):
                 text = convert.from_html(page)
                 self.assertEqual((text.count("Main text of the page."), "# Title" in text), (200, True))
@@ -379,6 +379,10 @@ class Html(unittest.TestCase):
     def test_lists_keep_numbers_and_depth(self):
         self.assertEqual(convert.from_html("<ol start=3><li>First<ul><li>inner <b>one</b></li><li><p>inner two</p><p>more</p></li></ul></li><li>Second</li></ol><p>end</p>"),
                          "3. First\n\n  - inner one\n  - inner two\n\n    more\n\n4. Second\n\nend")
+
+    def test_lines_of_code_in_tags_and_raised_letters(self):
+        self.assertEqual(convert.from_html("<pre><div>a = 1</div><div>b = 2</div></pre><pre><ol><li>c</li><li>d\n</li><li>e</li></ol></pre><p>M<sup>rs</sup> 1<sup>st</sup> 2<sup>32</sup> 10<sup>-3</sup></p>"),
+                         "```\na = 1\nb = 2\n```\n\n```\nc\nd\ne\n```\n\nMrs 1st 2^32 10^-3")
 
     def test_code_is_untouched_and_closed(self):
         self.assertEqual(convert.from_html('<pre><code class="hl language-sql">SELECT 1;\n```\n  x<br>y</code></pre><p>use <code>VACUUM</code></p><img alt="Plan of the query"><img alt="logo"><pre>end'),
@@ -440,6 +444,9 @@ class Epub(ForgeCase):
         self.assertEqual(self.book([("1.jpg", "image/jpeg", ""), "t.xhtml", "more.xhtml"], files), ("In words\n\nMore", []))  # a cover is no gap
         with self.assertRaisesRegex(convert.Unreadable, "without text: 2 of 2"):
             self.book([("1.jpg", "image/jpeg", "i1"), ("2.jpg", "image/jpeg", "i0")], files)  # a circle of replacements
+
+    def test_a_box_of_a_book_is_text(self):
+        self.assertEqual(self.book(["a.xhtml"], {"OEBPS/a.xhtml": '<p>A</p><aside class="sidebar">How vacuum works</aside>'})[0], "A\n\nHow vacuum works")
 
     def test_the_encoding_of_a_chapter_is_respected(self):
         text, notes = self.book(["a.xhtml", "b.xhtml"], {"OEBPS/a.xhtml": "<p>Größe</p>".encode("utf-16"), "OEBPS/b.xhtml": "<p>Größe über</p>".encode() + b"\xff"})

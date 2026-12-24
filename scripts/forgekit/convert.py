@@ -32,14 +32,14 @@ class Unreadable(Exception):
 
 class Markdown(HTMLParser):
     """HTML to Markdown: keeps headings, lists, tables, code, notes and link text; drops scripts, styles and navigation."""
-    DROP = {"script", "style", "nav", "footer", "noscript", "svg", "button", "select", "template", "head"}
+    DROP = {"script", "style", "nav", "footer", "noscript", "svg", "button", "select", "template", "head", "aside"}  # of the asides, only those of the kind BESIDE
     BLOCK = {"p", "div", "section", "article", "main", "blockquote", "dl", "dt", "dd", "figure", "header", "form", "aside", "caption"}
     BESIDE = re.compile(r"(?i)sidebar|navigation|\btoc\b|\bmenu\b|related|\bshare\b|cookie|\bads?\b|breadcrumb")  # an aside of this kind is no part of the text
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.out = [[]]  # the last list collects what stands inside a table cell or a code block
-        self.dropped, self.asides, self.pre, self.lists, self.tables, self.marked = [], [], [], [], [], False
+        self.dropped, self.pre, self.lists, self.tables, self.marked, self.raised = [], [], [], [], False, False
 
     def say(self, text):
         self.out[-1].append(text)
@@ -78,8 +78,8 @@ class Markdown(HTMLParser):
         if tag == "body":
             self.dropped = []  # </head> may be left out
         given = {k: v or "" for k, v in attrs}
-        beside = tag == "aside" and self.BESIDE.search(" ".join(given.get(k, "") for k in ("class", "id", "role")))
-        if tag in self.DROP or beside:
+        beside = tag != "aside" or self.BESIDE.search(" ".join(given.get(k, "") for k in ("class", "id", "role")))
+        if tag in self.DROP and beside:
             self.dropped.append(tag)
         elif self.dropped:
             if tag == "aside":
@@ -96,7 +96,7 @@ class Markdown(HTMLParser):
             elif lang and not "".join(self.out[-1]).strip():
                 self.out[-1][:] = [f"\0{lang.group(1)}\0"]
         elif self.pre:
-            if tag == "br":
+            if tag == "br" or tag in self.BLOCK | {"li", "tr"} and not "".join(self.out[-1]).endswith(("\n", "\0")) and self.out[-1]:
                 self.say("\n")
         elif tag in ("ul", "ol"):
             self.block()
@@ -121,7 +121,7 @@ class Markdown(HTMLParser):
         elif tag == "br":
             self.say("\n" + "  " * len(self.lists))
         elif tag == "sup":
-            self.say("^")  # 10 to the power of 6 is not 106
+            self.raised = True
         elif tag == "img" and len(given.get("alt", "").split()) > 2:
             self.say(f"[image: {' '.join(given['alt'].split())}]")
         elif tag in self.BLOCK:
@@ -130,7 +130,7 @@ class Markdown(HTMLParser):
     def handle_endtag(self, tag):
         if tag in self.dropped:
             del self.dropped[len(self.dropped) - 1 - self.dropped[::-1].index(tag):]
-        elif self.dropped or tag in self.DROP:
+        elif self.dropped or tag in self.DROP - {"aside"}:
             return
         elif tag == "pre" and self.pre:
             self.end_pre()
@@ -153,6 +153,9 @@ class Markdown(HTMLParser):
     def handle_data(self, data):
         if not self.dropped:
             text = data if self.pre else re.sub(r"\s+", " ", data)
+            if self.raised and re.match(r"\s*[\d+\u2212-]", text):
+                self.out[-1].append("^")  # 10 to the power of 6 is not 106
+            self.raised = False
             self.out[-1].append(text)
             self.marked = self.marked and not text.strip()
 
@@ -272,7 +275,7 @@ def from_epub(path):
                     texts.append("")
                 else:
                     text, said = decode(z.read(name))
-                    texts.append(from_html(text, {"script", "style"}) if item.get("media-type") == "image/svg+xml" else from_html(text))
+                    texts.append(from_html(text, {"script", "style"}) if item.get("media-type") == "image/svg+xml" else from_html(text, Markdown.DROP - {"aside"}))  # in a book a sidebar is a box of text
                     notes += [f"{posixpath.basename(name)}: {note}" for note in said]
     empty = sum(not re.sub(r"(?s)<!--.*?-->", "", t).strip() for t in texts)
     if missing:
