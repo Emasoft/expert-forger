@@ -251,7 +251,7 @@ def exam_gaps(ws, plugin):
     harmless = ws.exam / "harmless.json"
     if foreign(ws) and harmless.exists():
         told = read_json(harmless)
-        gaps.append(f"- Passages that look like orders to the reader ({len(told['found'])}) were judged harmless before a worker acted on the plugin: {told['reason']}")
+        gaps.append(f"- Passages that look like orders to the reader ({len(told['found'])}) were judged harmless by the forger, so that a worker may act on the plugin: {told['reason']}")
     return gaps + [f"- Not examined, no key in the official pages used: {q} ({why})" for q, why in field_gaps(ws)]
 
 

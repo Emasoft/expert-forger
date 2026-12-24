@@ -631,6 +631,13 @@ def compared(ws, topic):
     return out
 
 
+def twice_compared(ws, topic):
+    """Statements with more than one line in the comparison file: only the last would count."""
+    path = ws.merged / f"{topic}.compared.tsv"
+    count = Counter(line.split("\t")[0].strip() for line in path.read_text(encoding="utf-8").splitlines() if line.count("\t") >= 2) if path.exists() else {}
+    return [one for one, n in count.items() if n > 1]
+
+
 def without(text, words):
     """The statement with [...] in place of its overruled words. None if these words do not stand in it as given, or if nothing is left."""
     words = words.strip(" \"'`“”").split()
@@ -660,6 +667,17 @@ def standing(ws):
     return atoms
 
 
+def passages(ws, one):
+    """What the merged files say with this statement behind it. They ship as the references of the expert."""
+    return [CITE.sub("", para).strip() for path in sorted(ws.merged.glob("*.md")) for para in paragraphs(path.read_text(encoding="utf-8"))
+            if one in {i.strip() for m in CITE.findall(para) for i in m.split(",")}]
+
+
+def repeats(text, statement, words):
+    """Whether a passage says the overruled words as they were. Up to two words can stand there with another meaning, so then only the whole statement counts."""
+    return f" {norm(statement if len(words.split()) < 3 else words)} " in f" {norm(text)} "
+
+
 def comparison_problems(ws, topic, atoms, firm, cited, dropped, marks):
     """Each community statement that stands beside firm ones needs a verdict, and the merged text must follow it."""
     given, problems, notes = compared(ws, topic), [], []
@@ -678,7 +696,7 @@ def comparison_problems(ws, topic, atoms, firm, cited, dropped, marks):
     return problems, notes
 
 
-def partly_problems(topic, rows, atoms, rank, cited, everywhere, dropped, voice):
+def partly_problems(ws, topic, rows, atoms, rank, cited, everywhere, dropped, voice):
     """A statement of which only a part is wrong stays in the text with the rest. `rows` comes from halves(), `voice` holds the words of the passages that cite a statement."""
     problems, notes = [], []
     for _, one, other, words, rest in (r for r in rows if r[0] == topic):
@@ -692,6 +710,8 @@ def partly_problems(topic, rows, atoms, rank, cited, everywhere, dropped, voice)
             problems.append(f"{one} is overruled in part: after {other} write the words that fall, copied from the statement, and not all of it")
         elif one in dropped or one not in cited:
             problems.append(f"{one} is overruled only in part: keep the rest in the text and cite the statement: '{rest}'")
+        elif any(repeats(said, atoms[one]["text"], words.strip(" \"'`“”")) for said in passages(ws, one)):
+            problems.append(f"{one} is overruled in part, but a passage that cites it still says so: '{words}'; write only what is left: '{rest}'")
         else:
             mine = {w[:5] for w in content_words(rest) - content_words(words) - content_words(atoms[other]["text"])}
             if not mine:
@@ -965,11 +985,13 @@ def drop_review(ws, atoms, save):
                 continue
             row = about.get(topic, {})
             proof = f"[{other['id']}] {other['text']}" if other else f"topic: {row.get('title', topic)}. {row.get('questions', '')}"
+            if (aid, reason) in cut:  # the reader must see that the words are gone, not only that they should be
+                proof += "\n--- the text now\n" + "\n".join(passages(ws, aid))
             bid = "d" + short_hash("\n".join([atoms[aid]["text"], reason, proof]), 10)
             verdict = verdicts.get(bid, {})
             if verdict.get("verdict") == "wrong":
                 why = verdict["reason"] or "the reader gives no reason"
-                wrong[topic].append(f"{aid} is not overruled in just these words: {why}" if " in part by " in reason else f"{aid} must come back, it is not {m.group(1).lower()}: {why}")
+                wrong[topic].append(f"{aid} is overruled in part, but the cut or the text is wrong: {why}" if " in part by " in reason else f"{aid} must come back, it is not {m.group(1).lower()}: {why}")
             elif not verdict:
                 todo.append(f"=== {bid} | {topic} | {reason} | DROP\n{atoms[aid]['text']}\n--- {'statements' if other else 'context'}\n{proof}\n")
     path = ws.root / "drop-review.md"
@@ -987,7 +1009,7 @@ def check_merge(ws, save=True):
     firm, weak = firm_ids(ws), unconfirmed(ws)
     everywhere = {i.strip() for p in ws.merged.glob("*.md") for m in CITE.findall(p.read_text(encoding="utf-8")) for i in m.split(",")}
     refused, unread = drop_review(ws, atoms, save)
-    rows, rank = halves(ws, atoms), ranks(ws)
+    rows, rank, left = halves(ws, atoms), ranks(ws), standing(ws)
     lines, failed, used, left_out, topics = [], 0, 0, 0, sorted({a["topic"] for a in atoms.values()})
     for topic in topics:
         mine = {k for k, a in atoms.items() if a["topic"] == topic}
@@ -1011,7 +1033,7 @@ def check_merge(ws, save=True):
             unknown = ids - atoms.keys()
             if unknown:
                 problems.append(f"unknown atoms {' '.join(sorted(unknown))}")
-            extra = unproven(body, proof(atoms, ids))
+            extra = unproven(body, proof(left, ids))
             if extra:
                 problems.append(f"numbers without evidence {', '.join(extra)} in '{' '.join(body.split()[:8])}...'")
             cited |= ids
@@ -1025,7 +1047,7 @@ def check_merge(ws, save=True):
         if lead:
             problems.append(f"uncited paragraph: '{' '.join(lead.split()[:8])}...'")
         heads = re.sub(r"(?m)^#{1,6} (\d+[.)]? )?", "", "\n".join(re.findall(r"(?m)^#{1,6} .*$", re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1", "", text))))
-        extra = unproven(heads, proof(atoms, cited))
+        extra = unproven(heads, proof(left, cited))
         if extra:
             problems.append(f"numbers without evidence {', '.join(extra)} in a heading")
         if re.search(r"(?im)^#{1,6} .*not covered", text):
@@ -1044,7 +1066,8 @@ def check_merge(ws, save=True):
             problems.append(f"cited, but the passage does not say it: {' '.join(idle)}; use them, or drop them with a reason")
         marks = [{x.strip() for x in m.split(",")} for m in CITE.findall(text)]
         wrong, apart = comparison_problems(ws, topic, atoms, firm, cited, dropped, marks)
-        halved, kept = partly_problems(topic, rows, atoms, rank, cited, everywhere, dropped, voice)
+        halved, kept = partly_problems(ws, topic, rows, atoms, rank, cited, everywhere, dropped, voice)
+        halved += [f"{one} has several lines in {topic}.compared.tsv: write one. For two wrong parts name the words from the first to the last, or drop the statement" for one in twice_compared(ws, topic)]
         problems += wrong + halved
         lost = sorted(mine - cited - dropped.keys())
         if lost:
@@ -1059,7 +1082,7 @@ def check_merge(ws, save=True):
         if mixed:
             lines.append(f"  note: cited beside firm statements, so shown as confirmed: {' '.join(sorted(mixed))}; right only if those say the same")
     clash = [f"{one} is overruled in part in {topic}.compared.tsv, but no statement has that topic" for topic, one, *_ in rows if topic not in topics]
-    clash += [] if failed else [*unread, *across_problems(ws, list(standing(ws).values()), save)]  # only finished topics can be compared
+    clash += [] if failed else [*unread, *across_problems(ws, list(left.values()), save)]  # only finished topics can be compared
     lines += clash
     lines.insert(0, f"topics ok {len(topics) - failed} of {len(topics)}; statements cited {used} of {len(atoms)}, dropped {left_out}, of these high-value and not duplicates {sum(a['value'] == 'high' for a, _ in high_drops(ws, atoms))}")
     return "\n".join(lines), not failed and not clash

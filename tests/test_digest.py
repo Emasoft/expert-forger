@@ -674,11 +674,40 @@ class Partly(ForgeCase):
         self.merge(verdict="wrong")
         text, ok = digest.check_merge(self.ws)
         self.assertFalse(ok)
-        self.assertIn(f"{self.two} is not overruled in just these words: both can stand", text)
+        self.assertIn(f"{self.two} is overruled in part, but the cut or the text is wrong: both can stand", text)
         (self.ws.root / "drop-review.jsonl").unlink()
         self.assertFalse(digest.check_merge(self.ws)[1])
         sheet = (self.ws.root / "drop-review.md").read_text()
         self.assertIn(f"overruled in part by {self.one}: only these words fall: prepared statements and for | DROP\n{self.HALF}", sheet)
+        self.assertIn("--- the text now\nUse session mode for temporary tables.\n", sheet)
+        self.merge()
+        write_text(self.ws.merged / "vacuum.md", self.good.replace("Use session mode", "Only session mode runs prepared statements. Use session mode"))
+        self.assertIn("nobody has checked why", digest.check_merge(self.ws)[0], "a changed text is read again")
+
+    def test_the_text_may_not_repeat_what_fell(self):
+        """The check had said "stands without" of a passage that still held the words."""
+        whole = self.good.replace("Use session mode for temporary tables.", self.HALF)
+        for words in ("prepared statements and for", "and for"):
+            text, ok = self.merge(words, text=whole)
+            self.assertFalse(ok, text)
+            self.assertIn("a passage that cites it still says so", text)
+            self.assertNotIn("stands without", text)
+        self.merge()
+        write_text(self.ws.merged / "indexes.md", f"{self.HALF} <!-- a:{self.two} -->\n")
+        self.assertIn("still says so", digest.check_merge(self.ws)[0], "in the file of another topic too")
+
+    def test_a_number_that_fell_is_no_evidence(self):
+        rows = [{**a, "text": "Session mode is needed for temporary tables, up to 77 of them."} if a["id"] == self.two else a for a in read_jsonl(self.ws.atoms)]
+        write_text(self.ws.atoms, "".join(json.dumps(a) + "\n" for a in rows))
+        self.assertIn("numbers without evidence 77", self.merge("up to 77 of them", text=self.good.replace("temporary tables", "77 temporary tables"))[0])
+
+    def test_two_lines_for_one_statement_are_refused(self):
+        self.merge()
+        path = self.ws.merged / "vacuum.compared.tsv"
+        write_text(path, path.read_text() + f"{self.two}\tapart\t{self.one}\tother tables\n")
+        text, ok = digest.check_merge(self.ws)
+        self.assertFalse(ok)
+        self.assertIn(f"{self.two} has several lines in vacuum.compared.tsv", text)
 
     def test_drafts_keys_and_audit_see_only_what_stands(self):
         self.merge()
