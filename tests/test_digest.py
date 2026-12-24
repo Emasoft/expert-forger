@@ -736,8 +736,8 @@ class Partly(ForgeCase):
 
     def test_drafts_keys_and_audit_see_only_what_stands(self):
         self.merge()
-        write_text(self.ws.exam / "questions.jsonl", json.dumps({"id": "q1", "topic": "vacuum", "question": "Which mode?", "must": ["session mode"], "evidence": [self.one, self.two]}) + "\n"
-                   + json.dumps({"id": "q2", "topic": "vacuum", "question": "Why?", "must": ["temporary tables"], "evidence": [self.one, self.two]}) + "\n")
+        write_text(self.ws.exam / "questions.jsonl", json.dumps({"id": "q1", "topic": "vacuum", "question": "Which mode?", "must": ["session mode"], "without": ["the user picks another mode"], "evidence": [self.one, self.two]}) + "\n"
+                   + json.dumps({"id": "q2", "topic": "vacuum", "question": "Why?", "must": ["temporary tables"], "without": ["the user loses temporary tables"], "evidence": [self.one, self.two]}) + "\n")
         exam.check(self.ws, "fixture")
         self.assertIn(f"[{self.two}] {self.REST}", (self.ws.exam / "key-review.md").read_text())
         (self.ws.out / "x").mkdir(parents=True)

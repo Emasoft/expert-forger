@@ -73,6 +73,9 @@ def check(ws, reason=None):
         if not isinstance(q.get("question"), str) or not all(isinstance(q.get(k, []), list) and all(isinstance(m, str) and m.strip() for m in q.get(k, [])) for k in ("must", "must_not", "evidence")) or not q.get("must"):
             problems.append(f"{name}: question must be a text; must, must_not and evidence must be lists of texts, and must needs a point")
             continue
+        lost = q.get("without")
+        if not out_of_field(q) and not (isinstance(lost, list) and len(lost) == len(q["must"]) and all(isinstance(w, str) and len(w.split()) >= 4 for w in lost)):
+            problems.append(f"{name}: 'without' needs one text for each must point: what the user does wrong if the answer leaves it out. A point that costs nothing does not belong in must")
         for m in q.get("must", []):
             if len(norm(m)) > 12 and norm(m) in norm(q.get("question", "")):
                 problems.append(f"{name}: the question gives away the answer '{m[:60]}'")
@@ -230,7 +233,8 @@ def check_meaning(ws, rows):
     verdicts, odd = review_verdicts(ws.exam / "key-review.jsonl")
     problems, todo = [], []
     for q, proof in rows:
-        text = f"Question: {q['question']}\n" + "".join(f"- must: {m}\n" for m in q["must"]) + "".join(f"- must not: {m}\n" for m in q.get("must_not") or [])
+        lost = q.get("without") or []  # a missing one is refused above, before a reader is paid
+        text = f"Question: {q['question']}\n" + "".join(f"- must: {m}\n" + (f"  without it: {lost[n]}\n" if n < len(lost) else "") for n, m in enumerate(q["must"])) + "".join(f"- must not: {m}\n" for m in q.get("must_not") or [])
         bid = "k" + short_hash(text + "\n".join(proof), 10)
         verdict = verdicts.get(bid, {})
         if verdict.get("verdict") == "wrong":

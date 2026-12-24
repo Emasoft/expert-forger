@@ -1,10 +1,10 @@
 ---
 trdd-id: LR1V05AQ
 title: Write exam keys that ask for substance and not for a phrase
-column: todo
+column: dev
 status: tasked
 created: 2026-12-24T00:51:09+0100
-updated: 2026-12-24T00:51:09+0100
+updated: 2026-12-24T10:50:55+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -37,3 +37,4 @@ The examiner writes a `must` point only for what changes the advice or the actio
 ## Approval log
 
 - 2026-12-24T00:51:09+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T10:50:55+0100 — column → dev by main-agent@expert-forger.
