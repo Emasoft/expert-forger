@@ -95,8 +95,8 @@ def check_plugin(ws, plugin):
         run("check-draft (agent and skill text)", lambda: check_draft(ws))
     run("validate --strict", lambda: validate(plugin, strict=True))
     if outside:  # nothing to compare with is no pass
-        log_check(ws, "check-overlap (licences)", "SKIPPED", "the sources of this plugin are not known")
-        lines.append("check-overlap: SKIPPED: the sources of this plugin are not known")
+        log_check(ws, "check-overlap (licences)", "SKIPPED", "the sources of this plugin are not at hand")
+        lines.append("check-overlap: SKIPPED: the sources of this plugin are not at hand")
     else:
         run("check-overlap (licences)", lambda: check_overlap(ws, plugin))
     code, detail = scan_skills(plugin)
@@ -269,7 +269,7 @@ def audit(ws, plugin):
     out += [f"| {k} | {c['exit']} | {str(c['detail']).replace('|', '/')} | {c['at'][:16]} |" for k, c in results.items()]
     out += exam_report(ws)
     if foreign(ws):  # into the workspace: the folder of somebody else's plugin stays as it is
-        gaps = [f"- This plugin was not forged in this run, but examined from outside. What it was built from is not known. {UNKNOWN}", *not_run(results), *exam_gaps(ws, plugin)]
+        gaps = [f"- This plugin was not forged in this run, but examined from outside. The sources it was built from are not at hand. {UNKNOWN}", *not_run(results), *exam_gaps(ws, plugin)]
         write_text(ws.root / "AUDIT.md", "\n".join([*out, "", "## Gaps", "", *gaps, ""]))
         return f"{ws.root / 'AUDIT.md'}: {len(results)} checks, {len(gaps)} gaps"
     report, atoms, chunks = read_jsonl(ws.ingest_report), read_jsonl(ws.atoms), read_jsonl(ws.chunks)

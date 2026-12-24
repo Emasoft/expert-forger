@@ -14,7 +14,7 @@ claude --plugin-dir ./expert-forger
 
 Other commands: `/expert-forger:forge-status`, `/expert-forger:forge-audit [plugin]`, `/expert-forger:forge-scan <plugin>`.
 
-`forge-audit` also takes a plugin that was not forged here. It gets the checks, an exam on its field with answers from official pages, and an audit in the workspace. Nothing is written into the plugin, and it is not loaded. What it was built from is not known, so whether its rules rest on evidence, whether it uses its corpus and whether it copies text that it may not stays open, and the audit says so.
+`forge-audit` also takes a plugin that was not forged here. It gets the checks, an exam on its field with answers from official pages, and an audit in the workspace. Nothing is written into the plugin, and it is not loaded. The sources it was built from are not at hand, so three things stay open, and the audit says so: whether its rules rest on evidence, whether it uses its corpus, and whether it copies text that it may not.
 
 ## How it works
 

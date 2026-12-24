@@ -108,6 +108,13 @@ def place(origin):
     return re.sub(r"^https?://(www\.)?|[#?].*$", "", origin).rstrip("/").lower()
 
 
+def listed(plugin):
+    """Addresses that a plugin from elsewhere names in its SOURCES.md. It was built from these pages, so they cannot show what it was never taught."""
+    path = plugin / "SOURCES.md"
+    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() and not path.is_symlink() else ""
+    return {place(url.rstrip(".,;")) for url in re.findall(r"https?://[^\s|<>()\[\]`\"']+", text)}
+
+
 def add_key(ws, target, meta):
     """Fetch one authoritative page that the corpus does not hold. Field questions take their keys from such pages only."""
     kind = meta.get("kind")
@@ -135,7 +142,7 @@ def shared(ws):
     key = key_space(ws)
     if not key.chunks.exists():
         return []
-    places = {place(r["origin"]) for r in read_jsonl(ws.sources_db) if not r.get("skip")}
+    places = {place(r["origin"]) for r in read_jsonl(ws.sources_db) if not r.get("skip")} | (listed(foreign(ws)) if foreign(ws) else set())
     # Near copies count: another version of the same manual page would let the corpus grade itself as well.
     corpus = [{"id": c["id"], "text": c["text"]} for c in read_jsonl(ws.chunks)]
     keys = [{"id": c["id"], "sid": c["sid"], "text": c["text"]} for c in read_jsonl(key.chunks)]
@@ -656,7 +663,7 @@ def score(ws, result, expert="a", by=None, raw=None):
     for kind, label, floor in (("corpus", "uses its corpus", PASS_ALL), ("field", "knows the field", PASS_FIELD)):
         mine = [q for q in qs.values() if q["set"] == kind]
         if all(out_of_field(q) for q in mine):  # refusing a foreign question proves no knowledge
-            why = no_field(ws) if kind == "field" else "what this plugin was built from is not known" if foreign(ws) else "only community sources, which cannot supply an answer key"
+            why = no_field(ws) if kind == "field" else "the sources of this plugin are not at hand" if foreign(ws) else "only community sources, which cannot supply an answer key"
             lines.append(f"{label}: not examined ({why})")
             continue
         first, judged = not judged, True

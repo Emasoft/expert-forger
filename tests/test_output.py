@@ -1241,7 +1241,7 @@ class Outside(ForgeCase):
             return cli.main(["-w", str(self.ws.root), *args]), out.getvalue()
 
     def test_it_is_checked_examined_and_audited(self):
-        self.assertIn("What it was built from is not known", self.told)
+        self.assertIn("The sources it was built from are not at hand", self.told)
         self.assertIn("NEXT CHECK", self.run_cli("status")[1])
         code, text = self.run_cli("check-plugin")
         self.assertEqual(code, 0, text)
@@ -1263,7 +1263,7 @@ class Outside(ForgeCase):
         self.marked(a={"f1": True, "f2": False}, b={"f1": False, "f2": False})
         code, text = self.run_cli("exam-score", *BY)
         self.assertEqual(code, 1)
-        self.assertIn("uses its corpus: not examined (what this plugin was built from is not known)", text)
+        self.assertIn("uses its corpus: not examined (the sources of this plugin are not at hand)", text)
         self.assertIn("knows the field: expert 50% of 2 questions", text)
         self.assertIn("where the plugin is thin or wrong: f2", text)
         self.assertIn("NEXT AUDIT", self.run_cli("status")[1], "nobody repairs this plugin, so a failed exam is a result too")
@@ -1283,6 +1283,15 @@ class Outside(ForgeCase):
         code, text = self.run_cli("audit")
         self.assertEqual(code, 0, text)
         self.assertIn("no valid passed exam", (self.ws.root / "AUDIT.md").read_text())
+
+    def test_a_page_that_the_plugin_was_built_from_is_no_key(self):
+        write_text(self.plug / "SOURCES.md", "| Title | Origin |\n|---|---|\n| Vacuum | https://www.db.org/vacuum.html |\n| Notes | see (https://db.org/notes.html). |\n")
+        write_text(self.ws.map, self.first.map.read_text())
+        for origin in ("http://db.org/vacuum.html#limits", "https://db.org/notes.html"):
+            with self.assertRaisesRegex(ForgeError, "the expert was built from it"):
+                self.page(origin=origin)
+        self.page(origin="https://db.org/vacuum-2.html")
+        self.assertTrue(self.field()[1])
 
     def test_a_changed_plugin_is_checked_again(self):
         self.run_cli("check-plugin")

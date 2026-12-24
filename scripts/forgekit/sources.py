@@ -49,7 +49,7 @@ def init(ws, name, subject, audience, tasks, examine=None):
         return f"workspace {ws.root}; next: fill {ws.map.name} (topic, core|common|rare, title, questions split by ' | ')"
     twins = [p.parents[1] for p in ws.root.parent.glob(f"*/out/{plugin_name(plugin)}")]
     return "\n".join([f"workspace {ws.root}, to examine {plugin}. Nothing is written into that folder, and the plugin is not loaded.",
-                      f"What it was built from is not known. {UNKNOWN}",
+                      f"The sources it was built from are not at hand. {UNKNOWN}",
                       *(f"note: {run} forged a plugin of this name. If this is a copy of it, that run can check all of this: use -w {run}" for run in twins),
                       "next: expert-forge check-plugin"])
 
