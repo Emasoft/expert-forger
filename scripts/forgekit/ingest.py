@@ -1,5 +1,6 @@
 """Convert, gate, chunk and index the corpus in one step."""
 import re
+import unicodedata
 import zlib
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from .licence import reuse_mode
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*$")
 UNDERLINE = re.compile(r"^(=+|-{3,})\s*$")
+TITLE = 1000  # characters; a longer line is a page without line breaks. The longest heading in 7077 study documents has 633.
 
 
 def blocks(text):
@@ -50,11 +52,11 @@ def blocks(text):
                     in_front = False
                     yield from flush()
                 continue
-            h = HEADING.match(line)
+            h = len(line) <= TITLE and HEADING.match(line)
             if h:
                 yield from flush()
                 yield "heading", len(h.group(1)), h.group(2), page
-            elif UNDERLINE.match(line) and len(buf) == 1 and buf[0].strip() and "|" not in buf[0]:
+            elif UNDERLINE.match(line) and len(buf) == 1 and 0 < len(buf[0].strip()) <= TITLE and "|" not in buf[0]:
                 title = buf.pop().strip()
                 yield "heading", 1 if line[0] == "=" else 2, title, page
             elif not line.strip():
@@ -64,28 +66,53 @@ def blocks(text):
     yield from flush()
 
 
-def split_long(text, limit):
-    """Split an over-long block at lines, then sentences, then words. Never inside a word."""
+# Where a text may be cut, from best to worst. The cut comes after the match, so each part keeps its own separator.
+LINES = re.compile(r"\n+")
+SENTENCES = re.compile(r"[.!?;]\s+|[。！？；…][」』”’）)]*\s*")  # Chinese and Japanese put no space after a full stop
+WORDS = re.compile(r"\s+|[，、：]\s*|[,;](?!\d)")  # never inside 1,000
+
+
+def cut(text, limit, places):
+    """Parts that put together give the text again. A part over the limit is cut at the next, worse place, at last between characters."""
     if tokens(text) <= limit:
         return [text]
-    fence = FENCE.match(text)
-    units = text.split("\n") if text.count("\n") > 3 else re.split(r"(?<=[.!?;。])\s+", text)
-    if len(units) == 1:
-        units = text.split(" ")
-    glue = "\n" if text.count("\n") > 3 else " "
-    pieces, cur, size = [], [], 0
-    for u in units:
-        t = tokens(u + glue)
-        if cur and size + t > limit:
-            pieces.append(glue.join(cur))
-            cur, size = [], 0
-        cur.append(u)
-        size += t
-    pieces.append(glue.join(cur))
-    if fence:
-        mark, head = fence.group(1), text.split("\n", 1)[0]
-        pieces = [(p if i == 0 else f"{head}\n{p}") + ("" if i == len(pieces) - 1 else f"\n{mark}") for i, p in enumerate(pieces)]
-    return pieces
+    if places:
+        ends = [m.end() for m in places[0].finditer(text)]
+        units = [text[a:b] for a, b in zip([0, *ends], [*ends, len(text)]) if b > a]
+        return [part for u in units for part in cut(u, limit, places[1:])]
+    joined = [unicodedata.category(c)[0] == "M" or "\u200d" in text[max(i - 1, 0):i + 1] for i, c in enumerate(text)]
+    starts = [i for i, j in enumerate(joined) if not i or not j]  # an accent stays with its letter
+    return [text[a:b] for a, b in zip(starts, [*starts[1:], len(text)])]
+
+
+def pack(parts, limit):
+    """Join neighbours as long as together they stay within the limit."""
+    out, cur, narrow, wide = [], [], 0, 0
+    for part in parts:
+        w = sum(ord(c) > 0x2FF for c in part)
+        if cur and (narrow + len(part) - w) // 4 + int((wide + w) / 1.5) + 1 > limit:  # what tokens() gives for the joined text
+            out.append("".join(cur))
+            cur, narrow, wide = [], 0, 0
+        cur.append(part)
+        narrow, wide = narrow + len(part) - w, wide + w
+    return [p for p in [*out, "".join(cur)] if p.strip()]
+
+
+def split_long(text, limit):
+    """Split an over-long block. Text of many lines is cut at lines first, other text at sentences."""
+    if tokens(text) <= limit:
+        return [text]
+    fence, (head, _, body) = FENCE.match(text), text.partition("\n")
+    if fence and tokens(head) <= limit // 4:  # each piece of code gets the marks; a page on one line behind a mark is no language name
+        mark, (inner, _, last) = fence.group(1), body.rpartition("\n")
+        if last.strip().startswith(mark) and not last.strip().strip(mark[0]):
+            body = inner
+        room = limit - tokens(f"{head}\n\n{mark}")
+        pieces = pack(cut(body, room, [LINES, SENTENCES, WORDS]), room)
+        return [head + "\n" + p.strip("\n") + "\n" + mark for p in pieces]
+    if text.count("\n") > 3:
+        return [p.strip("\n") for p in pack(cut(text, limit, [LINES, SENTENCES, WORDS]), limit)]
+    return [p.strip() for p in pack(cut(text, limit, [SENTENCES, LINES, WORDS]), limit)]
 
 
 def chunk(text, limit):
@@ -96,7 +123,7 @@ def chunk(text, limit):
     def close(page):
         nonlocal cur, size, first
         body = "\n\n".join(t for t, _ in cur).strip()
-        if any(kind != "heading" for _, kind in cur) and body:
+        if body and (any(kind != "heading" for _, kind in cur) or size > limit // 2):  # a few headings wait for their text, a list of them is text
             out.append({"heading": " > ".join(first[0]), "page": first[1], "page_end": page, "text": body})
             cur, size, first = [], 0, None
 

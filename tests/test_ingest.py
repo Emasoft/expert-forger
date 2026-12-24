@@ -4,7 +4,6 @@ import os
 import re
 import shutil
 import subprocess
-import subprocess
 import time
 import unittest
 from collections import Counter
@@ -13,7 +12,7 @@ from unittest import mock
 from helper import ForgeCase, make_pdf, make_zip
 
 from forgekit import audit, convert, digest, gate, ingest, licence, sources
-from forgekit.core import ForgeError, read_jsonl, write_text
+from forgekit.core import ForgeError, read_jsonl, tokens, write_text
 GUIDE = """# Setup
 
 Run the installer.
@@ -92,6 +91,63 @@ class Chunking(ForgeCase):
         self.assertEqual(len(chunks), 1)
         self.assertEqual(len(chunks[0]["also"]), 1)
         self.assertEqual(chunks[0]["reuse"], "verbatim")
+
+
+class LongText(unittest.TestCase):
+    """Any text over the limit is split close to the limit, and put together the pieces are the text again (TRDD-SWBWXF5C)."""
+
+    def split(self, text, limit=100):
+        pieces = [c["text"] for c in ingest.chunk(text, limit)]
+        self.assertLessEqual(max(map(tokens, pieces)), limit)
+        self.assertGreater(min(map(tokens, pieces[:-1])), limit * 0.8)  # no scraps, and no half-empty chunks
+        return pieces
+
+    def test_no_script_and_no_line_length_defeats_the_limit(self):
+        for text in ("数据库需要定期清理。" * 300,  # no space after a full stop
+                     "この文は、句点がないまま続く" * 200,  # no full stop at all
+                     "กำหนดค่าให้น้ำหนัก" * 200,  # no spaces, no stops
+                     "他说：「清理数据库。」然后离开了！" * 200,
+                     "word " * 2000,
+                     "a\nb\nc\nd\n" + "word " * 2000,  # one long line after short ones
+                     "x" * 4000,
+                     "One sentence. Another one, with a comma! " * 100):
+            with self.subTest(text[:12]):
+                self.assertEqual(re.sub(r"\s", "", "".join(self.split(text))), re.sub(r"\s", "", text))
+
+    def test_a_cut_falls_at_the_best_place_there_is(self):
+        self.assertEqual({p[-1] for p in self.split("数据库需要定期清理。" * 300)}, {"。"})
+        self.assertEqual({p[-2:] for p in self.split("他说：「清理数据库。」" * 200)}, {"。」"})
+        self.assertEqual({p[-1] for p in self.split("Vacuum the table. " * 200)}, {"."})
+        self.assertEqual({p[-1] for p in self.split("この文は、句点がないまま続く" * 200)[:-1]}, {"、"})
+        self.assertEqual({p[-1] for p in self.split("a=b;" * 1000)}, {";"})
+        self.assertEqual({p.split()[-1] for p in self.split("1,000 " * 500)}, {"1,000"})
+        self.assertEqual({p[-3:] for p in self.split("Vacuum the table. Then go on\n" * 200)}, {" on"})  # a list or a table is cut between its lines
+
+    def test_an_accent_stays_with_its_letter(self):
+        for text in ("e\u0301" * 1500, "👩\u200d💻" * 500):
+            self.assertEqual({p[0] for p in self.split(text)}, {text[0]})
+
+    def test_every_piece_of_code_is_closed_and_within_the_limit(self):
+        code = [f"SELECT {n};" for n in range(1000)]
+        for end in ("\n```", ""):  # the second file ends inside the code
+            pieces = self.split("```sql\n" + "\n".join(code) + end)
+            self.assertEqual({(p.split("\n")[0], p.split("\n")[-1]) for p in pieces}, {("```sql", "```")})
+            self.assertEqual([line for p in pieces for line in p.split("\n")[1:-1]], code)
+
+    def test_a_whole_page_on_one_line_is_neither_a_heading_nor_a_language_name(self):
+        words = [f"word{n}" for n in range(1000)]
+        for before, after in (("# ", ""), ("```", ""), ("", "\n---\n")):
+            pieces = self.split(before + " ".join(words) + after)
+            self.assertEqual("".join(pieces).count("word"), 1000)
+            self.assertEqual("".join(pieces).count("word7 "), 1)
+
+    def test_a_list_of_headings_is_text(self):
+        rules = [f"## Rule {n} always vacuum" for n in range(500)]
+        pieces = [c["text"] for c in ingest.chunk("\n".join(rules), 100)]
+        self.assertLessEqual(max(map(tokens, pieces)), 100)
+        self.assertEqual("\n\n".join(pieces).split("\n\n")[:490], rules[:490])
+        self.assertEqual([c["text"] for c in ingest.chunk("# A\n\nText.\n\n## See also\n", 100)], ["# A\n\nText.\n\n## See also"])
+        self.assertEqual(len(ingest.chunk("# A\n\n" + "x" * 398, 100)), 1)  # a heading never stands alone
 
 
 class Formats(ForgeCase):
