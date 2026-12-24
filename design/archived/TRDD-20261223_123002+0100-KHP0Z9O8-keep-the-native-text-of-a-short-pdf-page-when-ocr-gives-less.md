@@ -1,10 +1,10 @@
 ---
 trdd-id: KHP0Z9O8
 title: Keep the native text of a short PDF page when OCR gives less
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:30:02+0100
-updated: 2026-12-24T18:12:23+0100
+updated: 2026-12-24T18:54:59+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -40,8 +40,10 @@ keep the native text unless OCR returns more.
 - 2026-12-23T12:30:02+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T17:51:46+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T17:52:00+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-24T18:54:59+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
 a4085bf: OCR replaces a page only when it gives more. A page is empty when it has fewer than three words, not fewer than 40 letters, so a document of short pages is read. The error of the tool is shown, for example a language that is missing.
 9c923c6: a page also counts as text with six or more characters of Chinese, Japanese, Korean or Thai, because OCR writes a space behind each and no word of two letters is left. A page that cannot be drawn is an error now, not a blank page.
+No independent review exists of 9c923c6, so its author read it again on 2026-12-24. Result: one fault, headings in a pre block of a web page, which does not concern this card; fixed in 2d86519.

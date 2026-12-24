@@ -1,10 +1,10 @@
 ---
 trdd-id: XR26HBR5
 title: Keep the start of a chapter when scope excludes the short section before it
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-24T14:16:33+0100
-updated: 2026-12-24T17:52:59+0100
+updated: 2026-12-24T18:54:42+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -38,7 +38,9 @@ Close a chunk before every heading of the top two levels, or give a chunk all he
 - 2026-12-24T14:16:33+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T17:52:27+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T17:52:59+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-24T18:54:42+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
 a4085bf: chunks keep their borders and ids and list the sections that have text in them; scope takes a chunk only when all are excluded, and says how many stay because of others. outline counts by section. So an excluded short section can stay in: text is kept rather than lost.
+Closed after the review of a4085bf, which asked for no change here.

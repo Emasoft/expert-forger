@@ -1,10 +1,10 @@
 ---
 trdd-id: 4T3655A1
 title: Do not delete statements when a map topic is renamed
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:31:49+0100
-updated: 2026-12-23T12:31:49+0100
+updated: 2026-12-24T18:56:26+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:31:49+0100
 priority: 1
+implementation-commits: [2d86519]
 ---
 
 # Do not delete statements when a map topic is renamed
@@ -31,10 +32,16 @@ Consequence: permanent silent knowledge loss after a map edit.
 do not remove lines rejected only for unknown topic; report them as needing an alias.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:31:49+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T18:55:20+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-24T18:56:26+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+2d86519: a statement whose topic is not in the map stays in the worker's file, and the check waits for an alias. Aliases follow each other, also back. A topic that is no valid name is still refused.

@@ -1,10 +1,10 @@
 ---
 trdd-id: ZNJP05EU
 title: Keep headings that have no text below them
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:29:58+0100
-updated: 2026-12-24T17:52:24+0100
+updated: 2026-12-24T18:54:37+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -40,7 +40,9 @@ emit remaining headings as a chunk; flag 0-chunk files.
 - 2026-12-23T12:29:58+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T17:52:03+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T17:52:24+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-24T18:54:37+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
 a4085bf: headings at the end stay with the text before them, a file of headings only is a chunk, and a file without any chunk is reported as empty.
+Closed after the review of a4085bf. The reproduction and trailing headings were run again on 2026-12-24: nothing is lost.
