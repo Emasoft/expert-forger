@@ -289,30 +289,197 @@ def from_epub(path):
     return "\n\n".join(t for t in texts if t), notes
 
 
+SOURCE_CODE = re.compile(r"(?i)source ?code|code ?block|^code$|preformatted|macro text|listing")
+
+
+def value(node, name="val"):
+    return next((v for k, v in node.attrib.items() if local(k) == name), "") if node is not None else ""
+
+
+def child(node, *names):
+    """The element down this path of names, or None."""
+    for name in names:
+        node = next((e for e in node if local(e.tag) == name), None) if node is not None else None
+    return node
+
+
+class Word:
+    """The text of a Word document: headings by the outline level of their style, whatever its name in the language of the author."""
+    SKIP = {"del", "moveFrom", "Fallback", "instrText", "delText", "pPr", "rPr", "sdtPr", "tblPr", "tcPr", "trPr", "sectPr", "rt"}  # deleted, moved away, said twice, or no text
+
+    def __init__(self, z):
+        self.z, self.names = z, set(z.namelist())
+        main = self.related("").get("officeDocument", "word/document.xml")
+        if main not in self.names:
+            raise Unreadable("not a Word document")
+        parts = self.related(main)
+        root = {name: xml_root(z.read(parts[name])) if parts.get(name) in self.names else () for name in ("styles", "numbering", "footnotes", "endnotes")}
+        self.styles = {value(s, "styleId"): s for s in root["styles"] if local(s.tag) == "style"}
+        self.notes = {(kind[:-1] + "Reference", value(n, "id")): n for kind in ("footnotes", "endnotes") for n in root[kind] if not value(n, "type")}
+        kinds = {value(n, "abstractNumId"): n for n in root["numbering"] if local(n.tag) == "abstractNum"}
+        self.lists = {value(n, "numId"): kinds.get(value(child(n, "abstractNumId"))) for n in root["numbering"] if local(n.tag) == "num"}
+        self.counts, self.cited, self.out, self.initial = {}, [], [], ""
+        body = child(xml_root(z.read(main)), "body")
+        self.blocks(body if body is not None else ())
+
+    def related(self, name):
+        """What a part of the file refers to: last word of the type to name in the archive."""
+        folder, base = posixpath.split(name)
+        rels = posixpath.join(folder, "_rels", base + ".rels")
+        return {value(r, "Type").rsplit("/", 1)[-1]: posixpath.normpath(posixpath.join("/", folder, value(r, "Target")))[1:]
+                for r in (xml_root(self.z.read(rels)) if rels in self.names else ()) if value(r, "TargetMode") != "External"}
+
+    def styled(self, node, *path):
+        """A property of the paragraph, or of its style, or of the style that one is based on."""
+        found, style, seen = child(node, "pPr", *path), value(child(node, "pPr", "pStyle")), set()
+        while found is None and style in self.styles and style not in seen:
+            seen.add(style)
+            found, style = child(self.styles[style], "pPr", *path), value(child(self.styles[style], "basedOn"))
+        return found
+
+    def level(self, node):
+        style = value(child(node, "pPr", "pStyle"))
+        name = value(child(self.styles[style], "name")) if style in self.styles else style
+        depth = value(self.styled(node, "outlineLvl"))
+        named = re.match(r"(?i)(?:heading|titre|titolo|.*berschrift)\s*([1-6])$", name)
+        return int(depth) + 1 if depth.isdigit() and int(depth) < 9 else int(named.group(1)) if named else 1 if name.lower() == "title" else 0
+
+    def marker(self, node):
+        """The bullet or the number of a list item, indented by its depth; empty for other paragraphs."""
+        props = self.styled(node, "numPr")
+        number, depth = value(child(props, "numId")), value(child(props, "ilvl")) or "0"
+        if props is None or number in ("", "0"):
+            return ""
+        kind = next((v for v in (self.lists.get(number) if self.lists.get(number) is not None else ()) if local(v.tag) == "lvl" and value(v, "ilvl") == depth), None)
+        depth = int(depth)
+        if kind is None or value(child(kind, "numFmt")) in ("bullet", "none", ""):
+            return "  " * depth + "- "
+        count, first = self.counts.setdefault(number, {}), value(child(kind, "start"))
+        count[depth] = count.get(depth, (int(first) if first.isdigit() else 1) - 1) + 1
+        for deeper in [d for d in count if d > depth]:
+            del count[deeper]
+        letter = {"lowerLetter": 96, "upperLetter": 64}.get(value(child(kind, "numFmt"))) if count[depth] <= 26 else None
+        return "  " * depth + (chr(letter + count[depth]) if letter else str(count[depth])) + ". "
+
+    def inline(self, node):
+        said, boxes = [], []
+        for e in node:
+            tag = local(e.tag)
+            if tag in self.SKIP:
+                continue
+            if tag == "t":
+                said.append(e.text or "")
+            elif tag == "tab":
+                said.append("\t")
+            elif tag in ("br", "cr"):
+                said.append("\n")
+            elif tag == "noBreakHyphen":
+                said.append("-")
+            elif tag in ("footnoteReference", "endnoteReference"):
+                if (tag, value(e, "id")) in self.notes:
+                    self.cited.append((tag, value(e, "id")))
+                    said.append(f"[^{'e' if tag[0] == 'e' else ''}{value(e, 'id')}]")
+            elif tag == "drawing":
+                about = next((" ".join(t.split()) for d in e.iter() if local(d.tag) in ("docPr", "cNvPr") for t in (value(d, "descr"), value(d, "title")) if len(t.split()) > 2), "")
+                text, more = self.inline(e)
+                boxes += more
+                said.append((f"[image: {about}]" if about else "") + text)
+            elif tag == "txbxContent":
+                boxes.append(e)
+            else:
+                text, more = self.inline(e)
+                boxes += more
+                if tag == "r" and text.strip():
+                    hidden = child(e, "rPr", "vanish")
+                    if hidden is not None and value(hidden) not in ("0", "false"):
+                        text = f"<!--{text}-->"  # as a comment, so that the security gate sees it before it is removed
+                    elif value(child(e, "rPr", "vertAlign")) == "superscript" and re.match(r"[\d+\u2212-]", text):
+                        text = "^" + text
+                elif tag in ("sup", "sub", "den") and text:  # of a formula
+                    text = {"sup": "^", "sub": "_", "den": "/"}[tag] + (f"({text})" if len(text) > 1 else text)
+                elif tag == "num" and len(text) > 1:
+                    text = f"({text})"
+                said.append(text)
+        return "".join(said), boxes
+
+    def blocks(self, node):
+        for e in node:
+            tag = local(e.tag)
+            if tag == "p":
+                self.paragraph(e)
+            elif tag == "tbl":
+                self.table(e)
+            elif tag not in self.SKIP:  # a content control, a custom tag, an insertion: what is inside counts
+                self.blocks(e)
+            while self.cited and tag in ("p", "tbl"):
+                kind, n = self.cited.pop(0)
+                note, _ = self.inline(self.notes.pop((kind, n), ()))
+                if note.strip():
+                    self.out.append(("note", f"[^{'e' if kind[0] == 'e' else ''}{n}]: {' '.join(note.split())}"))
+
+    def paragraph(self, node):
+        text, boxes = self.inline(node)
+        if value(child(node, "pPr", "framePr"), "dropCap") in ("drop", "margin") and text.strip():
+            self.initial = text.strip()  # the large first letter of the next paragraph
+            return
+        text, self.initial = self.initial + text, ""
+        level, style = self.level(node), value(child(node, "pPr", "pStyle"))
+        if text.strip() and SOURCE_CODE.search(value(child(self.styles.get(style, ()), "name")) or style):
+            self.out.append(("code", text))
+        elif text.strip() and level:
+            self.out.append(("heading", "#" * min(level, 6) + " " + " ".join(text.split())))
+        elif text.strip():
+            mark = self.marker(node)
+            self.out.append(("item", mark + text.strip().replace("\n", "\n" + " " * len(mark))) if mark else ("text", plain(text.strip())))
+        for box in boxes:
+            self.blocks(box)
+
+    def table(self, node):
+        def under(node, name):
+            for e in node:
+                if local(e.tag) == name:
+                    yield e
+                elif local(e.tag) not in self.SKIP | {"tbl", "p"}:
+                    yield from under(e, name)
+
+        rows, whole = [], self.out
+        for row in under(node, "tr"):
+            rows.append([])
+            for cell in under(row, "tc"):
+                self.out = []
+                self.blocks(cell)
+                rows[-1].append(self.out)
+        self.out = whole
+        flat = [[" ".join(" ".join(text for _, text in cell).split()) for cell in row] for row in rows]
+        if sum(map(len, rows)) == 1 or any(len(text) > 1000 for row in flat for text in row) or any(kind == "heading" for row in rows for cell in row for kind, _ in cell):
+            self.out += [block for row in rows for cell in row for block in cell]  # a frame, or a table that only places parts of the page
+        else:
+            lines = ["| " + " | ".join(text.replace("|", "\\|") for text in row) + " |" for row in flat if any(row)]
+            if lines:
+                self.out.append(("table", "\n".join(lines)))
+
+    def text(self):
+        parts, last = [], ""
+        for kind, text in self.out:
+            if kind == "code" and last == "code":
+                parts[-1] += "\n" + text
+            elif kind == last == "item":
+                parts[-1] += "\n" + text
+            else:
+                parts.append(text)
+                last = kind
+                if kind == "code":
+                    parts[-1] = "\0" + text
+        for i, text in enumerate(parts):
+            if text.startswith("\0"):
+                fence = "`" * max(3, 1 + max(map(len, re.findall(r"`+", text)), default=0))
+                parts[i] = f"{fence}\n{text[1:]}\n{fence}"
+        return "\n\n".join(parts)
+
+
 def from_docx(path):
     with open_zip(path) as z:
-        try:
-            root = xml_root(z.read("word/document.xml"))
-        except KeyError as e:
-            raise Unreadable("not a Word document") from e
-    out = []
-    body = next((e for e in root if local(e.tag) == "body"), root)
-
-    def text_of(node):
-        return "".join("\t" if local(e.tag) == "tab" else (e.text or "") for e in node.iter() if local(e.tag) in ("t", "tab"))
-
-    for node in body:
-        if local(node.tag) == "p":
-            style = next((v for e in node.iter() if local(e.tag) == "pStyle" for k, v in e.attrib.items() if local(k) == "val"), "")
-            level = re.match(r"(?i)(?:heading|titre|titolo|berschrift)\s*([1-6])", style)
-            text = text_of(node).strip()
-            if text:
-                bullet = "- " if any(local(e.tag) == "numPr" for e in node.iter()) and not level else ""
-                out.append(("#" * int(level.group(1)) + " " if level else "# " if style.lower() == "title" else bullet) + text)
-        elif local(node.tag) == "tbl":
-            out.append("\n".join("| " + " | ".join(text_of(c).strip() for c in row if local(c.tag) == "tc") + " |"
-                                 for row in node if local(row.tag) == "tr"))
-    return "\n\n".join(out)
+        return Word(z).text()
 
 
 def from_pptx(path):
