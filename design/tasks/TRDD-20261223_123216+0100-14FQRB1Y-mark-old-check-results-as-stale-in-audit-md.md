@@ -4,7 +4,7 @@ title: Mark old check results as stale in AUDIT.md
 column: ai_review
 status: tasked
 created: 2026-12-23T12:32:16+0100
-updated: 2026-12-25T00:05:10+0100
+updated: 2026-12-25T00:30:12+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -17,7 +17,7 @@ approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:32:16+0100
 priority: 1
 npt: []
-implementation-commits: [ad8ad43]
+implementation-commits: [ad8ad43, 184ecad]
 ---
 
 # Mark old check results as stale in AUDIT.md
@@ -46,3 +46,4 @@ store a content hash of checked inputs with each check; audit prints STALE and a
 ## Result
 
 ad8ad43, by TRDD-H3DMLHDZ: a result whose files differ now is shown as STALE with the reason, and is a gap.
+184ecad, after the review: exam-check, check-atoms, check-merge and check-draft did not name all the files they read, so their old results could still pass for current ones.

@@ -4,7 +4,7 @@ title: Tie the draft stage to the merged text and the plan by content
 column: ai_review
 status: tasked
 created: 2026-12-23T12:32:48+0100
-updated: 2026-12-25T00:05:13+0100
+updated: 2026-12-25T00:30:07+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -46,3 +46,4 @@ record hashes of merged/*.md and plan.json in assembled.json and compare.
 ## Result
 
 ad8ad43, by TRDD-H3DMLHDZ: check-draft compares the plugin with merged/, draft/ and now also with plan.json; a touched file changes nothing. README.md, SOURCES.md and plugin.json may be edited by hand, but not be out of date.
+Correction: the first case of the card, a touched file after a change of the merged text, was already right before ad8ad43. New is that plugin.json, README.md and SOURCES.md are compared with what the plan and the sources give now. The message of ad8ad43 says otherwise in that point.

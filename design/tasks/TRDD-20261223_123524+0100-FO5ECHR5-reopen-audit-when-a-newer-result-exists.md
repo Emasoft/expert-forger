@@ -4,7 +4,7 @@ title: Reopen AUDIT when a newer result exists
 column: ai_review
 status: tasked
 created: 2026-12-23T12:35:24+0100
-updated: 2026-12-25T00:05:16+0100
+updated: 2026-12-25T00:30:15+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -17,7 +17,7 @@ approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:35:24+0100
 priority: 2
 npt: []
-implementation-commits: [ad8ad43]
+implementation-commits: [ad8ad43, 184ecad]
 ---
 
 # Reopen AUDIT when a newer result exists
@@ -46,3 +46,4 @@ AUDIT done only if newer than checks.jsonl and the plugin.
 ## Result
 
 ad8ad43, by TRDD-H3DMLHDZ: AUDIT opens again when a result, the exam history, the exam cases or AUDIT.md itself differ from what the audit was made from. A check that ran again and said the same opens nothing.
+184ecad, after the review: a source that is given up after the audit opens it again, also when all checks say the same as before.

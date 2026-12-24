@@ -4,7 +4,7 @@ title: Stop the version field from serving as evidence for any number
 column: ai_review
 status: tasked
 created: 2026-12-23T12:31:31+0100
-updated: 2026-12-25T00:06:02+0100
+updated: 2026-12-25T00:30:19+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:31:31+0100
 priority: 1
-implementation-commits: [eba5849]
+implementation-commits: [eba5849, c662eb8]
 ---
 
 # Stop the version field from serving as evidence for any number
@@ -46,3 +46,4 @@ validate version format and require it to appear in the chunk or source metadata
 
 eba5849: the numbers of a version must stand in the section, or in the title, version or date of its source, and they prove only numbers without a unit. The version that the plan covers follows the same rule. Limit: a number without a unit still passes when the version has it, since no script can tell 'version 17' from 'set it to 17' for sure.
 With the new rule the 260 statements of the SQLite run (8 with a version) and the 88 of the Chinese run (none with one) were judged again: no version is refused.
+c662eb8, after the review: until then nothing compared version_covered of the plan with the run; only its use as evidence for a number with a unit was stopped. Its numbers must now stand in the title, version or date of a source, in the version of a statement, or in the brief.

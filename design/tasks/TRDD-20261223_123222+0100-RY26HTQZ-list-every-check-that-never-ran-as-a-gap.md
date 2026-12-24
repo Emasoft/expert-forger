@@ -4,7 +4,7 @@ title: List every check that never ran as a gap
 column: ai_review
 status: tasked
 created: 2026-12-23T12:32:22+0100
-updated: 2026-12-25T00:05:22+0100
+updated: 2026-12-25T00:30:22+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:32:22+0100
 priority: 1
-implementation-commits: [15ef4c7]
+implementation-commits: [15ef4c7, 850db59]
 ---
 
 # List every check that never ran as a gap
