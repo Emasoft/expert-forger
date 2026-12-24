@@ -191,3 +191,19 @@ def clean(text, trusted=False):
         note("source", "quarantined", f"{withheld} of {len(parts) // 2 + 1} passages try to steer the reader")
         return "", found
     return "".join(parts), found
+
+
+def steering(plugin):
+    """What in a finished plugin tries to steer the model that reads it, or leads out of its folder: one line each.
+
+    In an exam from outside a worker acts on this text.
+    """
+    found = []
+    for f in sorted(p for part in ("agents", "commands", "skills") for p in [plugin / part, *(plugin / part).rglob("*")]):
+        if f.is_symlink():
+            if not f.resolve().is_relative_to(plugin.resolve()):
+                found.append(f"{f.relative_to(plugin)}: a link to a place outside the plugin")
+        elif f.is_file() and f.suffix in (".md", ".txt"):
+            found += [f"{f.relative_to(plugin)}: {hit['rule']}: '{hit['excerpt']}'" for hit in clean(f.read_text(encoding="utf-8", errors="replace"))[1]
+                      if hit["action"] in ("withheld", "quarantined", "defused", "removed")]
+    return found

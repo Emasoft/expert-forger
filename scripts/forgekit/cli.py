@@ -54,7 +54,7 @@ def build():
     cmd("validate", "validate any plugin, no workspace needed", ("plugin", {}), ("--strict", {"action": "store_true"}))
     cmd("exam-source", "store an official page that holds keys for the exam and is not in the corpus", ("target", {}), meta=True)
     cmd("exam-check", "verify the exam questions", ("--no-field", {"metavar": "REASON", "help": "examine without questions from the map alone; the audit says why"}))
-    cmd("exam-sheet", "write the questions without the answers")
+    cmd("exam-sheet", "write the questions without the answers", ("--harmless", {"metavar": "REASON", "help": "let a worker act on a plugin from elsewhere although it holds passages that look like orders; the audit repeats the reason"}))
     cmd("exam-grade", "write the sheets for the graders of an exam by subagents, and check what they wrote", ("--not-blind", {"metavar": "REASON", "help": "grade answers that show who wrote them; the audit repeats the reason"}))
     cmd("exam-export", "write official eval cases", ("plugin", {"nargs": "?"}))
     cmd("exam-score", "score the exam", ("--result", {"help": "aggregate-result.json of claude plugin eval; default: exam/grades.jsonl"}), ("--expert", {"default": "a", "help": "arm of the plugin in grades.jsonl"}),
@@ -126,7 +126,7 @@ def run(a):
         "check-plugin": lambda: audit.check_plugin(ws, audit.output(ws, a.plugin)),
         "exam-source": lambda: (exam.add_key(ws, a.target, meta_of(a)), True),
         "exam-check": lambda: logged("exam-check (questions and keys)", lambda: exam.check(ws, a.no_field)),
-        "exam-sheet": lambda: (exam.sheet(ws), True),
+        "exam-sheet": lambda: (exam.sheet(ws, a.harmless), True),
         "exam-export": lambda: (exam.export(ws, audit.output(ws, a.plugin)), True),
         "exam-grade": lambda: (lambda text, marks, _: (text, marks is not None))(*exam.grading(ws, a.not_blind)),
         "exam-score": scored,

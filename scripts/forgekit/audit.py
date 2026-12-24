@@ -11,7 +11,7 @@ from .core import ForgeError, checked, foreign, log_check, plugin_name, read_jso
 from .digest import OUT, across, check_atoms, check_merge, compared, firm_ids, high_drops, no_news, open_questions, over_ceiling, pending, settled_across, to_confirm, unconfirmed, unfounded, unpacked
 from .draft import check_draft, check_overlap, copied_runs, restricted
 from .exam import field_gaps, field_rows, no_field, report as exam_report, ship_cases
-from .gate import clean
+from .gate import steering
 from .sources import UNKNOWN
 from .validate import validate
 
@@ -62,17 +62,9 @@ def output(ws, given=None):
     return found[0]
 
 
-def steering(plugin):
-    """Passages that try to steer the model which reads them, and links out of the plugin. In an exam from outside, a worker acts on this text."""
-    found = []
-    for f in sorted(p for part in ("agents", "commands", "skills") for p in [plugin / part, *(plugin / part).rglob("*")]):
-        if f.is_symlink():
-            if not f.resolve().is_relative_to(plugin.resolve()):
-                found.append(f"{f.relative_to(plugin)}: a link to a place outside the plugin")
-        elif f.is_file() and f.suffix in (".md", ".txt"):
-            found += [f"{f.relative_to(plugin)}: {hit['rule']}: '{hit['excerpt']}'" for hit in clean(f.read_text(encoding="utf-8", errors="replace"))[1]
-                      if hit["action"] in ("withheld", "quarantined", "defused", "removed")]
-    return "\n".join([f"passages that try to steer a reader, or lead out of the plugin: {len(found)}", *found[:30]]), not found
+def check_steering(plugin):
+    found = steering(plugin)
+    return "\n".join([f"passages that try to steer a reader, or lead out of the plugin: {len(found)}", *found]), not found
 
 
 def check_plugin(ws, plugin):
@@ -90,7 +82,7 @@ def check_plugin(ws, plugin):
 
     outside = foreign(ws)
     if outside:
-        run("steering passages", lambda: steering(plugin))
+        run("steering passages", lambda: check_steering(plugin))
     if plugin.resolve().is_relative_to(ws.out.resolve()):  # a plugin from elsewhere has no drafts here
         run("check-draft (agent and skill text)", lambda: check_draft(ws))
     run("validate --strict", lambda: validate(plugin, strict=True))
@@ -256,6 +248,10 @@ def exam_gaps(ws, plugin):
     if last(ws, "exam-score") and no_field(ws):
         part = "only in part" if any(not r.get("missing") for r in field_rows(ws)) else "not"
         gaps.append(f"- Knowledge of the field{'' if foreign(ws) else ' beyond the corpus'} was {part} examined: {no_field(ws)}")
+    harmless = ws.exam / "harmless.json"
+    if foreign(ws) and harmless.exists():
+        told = read_json(harmless)
+        gaps.append(f"- Passages that look like orders to the reader ({len(told['found'])}) were judged harmless before a worker acted on the plugin: {told['reason']}")
     return gaps + [f"- Not examined, no key in the official pages used: {q} ({why})" for q, why in field_gaps(ws)]
 
 
