@@ -427,13 +427,13 @@ def matter(raw):
     a = a if isinstance(a, dict) else {}
     named = re.findall(r"\br[0-9a-f]{8}\b", str(a.get("fixes") or ""))
     drops = str(a.get("verdict", "ok")).lower() != "ok"  # a reader wanted a statement out, and it is still in
-    return named, "r" + short_hash(norm(str(a.get("text") or raw)), 8), bool(named) or drops or bool(re.search(r'"value"\s*:\s*"high"', raw, re.I)), str(a.get("chunk"))
+    return named, "r" + short_hash(norm(str(a.get("text") or raw)), 8), bool(named) or drops or bool(re.search(r'"value"\s*:\s*"high"', raw, re.I)), str(a.get("chunk")), "verdict" in a
 
 
-def refusal(why, raw, among=None):
-    """`among`: the only ids that this line can be about. A drop is never about a refused statement."""
-    named, own, *_ = matter(raw)
-    return {"id": " ".join([i for i in named if among is None or i in among] or [own]), "why": why, "line": raw}
+def refusal(why, raw, slips):
+    """`slips`: ids of refused drops. A drop can only be about one of them, and a statement about none: taken for the other kind, it would be settled with it."""
+    named, own, _, _, verdict = matter(raw)
+    return {"id": " ".join([i for i in named if (i in slips) == verdict] or [own]), "why": why, "line": raw}
 
 
 def unsettled(ws, settled):
@@ -444,7 +444,7 @@ def unsettled(ws, settled):
     done, out = settled | {r["id"] for r in read_jsonl(ws.root / "given-up.jsonl")}, defaultdict(dict)
     gone = {f.stem: read_json(f).get("gone", []) for f in ws.packets.glob("p*.json")}  # nobody can correct what stands on a chunk that left the packet
     for r in read_jsonl(ws.root / "rejected.jsonl"):
-        named, own, high, chunk = matter(r["line"])
+        named, own, high, chunk, _ = matter(r["line"])
         out[r["packet"]].update({i: r for i in r.get("id", "").split() or named or [own] if high and i not in done and chunk not in gone.get(r["packet"], [])})
     return out
 
@@ -530,7 +530,7 @@ def check_atoms(ws, save=True):
             for line, a, why in rows[path]:
                 raw = line.decode("utf-8", "replace")
                 if why:
-                    rejects.append(refusal(why, raw))
+                    rejects.append(refusal(why, raw, slips))
                     continue
                 if "verdict" in a:
                     why = bad_verdict(a, ids)
@@ -544,13 +544,13 @@ def check_atoms(ws, save=True):
                     continue
                 cid = a.get("chunk")
                 if not isinstance(cid, str):
-                    rejects.append(refusal("'chunk' must be one id", raw))
+                    rejects.append(refusal("'chunk' must be one id", raw, slips))
                     continue
                 if cid in gone:
                     good.append(raw)
                     continue
                 if cid not in mine:
-                    rejects.append(refusal(f"chunk '{cid}' is not in this packet", raw))
+                    rejects.append(refusal(f"chunk '{cid}' is not in this packet", raw, slips))
                     continue
                 if a.get("none"):
                     covered.add(cid)
@@ -561,7 +561,7 @@ def check_atoms(ws, save=True):
                 if not why and answers.get(aid, {}).get("verdict") == "wrong":
                     why = f"the second reader says: {answers[aid].get('reason') or 'wrong, no reason given'}"
                 if why:
-                    rejects.append(refusal(why, raw))
+                    rejects.append(refusal(why, raw, slips))
                     continue
                 covered.add(cid)
                 good.append(raw)

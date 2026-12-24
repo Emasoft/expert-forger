@@ -217,6 +217,23 @@ class Atoms(ForgeCase):
         self.write({"atom": one, "verdict": "drop", "reason": "x", "fixes": open_ones["drop"]}, self.atom(value="low", fixes=lost), kind=".verify")
         self.assertNotIn("neither corrected nor given up", digest.check_atoms(self.ws)[0], "and a corrected statement still settles its own")
 
+    def test_a_refused_statement_never_takes_the_id_of_a_drop(self):
+        """The other way round: a new faulty statement named the drop, and went with it when the drop was finished."""
+        self.write(self.atom(topic="indexes", value="low", text="Choose a partial index for a sparse predicate.", quote="A partial index suits a sparse predicate"))
+        self.read_twice()
+        one = read_jsonl(self.ws.atoms)[0]["id"]
+        self.write({"atom": one, "verdict": "drop"}, kind=".verify")
+        digest.check_atoms(self.ws)
+        slip, = (r["id"] for r in read_jsonl(self.ws.atom_files / "p001.rejects.jsonl"))
+        self.write({"atom": one, "verdict": "ok"}, self.atom(quote="set it to zero on every table", fixes=slip), kind=".verify")
+        digest.check_atoms(self.ws)
+        ids = {r["id"] for r in read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")}
+        self.assertEqual((len(ids), slip in ids), (2, True))
+        self.write({"atom": one, "verdict": "drop", "reason": "x", "fixes": slip}, {"chunk": self.chunk["id"], "none": "x"}, kind=".verify")
+        text, ok = digest.check_atoms(self.ws)
+        self.assertFalse(ok, "the statement is still open")
+        self.assertIn((ids - {slip}).pop(), text)
+
     def test_a_ring_of_aliases_from_an_earlier_version_is_no_dead_end(self):
         self.write(self.atom())
         for table, topic in (({"vacuum": "autovacuum", "autovacuum": "vacuum"}, "vacuum"), ({"vacuum": "autovacuum", "autovacuum": "cleaning", "cleaning": "vacuum"}, "vacuum")):
