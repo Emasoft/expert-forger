@@ -42,7 +42,7 @@ It writes the agent and skill skeletons to `<ws>/draft/` and renders the plugin 
 - `<!-- a:a1b2c3d4,a5b6c7d8 -->`: the statements it rests on. Copy the ids from `merged/<topic>.md`. Numbers and names in backticks must occur in those statements.
 - `<!-- method -->`: it says how to work and states no fact of the field ("Ask for the plan before you advise").
 
-If no statement says it, you know it from memory: leave it out, or find a source.
+If no statement says it, you know it from memory: leave it out, or find a source. Each part with an open line needs text: `check-draft` refuses a heading under which nothing stands.
 
 ## 2. Write the agent
 Replace each `TODO-FORGE` in `draft/agents/<name>.md`, from the merged files only.

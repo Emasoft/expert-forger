@@ -305,6 +305,25 @@ def cited(text):
     return {i.strip() for m in CITE.findall(text) for i in m.split(",") if i.strip()}
 
 
+def unwritten(text, skeleton):
+    """The parts that the skeleton asks for and in which nothing stands. Whoever deletes the open line instead of writing would pass every check of the blocks."""
+    heads = {l for l in skeleton.split("\n") if re.match(r"#{1,6} ", l)}
+
+    def parts(whole):
+        part, out = "", {"": []}
+        for line in frontmatter(whole)[1].split("\n"):
+            if line in heads:
+                part = line
+                out.setdefault(part, [])
+            elif not re.match(r"#{1,6} ", line):  # a heading of the writer says nothing yet
+                out[part].append(line)
+        return out
+
+    given = parts(text)
+    return [part.lstrip("# ") or "the opening" for part, lines in parts(skeleton).items()
+            if any(TODO in l for l in lines) and not re.search(r"\w", re.sub(r"(?s)<!--.*?-->", "", "\n".join(given.get(part, []))))]
+
+
 def draft_blocks(text, skeleton):
     """Yield (section, block) for what a model wrote: one paragraph, table, code block or list item at a time."""
     given, section = set(skeleton.split("\n")), ""
@@ -366,12 +385,12 @@ def check_draft(ws):
         path = ws.root / "draft" / rel
         if not path.exists():
             raise ForgeError(f"{path} not found; run expert-forge assemble first")
-        found, text = 0, path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8")
         gone = [l for l in skeleton.split("\n") if l.strip() and TODO not in l and l not in text.split("\n")]
         if gone:
             problems.append(f"draft/{rel}: the plan or the map changed, or a generated line was edited; put back: {' // '.join(gone[:4])}")
         for section, body in draft_blocks(text, skeleton):
-            found += 1
+            count += 1
             where = f"draft/{rel}: '{' '.join(METHOD.sub('', CITE.sub('', body)).split()[:9])}...'"
             why = evidence_problem(section, body, atoms, own, covers)
             if why:
@@ -385,9 +404,7 @@ def check_draft(ws):
             elif verdict.get("verdict") != "ok":
                 todo.append(f"=== {bid} | {rel} | {section} | {'FACT' if proof else 'METHOD'}\n{METHOD.sub('', CITE.sub('', body)).strip()}\n"
                             + ("--- statements\n" + "\n".join(proof) + "\n" if proof else ""))
-        if not found:
-            problems.append(f"draft/{rel}: nothing was written")
-        count += found
+        problems += [f"draft/{rel}: nothing stands under '{part}'" for part in unwritten(text, skeleton)]
     out = ws.out / plan["name"]
     stale = [rel for rel, text in rendered(ws, plan).items() if not (out / rel).exists() or (out / rel).read_text(encoding="utf-8") != text]
     before = read_json(ws.root / "assembled.json") if (ws.root / "assembled.json").exists() else {}

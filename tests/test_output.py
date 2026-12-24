@@ -297,6 +297,17 @@ class DraftEvidence(Built):
         for f in self.out.rglob("*.md"):
             self.assertNotIn("<!--", f.read_text(), f)
 
+    def test_an_open_line_that_was_only_deleted_does_not_pass(self):
+        """An agent without a way of working, and a skill without a procedure, passed every check (TRDD-5CC38VVB)."""
+        for nothing in (" ", "<!-- method -->", "### Steps", "### Steps\n\n<!-- to be\nwritten -->"):
+            text, ok = self.write(nothing, nothing)
+            self.assertFalse(ok)
+            for part in ("agents/pg-expert.md: nothing stands under 'the opening'", "agents/pg-expert.md: nothing stands under 'How you work'", f"agents/pg-expert.md: nothing stands under '{draft.RULES}'",
+                         "skills/tune-vacuum/SKILL.md: nothing stands under 'Tune vacuum'"):
+                self.assertIn(part, text, nothing)
+        self.assertEqual(re.findall("nothing stands under '(.*)'", self.write("Ask which tables bloat. <!-- method -->", " ")[0]), [draft.RULES])
+        self.assertNotIn("nothing stands", self.write("### Steps\n\nAsk which tables bloat. <!-- method -->")[0])
+
     def test_the_day_of_a_source_is_no_version(self):
         write_json(self.ws.plan, {**self.plan, "version_covered": "17 (pages of 2026-12-23)"})
         self.assertIn("numbers without evidence: 12", self.write("Say that release 12 is covered. <!-- method -->")[0])
