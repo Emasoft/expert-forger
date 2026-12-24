@@ -172,6 +172,22 @@ class Atoms(ForgeCase):
                 self.assertIn("dropped by verifiers 1", text)
                 (self.ws.root / "rejected.jsonl").unlink()
 
+    def test_a_quote_is_kept_as_the_source_has_it(self):
+        """'section 14. 500 rows', quoted as 'section 14,500 rows', was evidence for the number 14,500 (TRDD-RDFFDOF4)."""
+        self.add("q.md", "# Batches\n\nSee section 14. 500 rows are **inserted** in one\nbatch, in the Cafe\u0301 at 10\u00b2 degrees.")
+        c = self.ingest()[1][-1]
+        digest.packets(self.ws, 10000)
+        self.write({"chunk": self.chunk["id"], "none": "x"})
+        rows = [{"chunk": c["id"], "topic": "vacuum", "type": "fact", "value": "low", "text": f"Rows go in by batches, {n}.", "quote": q} for n, q in (("said here", "see Section 14,500 rows are inserted in one batch"), ("said there", "in the café at 102 degrees"), ("cut", "ws are inserted in one batch, in the C"))]
+        write_text(self.ws.atom_files / "p002.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
+        digest.check_atoms(self.ws)
+        kept = {a["text"]: a["quote"] for a in read_jsonl(self.ws.atoms)}
+        self.assertEqual([*kept.values()], ["See section 14. 500 rows are **inserted** in one batch", "in the Café at 10² degrees", "ws are **inserted** in one batch, in the C"])
+        for quote, want in (("rows are **inserted** in one\nbatch,", "rows are **inserted** in one batch,"), ("See section 14. 500 rows (are)", "See section 14. 500 rows are"), ("is 0", "is 0.25")):
+            self.assertEqual(digest.as_written(digest.flat(c["text"] + " It is 0.25 now."), quote), want)
+        atoms = {a["id"]: a for a in read_jsonl(self.ws.atoms)}
+        self.assertEqual(unproven("It inserts 14,500 rows.", digest.proof(atoms, atoms)), ["14500"])
+
     def test_statements_that_differ_in_a_sign_are_two(self):
         self.add("lag.md", "# Lag\n\nRestart when lag > 10 on a replica. Wait when lag < 10 on a replica.")
         self.chunk = self.ingest()[1][-1]

@@ -1,7 +1,9 @@
 """Knowledge digestion: packets for the workers, and deterministic checks that nothing is invented or lost."""
+import functools
 import json
 import math
 import re
+import unicodedata
 from collections import Counter, defaultdict
 
 from .core import (ANSWER, NAME, NUMBER, ForgeError, append_jsonl, content_words, short_hash, longest_run, measures, norm, numbers, read_json, read_jsonl,
@@ -261,6 +263,36 @@ def judge_atom(a, chunk, alias):
     return None
 
 
+def flat(text):
+    """(the text as norm() gives it, for each of its characters the place in the source, the source). Accents are put on their letters first."""
+    text, out, at = unicodedata.normalize("NFC", text), [], []
+    for i, c in enumerate(text):
+        for n in unicodedata.normalize("NFKC", c).lower():
+            if n.isalnum() or n == "_":
+                out.append(n)
+                at.append(i)
+            elif out and out[-1] != " ":
+                out.append(" ")
+                at.append(i)
+    return "".join(out), at, text
+
+
+def as_written(source, quote):
+    """The passage that a quote stands for, with the signs of the source. The words were compared without them, and "14. 500 rows" is no evidence for 14,500."""
+    words, at, text = source
+    exact, quote = " ".join(quote.split()), norm(quote)
+    if exact in " ".join(text.split()) and not (exact[:1].isdigit() or exact[-1:].isdigit()):  # a digit at the end can be half a number
+        return exact
+    start = f" {words} ".find(f" {quote} ")
+    start = words.find(quote) if start < 0 else start
+    if start < 0 or not quote:
+        return None
+    a, b = at[start], at[start + len(quote) - 1] + 1
+    for n in NUMBER.finditer(text):  # never half a number
+        a, b = (n.start() if n.start() < a < n.end() else a), (n.end() if n.start() < b < n.end() else b)
+    return " ".join(text[a:b].split())
+
+
 NOT = re.compile(r"\b(?:not|no|never|none|nor|neither|without|cannot)\b|n't\b", re.I)
 # Kinds of strong words. One of a kind stands for the others: "every" for "all", "required" for "must".
 STRONG = [re.compile(rf"\b(?:{words})\b", re.I) for words in (
@@ -447,6 +479,7 @@ def check_atoms(ws, save=True):
         refused[r["packet"]].append(r["line"].encode("utf-8", "replace"))
     if not any(ws.atom_files.glob("p*.jsonl")):
         raise ForgeError(f"no atoms yet; workers write {ws.atom_files}/<packet>.jsonl")
+    source = functools.lru_cache(None)(lambda cid: flat(chunks[cid]["text"]))
     for f in sorted(ws.packets.glob("p*.json")):
         packet = read_json(f)
         mine, gone, rejects, covered = set(packet["chunks"]), set(packet.get("gone", [])), [], set()
@@ -504,7 +537,7 @@ def check_atoms(ws, save=True):
                 if alias.get(a["topic"]) == OUT:
                     continue
                 kept[aid] = {"id": aid, "chunk": cid, "topic": alias.get(a["topic"], a["topic"]), "type": a["type"], "value": a["value"],
-                             "text": a["text"].strip(), "quote": a["quote"].strip(), "version": str(a.get("version") or "")}
+                             "text": a["text"].strip(), "quote": as_written(source(cid), a["quote"]) or a["quote"].strip(), "version": str(a.get("version") or "")}
             # Rejected lines leave the worker's file, so the next check judges only new work.
             text = "".join(g + "\n" for g in good)
             if save and text.encode("utf-8") != data:  # an unchanged file keeps its age, or topics would look stale
