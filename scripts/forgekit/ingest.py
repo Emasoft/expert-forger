@@ -236,7 +236,7 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
             labels = sorted({x["rule"] for x in found if x["action"].startswith("kept")})
             pieces = [c for c in chunk(text, limit) if norm(c["text"])]
             for c in pieces:
-                key = norm(c["text"])
+                key = " ".join(c["text"].split())  # with its signs: "lag > 10" and "lag < 10" are no copies
                 if key in by_text:
                     first = by_text[key]
                     first.setdefault("also", []).append(f"{s['sid']}/{rel}")

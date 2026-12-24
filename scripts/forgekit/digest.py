@@ -436,7 +436,7 @@ def check_atoms(ws, save=True):
                     covered.add(cid)
                     good.append(raw)
                     continue
-                aid = "a" + short_hash(cid + norm(str(a.get("text"))), 8)
+                aid = "a" + short_hash(cid + " ".join(str(a.get("text")).split()), 8)  # with its signs: the second of "lag > 10" and "lag < 10" replaced the first
                 why = judge_atom(a, chunks[cid], alias)
                 if not why and answers.get(aid, {}).get("verdict") == "wrong":
                     why = f"the second reader says: {answers[aid].get('reason') or 'wrong, no reason given'}"

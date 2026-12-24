@@ -127,6 +127,16 @@ class Atoms(ForgeCase):
         digest.alias(self.ws, "new:bloat", "vacuum")
         self.assertTrue(self.read_twice()[1])
 
+    def test_statements_that_differ_in_a_sign_are_two(self):
+        self.add("lag.md", "# Lag\n\nRestart when lag > 10 on a replica. Wait when lag < 10 on a replica.")
+        self.chunk = self.ingest()[1][-1]
+        digest.packets(self.ws, 10000)
+        both = [self.atom(text=f"Act on a replica when lag {sign} 10 there.", quote="Restart when lag > 10 on a replica", value="low") for sign in "><"]
+        write_text(self.ws.atom_files / "p001.jsonl", json.dumps({"chunk": read_json(self.ws.packets / "p001.json")["chunks"][0], "none": "x"}) + "\n")
+        write_text(self.ws.atom_files / "p002.jsonl", "".join(json.dumps(a) + "\n" for a in both))
+        digest.check_atoms(self.ws)
+        self.assertEqual([a["text"] for a in read_jsonl(self.ws.atoms)], [a["text"] for a in both])
+
     def test_a_renamed_topic_keeps_its_statements(self):
         """After a change of the map the check deleted them from the worker's file (TRDD-4T3655A1)."""
         self.write(self.atom(), self.atom(topic="indexes", type="decision", text="Choose a partial index for a sparse predicate.", quote="A partial index suits a sparse predicate"))
