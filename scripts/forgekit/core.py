@@ -253,12 +253,14 @@ def measures(text):
 
 DIGITS = {c: n for n, group in enumerate(("零〇", "一", "二两兩", "三", "四", "五", "六", "七", "八", "九")) for c in group}
 TENS = {"十": 10, "百": 100, "千": 1000, "万": 10 ** 4, "萬": 10 ** 4, "亿": 10 ** 8, "億": 10 ** 8}
-SPELLED = re.compile(rf"(\d+(?:\.\d+)?)?([{''.join([*DIGITS, *TENS])}]+)")
+AFTER = {word: unit for unit, words in {"years": "年", "months": "个月 個月 箇月 ヶ月 か月 カ月 月", "weeks": "星期 週間 周 週", "days": "日間 天 日", "h": "小时 小時 時間 钟头", "min": "分钟 分鐘 分間 分",
+                                        "s": "秒钟 秒", "ms": "毫秒"}.items() for word in words.split()}
+SPELLED = re.compile(rf"(\d+(?:\.\d+)?)?([{''.join([*DIGITS, *TENS])}]+)({'|'.join(sorted(AFTER, key=len, reverse=True))})?")
 
 
 def spelled(text):
-    """Numbers written in Chinese characters, such as 两千万, in digits; large ones also in thousands, millions and billions, as an English text gives them."""
-    for digits, signs in SPELLED.findall(text):
+    """(number, unit or None) for numbers in Chinese characters, such as 两千万 and 两个月; large ones also in thousands, millions and billions, as an English text gives them."""
+    for digits, signs, unit in SPELLED.findall(text):
         total, part, one, row = 0, 0, float(digits) if digits else None, False
         for c in signs:
             if c in DIGITS:
@@ -276,7 +278,7 @@ def spelled(text):
         value = total + part + (one or 0)
         for scale in (1, 10 ** 3, 10 ** 6, 10 ** 9):
             if scale == 1 or value >= scale:
-                yield f"{round(value / scale, 6):f}".rstrip("0").rstrip(".") or "0"
+                yield f"{round(value / scale, 6):f}".rstrip("0").rstrip(".") or "0", AFTER.get(unit)
 
 
 def unproven(text, proof, counts=True, words=False):
@@ -291,8 +293,8 @@ def unproven(text, proof, counts=True, words=False):
         known.setdefault(n, set()).add(unit)
     for n in numbers(proof):  # also those inside a name, such as sha256
         known.setdefault(n, {None})
-    for n in spelled(proof):
-        known.setdefault(n, set()).add(None)
+    for n, unit in spelled(proof):
+        known.setdefault(n, set()).add(unit)
     text = PLACE.sub(" ", text)
     lost = {n: n for n in numbers(text) if n not in known}
     for n, unit, word in measures(text):
