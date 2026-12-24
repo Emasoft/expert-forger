@@ -149,6 +149,20 @@ class Atoms(ForgeCase):
         renamed("autovacuum", "cleaning")
         renamed("cleaning", "vacuum")  # and back again
 
+    def test_an_old_name_that_is_used_for_a_new_topic_is_named(self):
+        """Its statements went to the renamed topic, and nothing said so."""
+        self.write(self.atom())
+        write_text(self.ws.map, MAP.replace("vacuum\tcore", "autovacuum\tcore"))
+        digest.alias(self.ws, "vacuum", "autovacuum")
+        self.assertTrue(self.read_twice()[1])
+        write_text(self.ws.map, self.ws.map.read_text() + "vacuum\trare\tManual vacuum\tWhen is VACUUM run by hand?\n")
+        text, ok = digest.check_atoms(self.ws)
+        self.assertFalse(ok)
+        self.assertIn("vacuum is a topic of map.tsv and also the old name of autovacuum", text)
+        digest.alias(self.ws, "vacuum", "vacuum")
+        self.assertTrue(digest.check_atoms(self.ws)[1])
+        self.assertEqual([a["topic"] for a in read_jsonl(self.ws.atoms)], ["vacuum"])
+
     def test_out_of_scope_topic_is_discarded_and_recorded(self):
         self.write(self.atom(topic="new:gossip"))
         digest.alias(self.ws, "new:gossip", digest.OUT)

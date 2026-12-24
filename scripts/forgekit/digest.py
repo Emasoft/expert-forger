@@ -499,6 +499,7 @@ def check_atoms(ws, save=True):
         lines.append("the saved statements are not up to date; run expert-forge check-atoms")
     count = Counter(a["topic"] for a in rows)
     fresh = sorted(t for t in count if t not in topics)
+    reused = [t for t in sorted(topics & alias.keys()) if alias[t] != t]
     proposed, unknown = ([f"{t} x{count[t]}" for t in fresh if t.startswith("new:") == new] for new in (True, False))
     lines.insert(0, f"atoms {len(rows)}; dropped by verifiers {len(dropped)}; packets needing work {bad}; not read twice {len(packets)} packets, {sheet} statements")
     if packets:
@@ -511,7 +512,8 @@ def check_atoms(ws, save=True):
         lines.append("proposed topics (add to map.tsv and alias, or: expert-forge alias <new:id> <topic>, or - when out of scope): " + ", ".join(proposed))
     if unknown:
         lines.append("topics that map.tsv does not have; their statements are kept (renamed or misspelled: expert-forge alias <this topic> <topic of the map>; or put the topic back; or - when out of scope): " + ", ".join(unknown))
-    return "\n".join(lines), not bad and not fresh and not packets and not sheet
+    lines += [f"{t} is a topic of map.tsv and also the old name of {alias[t]}, so statements on it go there. Give the topic of the map another id, or end the old name with: expert-forge alias {t} {t}" for t in reused]
+    return "\n".join(lines), not bad and not fresh and not reused and not packets and not sheet
 
 
 def alias(ws, new, topic):
