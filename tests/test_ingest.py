@@ -377,6 +377,11 @@ class Formats(ForgeCase):
         self.assertEqual(len(re.findall(r"Page \d", " ".join(c["text"] for c in chunks))), 8)
         self.assertNotIn("OCR failed", out)
         self.assertEqual(len(list((self.ws.sources / ".ocr").iterdir())), 1)
+        write_text(self.tmp / "shelf/notes.md", "# Shelf\n\nBooks about vacuum.")
+        shutil.copy(self.tmp / "scan.pdf", self.tmp / "shelf/same.pdf")
+        sources.add(self.ws, str(self.tmp / "shelf"), {})
+        sources.remove(self.ws, read_jsonl(self.ws.sources_db)[0]["sid"])
+        self.assertEqual(len(list((self.ws.sources / ".ocr").iterdir())), 1, "another source holds the same book")
         sources.remove(self.ws, read_jsonl(self.ws.sources_db)[0]["sid"])
         self.assertEqual(list((self.ws.sources / ".ocr").iterdir()), [], "a removed source leaves no text behind")
         with mock.patch.object(convert, "run", return_value=subprocess.CompletedProcess([], 1, "", "no such page")), self.assertRaisesRegex(subprocess.SubprocessError, "no such page"):
