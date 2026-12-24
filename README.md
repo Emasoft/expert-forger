@@ -42,7 +42,7 @@ epub, docx, pptx, html, notebooks, subtitles and source code need nothing. Prote
 
 ## Cost
 
-Digestion reads the corpus at least twice with a small model, except for sections without anything important; what the second reader adds or leaves undecided is read once more with the text around it. Merging and the exam use a mid-size model. The forger states the expected use before the workers start, and `expert-forge ceiling` holds the run when that is over your limit.
+Digestion reads the corpus at least twice with a small model, except for sections without anything important; what the second reader adds or leaves undecided is read once more with its whole section. Merging and the exam use a mid-size model. The forger states the expected use before the workers start, and `expert-forge ceiling` holds the run when that is over your limit.
 
 Measured on one small forge (SQLite performance, 24,500 tokens of source text, 5 topics, 2026-12-24), in new input and output tokens plus a tenth of what is read again from the cache:
 
