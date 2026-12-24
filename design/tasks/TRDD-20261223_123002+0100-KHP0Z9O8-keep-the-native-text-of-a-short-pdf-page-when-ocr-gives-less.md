@@ -4,7 +4,7 @@ title: Keep the native text of a short PDF page when OCR gives less
 column: ai_review
 status: tasked
 created: 2026-12-23T12:30:02+0100
-updated: 2026-12-24T17:52:00+0100
+updated: 2026-12-24T18:12:23+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:30:02+0100
 priority: 2
-implementation-commits: [a4085bf]
+implementation-commits: [a4085bf, 9c923c6]
 ---
 
 # Keep the native text of a short PDF page when OCR gives less
@@ -44,3 +44,4 @@ keep the native text unless OCR returns more.
 ## Result
 
 a4085bf: OCR replaces a page only when it gives more. A page is empty when it has fewer than three words, not fewer than 40 letters, so a document of short pages is read. The error of the tool is shown, for example a language that is missing.
+9c923c6: a page also counts as text with six or more characters of Chinese, Japanese, Korean or Thai, because OCR writes a space behind each and no word of two letters is left. A page that cannot be drawn is an error now, not a blank page.
