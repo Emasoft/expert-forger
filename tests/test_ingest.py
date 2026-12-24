@@ -414,6 +414,22 @@ class Formats(ForgeCase):
             convert.convert(self.tmp / "heads.pdf", lang="xxx")
         with self.assertRaises(convert.Unreadable):  # a stamp on each page is not its text
             convert.convert(stamped, ocr=False)
+        picture = next(self.tmp.glob("page*.jpg")).read_bytes()
+        make_pdf(stamped, [*(f"Scanned with the Pocket Machine app\npage {n}" for n in range(4)), picture])  # also one of many words (TRDD-TM12GDUC)
+        with self.assertRaisesRegex(convert.Unreadable, "no text on any page, and OCR is switched off"):
+            convert.convert(stamped, ocr=False)
+        said = "Vacuum prevents the wraparound of transaction ids on every table, page {}."
+        with mock.patch.object(convert, "ocr_page", side_effect=lambda path, page, lang: said.format("abcde"[page - 1] * 4)) as asked:
+            text, notes = convert.convert(stamped)
+        self.assertEqual((asked.call_count, text.count("wraparound"), "ocr:5 pages" in notes), (5, 5, True))
+        form = [f"Name of the person, date of the visit, and number of the room: {n}" for n in range(4)]
+        for pages in (form, [*([f"The Vacuum Book\n{w} text of a page that is long enough to count as one of its own, and has a header above it that all the pages share." for w in ("First", "Second", "Third")]), picture]):
+            make_pdf(stamped, pages)  # a form without pictures, and a header above real text
+            with mock.patch.object(convert, "ocr_page", return_value="") as asked:
+                convert.convert(stamped)
+            self.assertEqual(asked.call_count, int(pages is not form), "only the picture is looked at")
+        make_pdf(stamped, [*(f"{line}\nI agree that the data above are kept for ten years and are given to nobody else without a written order." for line in form), picture])
+        self.assertEqual(convert.convert(stamped, ocr=False)[0].count("I agree"), 4, "a long form with a logo in the file is text, although all its lines repeat")
 
     @unittest.skipUnless(all(map(shutil.which, ("pdftotext", "pdftoppm", "tesseract"))), "needs poppler and tesseract")
     def test_a_short_page_keeps_its_text(self):

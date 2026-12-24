@@ -667,6 +667,20 @@ def lacking(lang):
     return [one for one in lang.split("+") if one not in there] if "eng" in there or "osd" in there else []
 
 
+def without_stamps(pages, path):
+    """The pages without the stamps of a scanner, which writes its name on each page: that is not the text of the scan.
+
+    A stamp is a line that stands on most pages, numbers aside, on a page with hardly more than that, in a file with pictures. Forms and tables repeat lines too.
+    """
+    def key(line):
+        return re.sub(r"\d+", "#", line.strip())
+
+    count = Counter(k for p in pages for k in {key(line) for line in p.split("\n")} if k)
+    stamps = {k for k, n in count.items() if n > 1 and 2 * n > len(pages)}
+    bare = ["\n".join(line for line in p.split("\n") if key(line) not in stamps) if solid(p) < 3 * SCANNED_BELOW else p for p in pages]
+    return bare if any(solid(b) < SCANNED_BELOW <= solid(p) or b != p and says_something(p) for b, p in zip(bare, pages)) and pictured(path) else pages
+
+
 def pictured(path):
     """Whether a PDF holds pictures, or nobody can tell."""
     try:
@@ -940,7 +954,8 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
         except ImportError as e:
             raise Unreadable("needs pdftotext (poppler) or the pypdf package") from e
         pages = [(p.extract_text() or "") for p in pypdf.PdfReader(str(path)).pages]
-    thin = [i for i, p in enumerate(pages) if solid(p) < SCANNED_BELOW]
+    bare = [*without_stamps(pages, path)]
+    thin = [i for i, p in enumerate(bare) if solid(p) < SCANNED_BELOW]
     problem = ""
     tools = shutil.which("tesseract") and shutil.which("pdftoppm")
     unknown = lacking(lang) if thin and ocr and tools else []
@@ -951,7 +966,7 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
         texts, failed, untried, error = ocr_pages(path, thin, lang, cache)  # one page that the tools cannot draw or read must not cost the book
         read = [i for i in texts if solid(texts[i]) > solid(pages[i])]
         for i in read:
-            pages[i] = texts[i]
+            pages[i] = bare[i] = texts[i]
         if failed:
             problem = (f"OCR failed on page {', '.join(str(i + 1) for i in failed[:20])}{' and others' if len(failed) > 20 else ''} ({error})"
                        + (f"; gave up, {untried} more pages without text were not tried" if untried else "") + f". Ingest again when {'the machine is less busy' if error == 'no answer in time' else 'this is solved'}: pages that were read are kept")
@@ -961,11 +976,11 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
             flags.append(f"ocr:{len(read)} pages")
         thin = [i for i in thin if i not in read]
     # A short page can still say something: only one without words is empty. Blank pages are normal in books; many unreadable pages mean a scan that needs OCR.
-    empty = [i for i in thin if not says_something(pages[i])]
+    empty = [i for i in thin if not says_something(bare[i])]
     if empty:
         flags.append(f"empty:{len(empty)} of {len(pages)} pages")
     # Pages of one or two words each are a text; the same words on every page are a stamp on a scan.
-    own = {re.sub(r"[\W\d]+", " ", p) for p in pages if re.search(r"[^\W\d_]{2,}", p)}
+    own = {re.sub(r"[\W\d]+", " ", p) for p in bare if re.search(r"[^\W\d_]{2,}", p)}
     looked = ocr and tools and not problem  # then OCR has seen the pages, and there is no more on them
     if pages and len(empty) == len(pages) and (len(own) * 2 <= len(pages) or not looked and pictured(path)):
         raise Unreadable(problem or ("hardly any" if own else "no") + " text on any page, and OCR is " + ("switched off" if not ocr else "not possible: a scanned PDF needs tesseract and pdftoppm" if not tools else "of no help: it found none either"))
