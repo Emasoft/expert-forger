@@ -44,7 +44,7 @@ Together 4.54 million. The forger takes 59 percent: each request reads its whole
 - Expert 94 percent, bare model 78 percent; on the 32 questions of the field 25 passed by both, 5 by the expert only, 0 by the bare model only, 2 by neither. Gain 16 points, 95% interval 0.3 to 29.1: "gain shown".
 - With one win less the interval starts at -1.8, with one loss at -4.1: "not decided".
 - Two of the five wins rest on keys that ask for a phrase; the bare model's advice was right in substance.
-- 26 of the 34 answers of the expert speak of its references, so the graders could tell the arms apart.
+- 26 of the 34 answers of the expert speak of its references, so the graders could tell the arms apart. The check added later (TRDD-CYR2GFBI) finds such words in 30 answers and would refuse this exam before grading. The saved AUDIT.md of the trial does not say so.
 - The review tool had the expert's examinee edit eight answers. Compared word by word: only source lines and notes were added. It had two graders write their file again; one verdict changed and was overruled by the third grader. No effect on the score was found.
 - Knowledge beyond the corpus was not examined: the start prompt limited all source text to 25,000 tokens, and the forger applied that to the exam pages too.
 - The practice cases were written, not run.
@@ -63,10 +63,10 @@ By the forger: page sections cut by hand and added as files; one lost statement 
 | YSSF3Z8Y | Verdicts in the form of another review were ignored without a word | fixed, live proof open |
 | 2HD0XNQ5 | A review sheet lacked the head of a list, and a true statement was refused | fixed, live proof open |
 | HENI5UCD | The audit copied text that its source forbids to copy, so CHECK could not pass | fixed |
-| CYR2GFBI | The expert's answers name its sources, so grading is not blind | open |
-| MHB0MN69 | The score does not say how few verdicts carry it | open |
+| CYR2GFBI, FLLLVRE0 | The expert's answers name its sources, so grading is not blind | fixed after the trial |
+| MHB0MN69 | The score does not say how few verdicts carry it | fixed after the trial |
 | LR1V05AQ | Exam keys ask for phrases | open |
-| TCXE41SY | The expert is told to refuse questions that its references answer in part | open |
+| TCXE41SY | The expert is told to refuse questions that its references answer in part | fixed after the trial, the saved expert is unchanged |
 | 5AGDIK39, TVABJAEA | A page with one heading cannot be narrowed; outline ignores scope | open |
 | SXB62QZI | A drop reason may name a statement that does not contradict: a false claim, and here also the true rule that a composite index helps only with a leading prefix of its columns | open |
 

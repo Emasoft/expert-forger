@@ -561,8 +561,8 @@ class Exam(Built):
         """In two trials only the expert spoke of "the references", so the graders could tell the arms apart (TRDD-CYR2GFBI)."""
         draft.assemble(self.ws, False)
 
-        def told(a, b="Raise it."):
-            for arm, text in (("a", a), ("b", b)):
+        def told(a, b="Raise it.", c=None):
+            for arm, text in (("a", a), ("b", b), *([("c", c)] if c else [])):
                 write_text(self.ws.exam / f"answers-{arm}.md", "".join(f"## {q}\n{text}\n\n" for q in ("q1", "q2")))
             return exam.given_away(self.ws)
         self.graded([True, True], [True, False])
@@ -572,15 +572,24 @@ class Exam(Built):
             for text in ("The column REFERENCES another table.", "The child table references its parent.", "Use `the references` here.", "The source of the bloat is a long transaction.", "It depends on the skill of the team."):
                 self.assertEqual(told(text), {}, text)
             self.assertEqual(told("The power sources differ.", "Compare the power sources."), {}, "both use the word, so it belongs to the field")
-        self.assertEqual(told("The references say 0.01."), {}, "two answers can be chance")
+        self.assertEqual(told("The references say 0.01.")["a"][2], False, "two answers can be chance")
+        self.assertIn(" 2 answers may show who wrote them (arm a, for example 'the references': q1 q2).", exam.blindness(self.ws))
+        with unittest.mock.patch.object(exam, "TOLD", 2):
+            self.assertEqual(sorted(told("My sources say 0.01.", c="My sources say 0.01.")), ["a", "c"], "the baseline never says it, so it tells")
+        (self.ws.exam / "answers-c.md").unlink()
         self.assertIn("a", told("See SKILL.md."), "a file of the plugin is no chance")
-        with self.assertRaisesRegex(ForgeError, "answers-a.md: 2 answers show .*'SKILL.md': q1 q2.*start a new examinee"):
+        with self.assertRaisesRegex(ForgeError, "arm a, for example 'SKILL.md': q1 q2.*start a new forge-examinee"):
             exam.grading(self.ws)
         with self.assertRaisesRegex(ForgeError, "say why"):
             exam.grading(self.ws, " ")
         self.assertIsNone(exam.grading(self.ws, "the field is writing skills")[1])
         self.graders()
-        self.assertIn("could tell the arms apart: 2 answers of arm a name what their writer had to read. Reason given: the field is writing skills.", exam.grading(self.ws)[2])
+        self.assertIn("could tell the arms apart (arm a, for example 'SKILL.md': q1 q2). Reason given: the field is writing skills.", exam.grading(self.ws)[2])
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["-w", str(self.ws.root), "exam-grade", "--not-blind", "it is the field"]), 0)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["-w", str(self.ws.root), "exam-score", *BY]), 1, "these answers are all wrong; the audit is what counts here")
+        self.assertRegex(self.audited(), r"(?s)Reason given: it is the field\..*answers refused, because they showed who wrote them \(arm a: 2\)")
         told("Look into SKILL.md.")
         with self.assertRaisesRegex(ForgeError, "SKILL.md"):
             exam.grading(self.ws)

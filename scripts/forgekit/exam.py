@@ -313,14 +313,14 @@ def answered(ws, arm):
 
 
 # How an answer gives away that its writer had something to read. Outside code only, and no word after "the": a table references another one.
-TELLS = re.compile(r"\b(?:the\s+|(?:my|our|its|these)\s+(?:[\w'-]+\s+)?)(?:references|sources|skills)\b|\b(?:my|our|its|this)\s+(?:reference|source|skill)\b|^\s*sources?:", re.I | re.M)
+TELLS = re.compile(r"\b(?:the\s+|(?:my|our|its|these)\s+(?:[\w'-]+\s+)?)(?:references|sources|skills)\b|\b(?:my|our|its|this)\s+(?:reference|source|skill)\b|\bthe reference\b|\bunconfirmed\b|^\s*sources?:", re.I | re.M)
 TOLD = 3  # answers of one arm with such words before they count: once or twice can be chance
 
 
 def given_away(ws):
-    """{arm: (question ids, an example)} for arms whose answers show that their writer had the plugin or the sources to read.
+    """{arm: (question ids, an example, whether that is too much)} for arms whose answers show that their writer had the plugin or the sources to read.
 
-    A word that the questions, the keys or another arm use too belongs to the field and tells nothing.
+    A word that the questions, the keys or every arm use belongs to the field and tells nothing.
     """
     names = {p.name for p in ws.out.glob("*/skills/*") if "-" in p.name} | {f"{p.stem}.md" for p in ws.merged.glob("*.md")} | {"SKILL.md", "references/"}
     asked = norm(" ".join(t for q in load(ws) for t in (q["question"], *q["must"], *(q.get("must_not") or []))))
@@ -333,19 +333,16 @@ def given_away(ws):
             for w in words:
                 if f" {norm(w)} " not in f" {asked} ":
                     found[arm.rstrip("0123456789")][w].add((arm, qid))
-    if len({p.stem.partition("-")[2].rstrip("0123456789") for p in ws.exam.glob("answers-*.md")}) < 2:
+    letters = {p.stem.partition("-")[2].rstrip("0123456789") for p in ws.exam.glob("answers-*.md")}
+    if len(letters) < 2:
         return {}  # one arm alone has nobody to be told apart from
     out = {}
     for letter, words in found.items():
-        shared = {w for other, theirs in found.items() if other != letter for w in theirs}
-        mine = {w: who for w, who in words.items() if w not in shared}
+        mine = {w: who for w, who in words.items() if any(w not in found.get(other, ()) for other in letters)}  # only what every arm says belongs to the field
         named, soft = {who for w, ids in mine.items() if w in names for who in ids}, {who for w, ids in mine.items() if w not in names for who in ids}
         for arm in sorted({a for a, _ in named | soft}):
-            ids = {q for a, q in named if a == arm}
-            loose = {q for a, q in soft if a == arm}
-            ids |= loose if len(loose) >= TOLD else set()
-            if ids:
-                out[arm] = sorted(ids), next(w for w, who in sorted(mine.items()) if any(a == arm and q in ids for a, q in who))
+            sure, loose = {q for a, q in named if a == arm}, {q for a, q in soft if a == arm}
+            out[arm] = sorted(sure | loose), next(w for w, who in sorted(mine.items(), key=lambda x: x[0] not in names) if any(a == arm for a, _ in who)), bool(sure) or len(loose) >= TOLD
     return out
 
 
@@ -359,11 +356,16 @@ def blindness(ws, reason=None):
     told = given_away(ws)
     if not told:
         return ""
+    said = "; ".join(f"arm {arm}, for example '{word}': {' '.join(ids)}" for arm, (ids, word, _) in told.items())
+    if not any(much for *_, much in told.values()):
+        return f" {plural_of(sum(len(ids) for ids, *_ in told.values()), 'answer')} may show who wrote them ({said})."
     kept = read_json(path) if path.exists() else {}
     if kept.get("answers") == now:  # new answers need a new look
-        return f" The graders could tell the arms apart: {'; '.join(f'{len(ids)} answers of arm {arm} name what their writer had to read' for arm, (ids, _) in told.items())}. Reason given: {kept['reason']}."
-    raise ForgeError("; ".join(f"answers-{arm}.md: {len(ids)} answers show that their writer had something to read, for example '{word}': {' '.join(ids)}" for arm, (ids, word) in told.items())
-                     + ". A grader would know who wrote them. Do not edit them: delete the file, start a new examinee with the words of skill forge-verify, and run exam-grade again. If these words belong to the field: expert-forge exam-grade --not-blind REASON")
+        return f" The graders could tell the arms apart ({said}). Reason given: {kept['reason']}."
+    if not any(e["event"] == "not blind" and e["answers"] == now for e in read_jsonl(ws.exam / "history.jsonl")):  # asking twice is no second refusal
+        record(ws, "not blind", answers=now, arms={arm: len(ids) for arm, (ids, *_) in told.items()})
+    raise ForgeError(f"these answers show that their writer had something to read, so a grader would know who wrote them: {said}. Do not edit them: delete the file, start a new forge-examinee, "
+                     "and run exam-grade again; the audit counts it. If these words belong to the field: expert-forge exam-grade --not-blind REASON")
 
 
 def block(q, answer):
@@ -721,6 +723,9 @@ def report(ws):
         else:
             if not rounds:
                 rounds.append((None, []))
+            if e["event"] == "not blind":
+                rounds[-1][1].append("answers refused, because they showed who wrote them (" + ", ".join(f"arm {arm}: {n}" for arm, n in e["arms"].items()) + ")")
+                continue
             if e["event"] == "refused":
                 rounds[-1][1].append("a score was refused")
                 continue

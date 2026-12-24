@@ -35,6 +35,7 @@ Every request reads the whole conversation again, so a long run in one session g
 | `forge-verifier` | packet named by `audit-list` | haiku |
 | `forge-merger` | topic | sonnet |
 | `forge-examiner` | exam | sonnet |
+| `forge-examinee` | arm and run of the exam | haiku |
 | `forge-grader` | exam | haiku |
 
 - Try one packet first and read the check result before starting the rest.
