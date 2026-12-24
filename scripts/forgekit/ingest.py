@@ -208,7 +208,10 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
     rows, report, gate, by_text = [], [], [], {}
     for s in sources:
         base = ws.sources / s["sid"]
-        for f in sorted(p for p in base.rglob("*") if p.is_file() and not p.is_symlink()):
+        files = sorted(p for p in base.rglob("*") if p.is_file() and not p.is_symlink())
+        if not files:
+            report.append({"sid": s["sid"], "file": "(all files)", "status": "missing", "tokens": 0, "notes": ["its copy is gone; add the source again"]})
+        for f in files:
             rel = str(f.relative_to(base))
             entry = {"sid": s["sid"], "file": rel, "status": "read", "tokens": 0, "notes": []}
             report.append(entry)
