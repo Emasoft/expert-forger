@@ -8,7 +8,7 @@ import unittest
 from helper import MAP, ROOT, ForgeCase
 
 from forgekit import audit, cli, digest, exam, practice, sources
-from forgekit.core import ForgeError, read_json, read_jsonl, unproven, write_text
+from forgekit.core import ForgeError, norm, read_json, read_jsonl, short_hash, unproven, write_text
 
 TEXT = ("# Vacuum\n\nThe autovacuum scale factor of 0.2 is too high for tables over 100M rows; set it to 0.01 on each large table.\n\n"
         "# Indexes\n\nA partial index suits a sparse predicate because it stores only the matching rows and stays small in memory.")
@@ -364,6 +364,32 @@ class Atoms(ForgeCase):
         self.ingest()
         self.assertIn("1 to digest", digest.packets(self.ws, 10000)[0])
         self.assertEqual(digest.pending(self.ws), ["p002"])
+
+
+class Earlier(ForgeCase):
+    def test_a_run_of_an_earlier_version_goes_on(self):
+        """Ids were made of the text without its signs. New ones would send the whole run to the workers again (TRDD-UZQQB5G6)."""
+        self.add("pg.md", TEXT + " Restart when lag > 10.", kind="official")
+        chunk, = self.ingest()[1]
+        self.packets()
+        said = ("Set the scale factor to 0.01 on large tables.", "A partial index suits a sparse predicate.", "A partial index stays small in memory.")
+        rows = [{"chunk": chunk["id"], "topic": "vacuum", "type": "rule", "value": "high", "text": t, "quote": "set it to 0.01 on each large table"} for t in said]
+        write_text(self.ws.atom_files / "p001.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
+        self.read_twice()
+        verdicts = self.ws.atom_files / "p001.verify.jsonl"
+        write_text(verdicts, verdicts.read_text() + json.dumps({"atom": read_jsonl(self.ws.atoms)[2]["id"], "verdict": "drop", "reason": "said before"}) + "\n")
+        self.assertTrue(digest.check_atoms(self.ws)[1])
+        old = {chunk["id"]: "c" + short_hash(f"{chunk['sid']}\npg.md\n{norm(chunk['text'])}", 9)}
+        old.update({"a" + short_hash(chunk["id"] + t, 8): "a" + short_hash(old[chunk["id"]] + norm(t), 8) for t in said})
+        for f in (f for f in self.ws.root.rglob("*") if f.suffix in (".json", ".jsonl", ".md") and self.ws.sources not in f.parents):
+            write_text(f, re.sub("|".join(old), lambda m: old[m.group()], f.read_text()))
+        before = read_jsonl(self.ws.atoms)
+        self.assertEqual({a["id"] for a in before} - set(old.values()), set())
+        self.assertEqual(self.ingest()[1][0]["id"], old[chunk["id"]])
+        self.assertIn("0 to digest", digest.packets(self.ws, 10000)[0])
+        text, ok = digest.check_atoms(self.ws)
+        self.assertTrue(ok, text)
+        self.assertEqual(read_jsonl(self.ws.atoms), before)
 
 
 class Leaving(ForgeCase):

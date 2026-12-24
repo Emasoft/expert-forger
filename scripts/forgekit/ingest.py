@@ -205,7 +205,8 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
     sources = [r for r in read_jsonl(ws.need(ws.sources_db, "add sources first")) if not r.get("skip")]
     if not sources:
         raise ForgeError("no usable source; run expert-forge add")
-    rows, report, gate, by_text = [], [], [], {}
+    rows, report, gate, by_text, before = [], [], [], {}, read_jsonl(ws.chunks)
+    ids = {(c["sid"], c["file"], " ".join(c["text"].split())): c["id"] for c in before}  # what has not changed keeps its id, also one that an earlier version made
     for s in sources:
         base = ws.sources / s["sid"]
         files = sorted(p for p in base.rglob("*") if p.is_file() and not p.is_symlink())
@@ -246,7 +247,7 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
                     if first["reuse"] == "summarize" and reuse == "verbatim":
                         first["reuse"] = "verbatim"  # the same words are available under a licence that allows quoting
                     continue
-                row = {"id": "c" + short_hash(s["sid"] + "\n" + rel + "\n" + key, 9), "sid": s["sid"], "file": rel,
+                row = {"id": ids.get((s["sid"], rel, key)) or "c" + short_hash(s["sid"] + "\n" + rel + "\n" + key, 9), "sid": s["sid"], "file": rel,
                        "heading": c["heading"], "tokens": tokens(c["text"]), "reuse": reuse, "text": c["text"]}
                 if Path(rel).suffix.lower() == ".pdf":
                     row["pages"] = [c["page"], c["page_end"]]
@@ -260,7 +261,7 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
             if not pieces:
                 entry["status"] = "empty"
     mark_near(rows)
-    remember(ws, read_jsonl(ws.chunks), rows)
+    remember(ws, before, rows)
     write_jsonl(ws.chunks, rows)
     write_jsonl(ws.ingest_report, report)
     write_jsonl(ws.gate_report, gate)

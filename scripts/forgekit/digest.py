@@ -390,13 +390,29 @@ def unsettled(ws, settled):
     return out
 
 
+def namer(ws):
+    """The function that gives a statement its id, made of its chunk and its text with all signs: "lag > 10" is not "lag < 10".
+
+    Up to 2026-12-24 the signs were left out. Verdicts and merged files of such a run name the old ids, so they stay where they are in use for the same text.
+    """
+    places = [ws.atoms, *ws.atom_files.glob("*.verify.jsonl"), *ws.root.glob("second-reading/*.jsonl")]
+    used = {i for f in places if f.exists() for i in re.findall(r'"(a[0-9a-f]{8})"', f.read_text(encoding="utf-8"))}
+    texts = {a["id"]: a["text"] for a in read_jsonl(ws.atoms)}
+
+    def name(cid, text):
+        old = "a" + short_hash(cid + norm(text), 8)
+        return old if old in used and texts.get(old, text) == text else "a" + short_hash(cid + " ".join(text.split()), 8)
+
+    return name
+
+
 def check_atoms(ws, save=True):
     """Accept or reject each line the workers wrote. A chunk must yield atoms or a stated reason for none."""
     topics, alias = resolve(ws)
     chunks = {c["id"]: c for c in read_jsonl(ws.chunks)}
     if any(set(read_json(f)["chunks"]) - chunks.keys() for f in ws.packets.glob("p*.json")):
         raise ForgeError("a source was removed or changed after its packets were written; run expert-forge packets")
-    kept, dropped, answers, lines, bad, found, settles = {}, {}, reader_verdicts(ws), [], 0, {}, {}
+    kept, dropped, answers, lines, bad, found, settles, name = {}, {}, reader_verdicts(ws), [], 0, {}, {}, namer(ws)
     if not any(ws.atom_files.glob("p*.jsonl")):
         raise ForgeError(f"no atoms yet; workers write {ws.atom_files}/<packet>.jsonl")
     for f in sorted(ws.packets.glob("p*.json")):
@@ -436,7 +452,7 @@ def check_atoms(ws, save=True):
                     covered.add(cid)
                     good.append(raw)
                     continue
-                aid = "a" + short_hash(cid + " ".join(str(a.get("text")).split()), 8)  # with its signs: the second of "lag > 10" and "lag < 10" replaced the first
+                aid = name(cid, str(a.get("text")).strip())
                 why = judge_atom(a, chunks[cid], alias)
                 if not why and answers.get(aid, {}).get("verdict") == "wrong":
                     why = f"the second reader says: {answers[aid].get('reason') or 'wrong, no reason given'}"
