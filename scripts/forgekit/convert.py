@@ -259,10 +259,20 @@ def drop_running_lines(pages, titles=None, removed=None):
     """Remove headers and footers: short lines at the edge of a page that repeat on nearby pages.
 
     Repetition alone is not proof: a table that runs over many pages repeats its cells at the edges too. A line must
-    also be a title in force on that page, which needs an outline, or stand on a third of all pages.
+    also be a title in force on that page, which needs an outline, or stand on a third of all pages. A page can have
+    several such lines, and each hides the next, so look again until nothing goes.
     """
     if len(pages) < 6:
         return pages
+    for turn in range(4):  # the first look knows page numbers and titles; what they would find below a header is content
+        left = drop_outer_lines(pages, titles, removed, first=not turn)
+        if left == pages:
+            break
+        pages = left
+    return pages
+
+
+def drop_outer_lines(pages, titles, removed, first=True):
     split = [p.split("\n") for p in pages]
 
     def edges(lines):
@@ -270,13 +280,23 @@ def drop_running_lines(pages, titles=None, removed=None):
         return set(filled[:2] + filled[-2:])
 
     def key(line):
-        return re.sub(r"\d+|\b[ivxlc]+\b", "#", line.strip().lower())
+        said = re.sub(r"\d+|\b[ivxlcIVXLC]+\b", "#", line.strip())
+        if titles:
+            return said.lower()
+        # A scan spaces the same word in many ways. Capitals count: they tell a header from the last word of a sentence.
+        return re.sub(r"[^#\w]|_", "", said) if any(c.isalpha() for c in said) else said
 
     keys = [{i: key(lines[i]) for i in edges(lines)} for lines in split]
     sets = [set(k.values()) for k in keys]
     total = Counter(k for s in sets for k in s)
     gaps = [{number_of(lines[i]) - n for i, k in ks.items() if k == "#"} for n, (lines, ks) in enumerate(zip(split, keys))]
-    force = active_titles(len(pages), titles) if titles else None
+    same = Counter(lines[i].strip() for lines, ks in zip(split, keys) for i in ks)
+
+    def shifts(n, i):
+        return {(keys[n][i], int(x) - n) for x in re.findall(r"\d{1,6}", split[n][i])}
+
+    steps = [{s for i in ks for s in shifts(n, i)} for n, ks in enumerate(keys)]
+    force = active_titles(len(pages), titles) if titles and first else None
     out = []
     for n, lines in enumerate(split):
         near = sets[max(0, n - 6):n + 7]
@@ -286,18 +306,20 @@ def drop_running_lines(pages, titles=None, removed=None):
             if k == "#":
                 # A page number keeps its distance to the page count; a table value such as 8192 does not.
                 gap = number_of(lines[i]) - n
-                return sum(gap in g for g in gaps[max(0, n - 6):n + 7]) >= 3
-            if sum(c.isalpha() for c in k) < 4 or len(k) >= 90 or lines[i].startswith("#"):  # placed titles stay
+                return first and sum(gap in g for g in gaps[max(0, n - 6):n + 7]) >= 3
+            line, letters = lines[i].strip(), sum(c.isalpha() for c in k)
+            if len(line) >= 90 or line.startswith("#") or letters < 4 and not (letters and same[line] >= len(pages) * 0.6):  # placed titles stay
                 return False
             if total[k] >= max(6, len(pages) * 0.3):
-                return True
+                # "Table 4-1", "Table 4-2" over many pages is content. A header repeats as it is, or its number follows the page count.
+                return "#" not in k or same[line] >= max(6, len(pages) * 0.3) or any(sum(s in g for g in steps[max(0, n - 6):n + 7]) >= 3 for s in shifts(n, i))
             # Without an outline nothing confirms that a repeated line is a header, and noise is better than loss.
             words = LABEL.sub("", " ".join(re.findall(r"\w+", lines[i].lower())))
             return bool(force) and sum(k in s for s in near) >= 2 and is_title(words, force[n])
 
         gone = {i for i in keys[n] if running(i)}
         if removed is not None:
-            removed.update("page number" if keys[n][i] == "#" else keys[n][i] for i in gone)
+            removed.update("page number" if keys[n][i] == "#" else re.sub(r"\d+", "#", " ".join(lines[i].lower().split())) for i in gone)
         out.append("\n".join(l for i, l in enumerate(lines) if i not in gone))
     return out
 
@@ -348,23 +370,97 @@ def place_bookmarks(page, titles, lost=None):
 # Without an outline: a dotted number (3.2 Title) or a chapter word, alone on its line. A single number is
 # usually a step in a list, so it does not count.
 NUMBERED = re.compile(r"^(\d{1,2}(?:\.\d{1,2}){1,3})\.?\s+([A-Z][^.!?;=]{2,75})$")
-CHAPTER = re.compile(r"^(?:chapter|part|appendix|section|capitolo|parte|appendice|kapitel|chapitre)\s+[\dIVXLCA-Z]+\b.{0,75}$", re.I)
+PART, CHAPTER_WORD = r"(?i:part|parte|partie|teil)", r"(?i:chapte[rekbh]|capitolo|cap[ií]tulo|kapitel|chapitre)"  # a text layer often misreads the last letter
+OTHER, NUMERAL = r"(?i:appendix|appendice|anhang|section)", r"(?:\d+|[IVXLC]+|[A-Z]|(?i:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve))"
+CHAPTER = re.compile(rf"^(?:{PART}|{CHAPTER_WORD}|{OTHER})\s+{NUMERAL}\b.{{0,75}}$")
+BARE = re.compile(rf"^(?:{PART}|{CHAPTER_WORD}|{OTHER})(?:\s+{NUMERAL})?[.:]?$")
+SMALL = {"a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"}
+CONTENTS = re.compile(r"(?i)^(?:table of )?(?:contents|contenido|sommaire|sommario|indice|inhalt(?:sverzeichnis)?)\b[\W\d]*$")
+
+
+def is_contents(page):
+    """A page of the table of contents names chapters but starts none: text behind it would stand under the last one it names."""
+    lines = [l.strip() for l in page.split("\n") if l.strip()]
+    named = sum(bool(re.match(rf"(?:{PART}|{CHAPTER_WORD})\b", l)) and len(l.split()) < 14 for l in lines)
+    return any(CONTENTS.match(l) for l in lines[:2]) or named >= 3 and sum(len(l.split()) for l in lines) < 60 * named
+
+
+def is_name(line):
+    """A line that can be the title below a bare `CHAPTER III.`: capitals, or a few words that mostly start with one."""
+    words = re.findall(r"[^\W\d_]+", line)
+    if not words or len(words) > 12 or CHAPTER.match(line) or BARE.match(line):
+        return False
+    letters = "".join(words)
+    main = [w for w in words if w.lower() not in SMALL]
+    return len(letters) > 2 and letters.isupper() or bool(main) and not re.search(r"[.,;:]$", line) and sum(w[0].isupper() for w in main) >= 0.6 * len(main) and words[0][0].isupper()
+
+
+def wrapped(lines, i, least=42):
+    """Whether the title in line i goes on in the next one: a short line that starts like a title, before a blank or a full line of text.
+
+    The first line must be about as long as a title can be, or end in a word that ends no title. Otherwise the next line is content.
+    """
+    said = lines[i].strip()
+    if i + 1 >= len(lines) or len(said) < least and not re.search(r"(?i)(?:[,(]|\b(?:and|or|of|for|to|the|an?|with|in|on|by|from|between|as))$", said):
+        return False
+    more, then = lines[i + 1].strip(), lines[i + 2].strip() if i + 2 < len(lines) else ""
+    return bool(re.match(r"[A-Z(]", more)) and len(more) < 45 and len(more.split()) < 6 and not re.search(r"[.:;,]$", more) and (not then or len(then) > 60)
+
+
+def chapter_at(lines, i):
+    """(heading, index of its last line) for a chapter that starts at line i, or None. A text layer can put word, number and title on lines of their own."""
+    said, end = lines[i].strip(), i
+
+    def after(at):
+        return next((j for j in range(at + 1, min(at + 4, len(lines))) if re.search(r"\w", lines[j])), None)
+
+    if re.fullmatch(rf"{PART}|{CHAPTER_WORD}", said):
+        j = after(end)
+        if j is None or not re.fullmatch(rf"{NUMERAL}[.:]?", lines[j].strip()):
+            return None
+        said, end = f"{said} {lines[j].strip()}", j
+    if not CHAPTER.match(said) or len(said.split()) > 13 or re.search(r"(\. ?){4,}|\s\d+$", said) and not BARE.match(said):
+        return None
+    wanted = 3 if BARE.match(said) else 2 if said.endswith(",") else 0
+    while wanted and (end == i or not said.endswith(".") or BARE.match(said)):  # a full stop ends the title
+        j = after(end)
+        if j is None or not is_name(lines[j].strip()):
+            break
+        name = lines[j].strip()
+        said, end, wanted = f"{said} {name}", j, wanted - 1 if name.isupper() else 0
+    if end == i and wrapped(lines, i, least=26) and not BARE.match(said):  # chapter titles are set in larger letters
+        said, end = f"{said} {lines[i + 1].strip()}", i + 1
+    return said.rstrip(".") if end > i else said, end
 
 
 def mark_headings(page):
     """PDF text has no heading marks. Chapter and numbered-section lines standing alone become headings."""
-    lines, out = page.split("\n"), []
-    for i, line in enumerate(lines):
-        s = line.strip()
-        alone = i == 0 or not lines[i - 1].strip()
+    if is_contents(page):
+        return page
+    lines, out, i = page.split("\n"), [], 0
+    while i < len(lines):
+        s = lines[i].strip()
+        alone = i == 0 or not lines[i - 1].strip() or bool(out) and out[-1].startswith("# ")
         contents = re.search(r"(\. ?){4,}|\s\d+$", s)
-        m = NUMBERED.match(s)
-        if alone and not contents and CHAPTER.match(s) and len(s.split()) < 14:
-            out.append(f"# {s}")
+        m, found = NUMBERED.match(s), chapter_at(lines, i) if alone else None
+        if found:
+            out.append(f"# {found[0]}")
+            i = found[1]
         elif alone and not contents and m and len(s.split()) < 12:
-            out.append("#" * min(6, 1 + m.group(1).count(".")) + f" {s}")
+            more = wrapped(lines, i)
+            out.append("#" * min(6, 1 + m.group(1).count(".")) + f" {s}" + (f" {lines[i + 1].strip()}" if more else ""))
+            i += more
         else:
-            out.append(line)
+            out.append(lines[i])
+        i += 1
+    return "\n".join(out)
+
+
+def nest_parts(pages):
+    """In a book with parts, a chapter stands under its part. Parts and appendices stay at the top."""
+    if sum(bool(re.search(rf"(?m)^# {PART}\s", p)) for p in pages) < 2:
+        return pages
+    return [re.sub(rf"(?m)^(?=#{{1,5}} )(?!# (?:{PART}|(?i:appendix|appendice|anhang))\s)", "#", p) for p in pages]
     return "\n".join(out)
 
 def from_pdf(path, lang="eng", ocr=True):
@@ -419,7 +515,7 @@ def from_pdf(path, lang="eng", ocr=True):
     pages = [re.sub(r"(\w)[-\u00ad]\n(?=[a-z])", r"\1", p) for p in pages]
     if not titles:
         flags.append("no outline: headings guessed")
-        pages = [mark_headings(p) for p in pages]
+        pages = nest_parts([mark_headings(p) for p in pages])
     if lost:
         flags.append(f"{len(lost)} of {sum(map(len, titles.values()))} outline titles not found in the text, placed by page")
     if removed:

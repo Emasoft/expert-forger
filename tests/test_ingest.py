@@ -1,6 +1,7 @@
 """Ingestion keeps knowledge whole and refuses what must not enter (TRDD-BZJKBEMO, TRDD-TB8DC69N, TRDD-DEYY0CXF)."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import subprocess
@@ -246,6 +247,70 @@ class Formats(ForgeCase):
         self.assertIn("GAP", text)
         self.assertNotIn("NOTE", text)
         self.assertEqual(len(chunks), 1)
+
+
+class Headings(unittest.TestCase):
+    """Chapters and page headers of PDFs without bookmarks, from three real books (TRDD-HN92UDI0)."""
+
+    def heads(self, *pages):
+        return [l for p in convert.nest_parts([convert.mark_headings(p) for p in pages]) for l in p.split("\n") if l.startswith("#")]
+
+    def test_a_chapter_gets_its_title_from_the_next_lines(self):
+        for page, want in (("PART\n\nI.\n\nFUNDAMENTAL FACTS AND DEFINITIONS.\ni\n\nCHAPTER\n\nI.\n\nTEMPERATURE.\n1.\ntext", ["# PART I. FUNDAMENTAL FACTS AND DEFINITIONS", "# CHAPTER I. TEMPERATURE"]),
+                           ("CHAPTEE IV.\nGASEOUS SYSTEM.\n\nTHE relations, which", ["# CHAPTEE IV. GASEOUS SYSTEM"]),
+                           ("CHAPTER III.\n-\n\nSYSTEM OF ANY NUMBER OF INDEPENDENT\nCONSTITUENTS.\n\n197.\n\nWE proceed", ["# CHAPTER III. SYSTEM OF ANY NUMBER OF INDEPENDENT CONSTITUENTS"]),
+                           ("CHAPTER II.\nPROOF.\n\nTHE\n\nfundamental principle", ["# CHAPTER II. PROOF"]),
+                           ("PART II.\nTHE FIRST PRINCIPLE OF\nTHERMODYNAMICS.\n\nCHAPTEE I.\nGENERAL EXPOSITION.\n55. THE first law", ["# PART II. THE FIRST PRINCIPLE OF THERMODYNAMICS", "# CHAPTEE I. GENERAL EXPOSITION"]),
+                           ("CHAPTER 12 - FIELD WEAPONS, TOOLS,\nAND EQUIPMENT\nAs a soldier you know", ["# CHAPTER 12 - FIELD WEAPONS, TOOLS, AND EQUIPMENT"]),
+                           ("Chapter 3\nThe Art of War\n\nAll war is", ["# Chapter 3 The Art of War"]), ("Chapter 3\nin this chapter we look at the long story\nof war", ["# Chapter 3"]),
+                           ("Chapter 53. Frontend/Backend\nProtocol\nPostgreSQL uses a message-based protocol for communication between frontends", ["# Chapter 53. Frontend/Backend Protocol"]),
+                           ("\n9.20. Range/Multirange Functions and\nOperators\nSee the section on range types for an overview of all of the range types", ["## 9.20. Range/Multirange Functions and Operators"]),
+                           ("\n19.11.2. Locale and Formatting\nDateStyle (string)\nSets the display format for date and time values, as well as the rules", ["## 19.11.2. Locale and Formatting"]),
+                           ("\nPart of the reason is this\n\npart a of the plan\n\nSection by section", [])):
+            with self.subTest(page):
+                self.assertEqual([re.sub("^#+ ", "", h) for h in self.heads(page)], [re.sub("^#+ ", "", w) for w in want])
+        page = "PART\n\nI.\n\nBASICS.\ntext one\n\nCHAPTER II.\nHEAT.\ntext two"
+        self.assertEqual([l for l in convert.mark_headings(page).split("\n") if l], ["# PART I. BASICS", "text one", "# CHAPTER II. HEAT", "text two"], "nothing is lost and nothing stands there twice")
+        page = "\n9.20. Range/Multirange Functions and\nOperators\nSee the section on range types for an overview of all of the range types"
+        self.assertEqual(convert.mark_headings(page).count("Operators"), 1)
+
+    def test_a_page_of_contents_starts_no_chapter(self):
+        """In a real book everything from page 18 to page 52 had stood under PART IV, which the contents named last."""
+        for page in ("CONTENTS\nPART\n\nI.\n\nBASICS\n\nPART II.\nHEAT\n\n38", "xii\nCONTENTS.\n\nPART IV.\nSPECIAL STATES\n\n115", "\nPART I.\nBASICS\n\n1\n\nCHAPTER I.\nHEAT\n\n2\n\nCHAPTER II.\nWORK\n\n9"):
+            self.assertEqual(self.heads(page), [], page)
+        self.assertEqual(len(self.heads("Table 32.2. File Usage\nFile\n\nContents\n\nEffect\n\n32.20. Threaded Programs\n\ntext")), 1, "a table can have a column of that name")
+
+    def test_chapters_stand_under_their_part(self):
+        pages = ["PART I.\nBASICS.\n\nCHAPTER I.\nHEAT.\ntext", "CHAPTER II.\nWORK.\ntext\n\n2.1 The First Law\n\ntext", "PART II.\nPROOF.\n\ntext", "Appendix A\n\ntext"]
+        self.assertEqual(self.heads(*pages), ["# PART I. BASICS", "## CHAPTER I. HEAT", "## CHAPTER II. WORK", "### 2.1 The First Law", "# PART II. PROOF", "# Appendix A"])
+        self.assertEqual(self.heads(pages[1]), ["# CHAPTER II. WORK", "## 2.1 The First Law"], "a book without parts stays as it was")
+
+    def lines(self, make, count=60):
+        """Pages whose text differs in letters, with the edge lines that `make` gives for a page number."""
+        word = lambda n: chr(97 + n % 26) * 5 + chr(97 + n // 26) * 7  # noqa: E731
+        removed = Counter()
+        pages = ["\n".join([*make(n)[0], f"{word(n)} begins", f"{word(n)} middle", f"{word(n)} ends", *make(n)[1]]) for n in range(1, count + 1)]
+        return convert.drop_running_lines(pages, None, removed), removed
+
+    def test_header_lines_behind_header_lines_go_too(self):
+        pages, removed = self.lines(lambda n: ((["US ARMY MANUAL", "FM 21-76", "Reprinted as permitted"]), [f"Page {n} of 60"]))
+        self.assertEqual(removed, {"us army manual": 60, "fm #-#": 60, "reprinted as permitted": 60, "page # of #": 60})
+        self.assertEqual(pages[0], "bbbbbaaaaaaa begins\nbbbbbaaaaaaa middle\nbbbbbaaaaaaa ends")
+        spelled = ["THERMODYNAMICS.", "THERMOD YNA MICS.", "THER MOD YNAMICS.", "THERMODYNAMICS,"]
+        self.assertEqual(sum(self.lines(lambda n: ([spelled[n % 4]] if n % 2 else [f"{chr(97 + n % 26) * 9}"], []))[1].values()), 30)
+
+    def test_content_that_looks_like_a_header_stays(self):
+        pages, removed = self.lines(lambda n: ([f"Table 4-{n * 7 % 60}. Limits"], []))
+        self.assertEqual(removed, {}, "the numbers of tables do not follow the pages")
+        pages, _ = self.lines(lambda n: (["THERMODYNAMICS."] if n % 2 else [], ["the principles of", "Thermodynamics."] if n == 14 else []))
+        self.assertIn("the principles of\nThermodynamics.", pages[13], "the last word of a sentence")
+        self.assertNotIn("THERMODYNAMICS.", "\n".join(pages))
+        pages, removed = self.lines(lambda n: ([f"{n}", "MANUAL OF ARMS", f"{n + 100}"], []))
+        self.assertEqual(removed, {"page number": 60, "manual of arms": 60})
+        self.assertTrue(pages[0].startswith("101\n"), "a number below the header can be the first cell of a table")
+        titles = {1: [(1, "CLUSTER")]}
+        pages = [f"{'CLUSTER' if n < 6 else chr(97 + n % 26) * 8}\n{chr(97 + n % 26) * 6} text\nmiddle {chr(97 + n % 26) * 5}\n{'CLUSTER;' if n == 3 else chr(98 + n % 24) * 7}" for n in range(40)]
+        self.assertRegex("\n".join(convert.drop_running_lines(pages, titles)), r"(?s)^(?!CLUSTER\n).*CLUSTER;", "a command is not the title above it")
 
 
 class Collecting(ForgeCase):
