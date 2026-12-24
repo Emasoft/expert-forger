@@ -4,7 +4,7 @@ title: Resolve encoded and relative chapter paths in epub files
 column: ai_review
 status: tasked
 created: 2026-12-23T12:29:43+0100
-updated: 2026-12-24T16:29:00+0100
+updated: 2026-12-24T16:43:34+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:29:43+0100
 priority: 1
-implementation-commits: [5668a18]
+implementation-commits: [5668a18, 1608fcf]
 ---
 
 # Resolve encoded and relative chapter paths in epub files
@@ -46,3 +46,4 @@ urllib.parse.unquote + posixpath.normpath; note every unresolved spine item.
 2026-12-24: addresses are decoded and resolved, also with other upper and lower case or another form of an accent. Missing chapters are named, and a book without any text is a gap. Both reproductions of the card give all chapters now.
 Measured on 47 books (45 samples of the EPUB standard, 2 of Project Gutenberg): 44 give the same letters as before; three picture books change. In two of them JPEG bytes had been read as text, 495198 and 730126 letters. None of the 47 had lost a chapter by its address, so that part rests on tests alone. All six tests fail on the old code, 24 broken variants are caught.
 README says that text inside pictures is read in scanned PDF pages only. No skill or agent file describes the epub reader.
+After the review, 1608fcf, and a correction: compared by text and not by number of letters, 43 of 47 books are the same and four picture books differ. Chapters without text are reported from the second one on; one counts as the cover. A page that holds only comments counts as empty, so svg-in-spine is refused now.

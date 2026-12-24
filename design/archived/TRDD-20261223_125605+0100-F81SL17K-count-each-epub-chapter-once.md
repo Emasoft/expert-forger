@@ -1,10 +1,10 @@
 ---
 trdd-id: F81SL17K
 title: Count each epub chapter once
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:56:05+0100
-updated: 2026-12-24T16:29:15+0100
+updated: 2026-12-24T16:43:37+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -40,6 +40,7 @@ visit each manifest item once and cap total text.
 - 2026-12-23T12:56:05+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T16:28:35+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T16:29:15+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-24T16:43:37+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 

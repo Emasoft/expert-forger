@@ -1,10 +1,10 @@
 ---
 trdd-id: KQWP9838
 title: Refuse encrypted epub chapters instead of ingesting garbage
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:30:10+0100
-updated: 2026-12-24T16:29:26+0100
+updated: 2026-12-24T16:43:38+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -40,6 +40,7 @@ refuse when a spine item is listed in encryption.xml (font obfuscation excepted)
 - 2026-12-23T12:30:10+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T16:28:39+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T16:29:26+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-24T16:43:38+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
