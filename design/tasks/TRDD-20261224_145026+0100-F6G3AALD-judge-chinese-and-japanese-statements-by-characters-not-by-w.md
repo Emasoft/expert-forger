@@ -1,10 +1,10 @@
 ---
 trdd-id: F6G3AALD
 title: Judge Chinese and Japanese statements by characters, not by words
-column: dev
+column: ai_review
 status: tasked
 created: 2026-12-24T14:50:26+0100
-updated: 2026-12-24T21:56:29+0100
+updated: 2026-12-24T22:24:50+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-24T14:50:26+0100
-implementation-commits: [d805a6f]
+implementation-commits: [d805a6f, 5ccf215]
 ---
 
 # Judge Chinese and Japanese statements by characters, not by words
@@ -40,13 +40,14 @@ Count and compare runs of Chinese and Japanese characters by character: a floor 
 ## Acceptance
 - [x] Each measured case above gives the right result
 - [x] A regression test fails without the fix and passes with it
-- [ ] One real document in Chinese goes through digestion with workers, and the refused and marked statements are counted
+- [x] One real document in Chinese goes through digestion with workers, and the refused and marked statements are counted
 - [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-24T14:50:26+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T21:55:59+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-24T22:24:50+0100 — column → ai_review by main-agent@expert-forger.
 
 ## Result
 

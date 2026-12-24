@@ -1,10 +1,10 @@
 ---
 trdd-id: CLAOH9Z3
 title: Apply the copy limit to Chinese and Japanese text
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:36:15+0100
-updated: 2026-12-24T21:55:36+0100
+updated: 2026-12-24T22:25:44+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -40,7 +40,9 @@ tokenise CJK per character, with its own threshold.
 - 2026-12-23T12:36:15+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T21:54:50+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T21:55:36+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-24T22:25:44+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
 d805a6f: each character of Chinese, Japanese, Thai, Lao, Burmese and Khmer text is compared for itself, and 1.6 of them count as a word. So 23 characters in a row are a copy in a statement, 32 in the plugin. The audit showed a whole restricted sentence as its first eight words; it shows 13 characters now.
+Closed after the review, which found nothing against the copy limit itself.

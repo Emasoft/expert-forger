@@ -1,10 +1,10 @@
 ---
 trdd-id: 4T3655A1
 title: Do not delete statements when a map topic is renamed
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:31:49+0100
-updated: 2026-12-24T21:39:06+0100
+updated: 2026-12-24T22:25:28+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -41,6 +41,7 @@ do not remove lines rejected only for unknown topic; report them as needing an a
 - 2026-12-23T12:31:49+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T18:55:20+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T18:56:26+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-24T22:25:28+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
@@ -49,3 +50,4 @@ e2fe060, after the review: when the map uses an old name for a new topic, the ch
 0e87b69: e2fe060 advised 'alias X X' for a reused name, which moved the finished statements to the new topic. That command is refused now, and the advice is another id for the new topic.
 7e04cac, after the review: after renaming twice and back, a new topic with the name in between took over old statements in silence. It is named now, and an alias to an old name is refused.
 8ee1bbe, after the review: rings of aliases that an earlier version wrote are read; the one name of a ring that is in the map is the present one.
+Closed after the review, which asked for no change to 8ee1bbe.
