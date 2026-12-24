@@ -4,7 +4,7 @@ title: Judge Chinese and Japanese statements by characters, not by words
 column: ai_review
 status: tasked
 created: 2026-12-24T14:50:26+0100
-updated: 2026-12-24T22:24:50+0100
+updated: 2026-12-24T22:26:41+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -52,3 +52,5 @@ Count and compare runs of Chinese and Japanese characters by character: a floor 
 ## Result
 
 d805a6f: quotes from 6 characters and statements from 8 are accepted, a quote may stand anywhere in a run. On 120 real documents, 472 random exact pieces: 183 were accepted before, 332 now; what is still refused, by the 15 looked at, cuts a Latin word or holds fewer than six such characters. No script knows signs of a changed meaning in these languages, so every such statement goes to a second reader.
+5ccf215, after the review and a trial: numbers in Chinese characters are evidence, the second reader hears again of numbers that do not stand beside the quote, and reasons are counted in words by the same rule. The sample above came from 118 documents, not 120, and one refused piece cut a number. The words 'the same results as before' in the message of d805a6f hold for norm, content_words and runs only.
+Trial with a real Chinese document of 3114 tokens and one Haiku worker: 88 statements, 81 accepted by the rules before, 86 now. The two refused ones take class numbers from another section, which is right. All 86 are marked for a second reader. No second reader has run, so whether the English statements say what the Chinese text says is not known.
