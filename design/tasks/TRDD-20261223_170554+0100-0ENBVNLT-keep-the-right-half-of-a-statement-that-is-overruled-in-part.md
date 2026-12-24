@@ -1,10 +1,10 @@
 ---
 trdd-id: 0ENBVNLT
 title: Keep the right half of a statement that is overruled in part
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T17:05:54+0100
-updated: 2026-12-24T02:48:20+0100
+updated: 2026-12-24T03:25:50+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -33,6 +33,7 @@ A verdict `partly`: the merger cites the statement for the half that stands and 
 ## Approval log
 
 - 2026-12-23T17:05:54+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T03:25:50+0100 — column → dev by main-agent@expert-forger.
 
 ## Notes
 

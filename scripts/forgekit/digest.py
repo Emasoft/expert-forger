@@ -615,7 +615,7 @@ def counterparts(atoms, firm):
 
 
 def compared(ws, topic):
-    """{community id: (verdict, firm id, reason)} as the merger wrote them: same, overruled or apart."""
+    """{community id: (verdict, firm id, reason)} as the merger wrote them: same, overruled, partly or apart. With `partly` the reason is the words that fall."""
     path, out = ws.merged / f"{topic}.compared.tsv", {}
     for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
         cells = [c.strip() for c in line.split("\t")]
@@ -624,12 +624,32 @@ def compared(ws, topic):
     return out
 
 
+def without(text, words):
+    """The statement with [...] in place of its overruled words. None if these words do not stand in it as given, or if nothing is left."""
+    words = words.strip(" \"'`“”").split()
+    found = re.search(r"(?<!\w)" + r"\s+".join(map(re.escape, words)) + r"(?!\w)", text, re.I) if words else None
+    if not found or not content_words(f"{text[:found.start()]} {text[found.end():]}"):
+        return None
+    return " ".join(f"{text[:found.start()]} [...] {text[found.end():]}".split())
+
+
+def standing(ws):
+    """{id: statement} as the merges left them. Words that a better source overruled are cut out, so that no draft, key or audit can rest on them."""
+    atoms = {a["id"]: a for a in read_jsonl(ws.need(ws.atoms, "run check-atoms first"))}
+    for path in ws.merged.glob("*.compared.tsv"):
+        for one, (verdict, _, words) in compared(ws, path.name[:-len(".compared.tsv")]).items():
+            rest = without(atoms[one]["text"], words) if verdict == "partly" and one in atoms else None
+            if rest:  # the quote holds the overruled words too
+                atoms[one] = {**atoms[one], "text": rest, "quote": ""}
+    return atoms
+
+
 def comparison_problems(ws, topic, atoms, firm, cited, dropped, marks):
     """Each community statement that stands beside firm ones needs a verdict, and the merged text must follow it."""
     given, problems, notes = compared(ws, topic), [], []
     for one, others in counterparts([a for a in atoms.values() if a["topic"] == topic], firm):
         verdict, other, reason = given.get(one, ("", "", ""))
-        if verdict not in ("same", "overruled", "apart") or other not in firm or atoms[other]["topic"] != topic:  # any firm one may decide
+        if verdict not in ("same", "overruled", "partly", "apart") or other not in firm or atoms[other]["topic"] != topic:  # any firm one may decide
             problems.append(f"{one} has no verdict in {topic}.compared.tsv against {' '.join(others)}")
         elif verdict == "same" and one not in dropped and not any(one in m and other in m for m in marks):
             problems.append(f"{one} says the same as {other}: cite both in one mark")
@@ -639,6 +659,30 @@ def comparison_problems(ws, topic, atoms, firm, cited, dropped, marks):
             if not reason:
                 problems.append(f"{one} is called apart from {other}: say in what they differ")
             notes.append(f"{one} kept beside {other}: {reason}")
+    return problems, notes
+
+
+def partly_problems(ws, topic, atoms, cited, everywhere, dropped, voice):
+    """A statement of which only a part is wrong stays in the text with the rest. `voice` holds the words of the passages that cite it."""
+    problems, notes = [], []
+    for one, (verdict, other, words) in compared(ws, topic).items():
+        if verdict != "partly" or one not in atoms or atoms[one]["topic"] != topic:
+            continue
+        rest = without(atoms[one]["text"], words)
+        if other not in atoms or other == one or other not in everywhere:
+            problems.append(f"{one} is overruled in part by {other or 'nothing'}, which is not cited")
+        elif not rest:
+            problems.append(f"{one} is overruled in part: after {other} write the words that fall, copied from the statement, and not all of it")
+        elif one in dropped or one not in cited:
+            problems.append(f"{one} is overruled only in part: keep the rest in the text and cite the statement: '{rest}'")
+        else:
+            mine = {w[:5] for w in content_words(rest) - content_words(words) - content_words(atoms[other]["text"])}
+            if not mine:
+                problems.append(f"{one} is overruled in part, but {other} says all that is left of it: drop it as overruled")
+            elif 2 * len(mine & voice[one]) < len(mine):
+                problems.append(f"{one} is overruled in part, and the text does not say what is left of it: '{rest}'")
+            else:
+                notes.append(f"{one} stands without '{words}', overruled by {other}")
     return problems, notes
 
 
@@ -932,7 +976,7 @@ def check_merge(ws, save=True):
             lines.append(f"{topic}: not merged yet")
             failed += 1
             continue
-        text, problems, cited, lead, share = path.read_text(encoding="utf-8"), [], set(), "", defaultdict(float)
+        text, problems, cited, lead, share, voice = path.read_text(encoding="utf-8"), [], set(), "", defaultdict(float), defaultdict(set)
         for para in paragraphs(text):
             ids = {i.strip() for m in CITE.findall(para) for i in m.split(",") if i.strip()}
             body = CITE.sub("", para).strip()
@@ -957,6 +1001,7 @@ def check_merge(ws, save=True):
             for i in ids & atoms.keys():
                 meant = {w[:5] for w in content_words(atoms[i]["text"])}
                 share[i] = max(share[i], len(meant & said) / len(meant) if meant else 1)
+                voice[i] |= said
         if lead:
             problems.append(f"uncited paragraph: '{' '.join(lead.split()[:8])}...'")
         heads = re.sub(r"(?m)^#{1,6} (\d+[.)]? )?", "", "\n".join(re.findall(r"(?m)^#{1,6} .*$", re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1", "", text))))
@@ -979,7 +1024,8 @@ def check_merge(ws, save=True):
             problems.append(f"cited, but the passage does not say it: {' '.join(idle)}; use them, or drop them with a reason")
         marks = [{x.strip() for x in m.split(",")} for m in CITE.findall(text)]
         wrong, apart = comparison_problems(ws, topic, atoms, firm, cited, dropped, marks)
-        problems += wrong
+        halved, halves = partly_problems(ws, topic, atoms, cited, everywhere, dropped, voice)
+        problems += wrong + halved
         lost = sorted(mine - cited - dropped.keys())
         if lost:
             problems.append(f"{len(lost)} atoms neither cited nor dropped: {' '.join(lost[:40])}")
@@ -989,10 +1035,10 @@ def check_merge(ws, save=True):
         used, left_out = used + len(cited & mine), left_out + len(mine & dropped.keys())
         lines.append(f"{topic}: {'FAIL' if problems else 'ok'} cited {len(cited & mine)}/{len(mine)} dropped {len(dropped)} tokens {tokens(text)}{note}")
         lines += [f"  - {p}" for p in problems[:12]]
-        lines += [f"  note: {n}" for n in apart]
+        lines += [f"  note: {n}" for n in apart + halves]
         if mixed:
             lines.append(f"  note: cited beside firm statements, so shown as confirmed: {' '.join(sorted(mixed))}; right only if those say the same")
-    clash = [] if failed else [*unread, *across_problems(ws, list(atoms.values()), save)]  # only finished topics can be compared
+    clash = [] if failed else [*unread, *across_problems(ws, list(standing(ws).values()), save)]  # only finished topics can be compared
     lines += clash
     lines.insert(0, f"topics ok {len(topics) - failed} of {len(topics)}; statements cited {used} of {len(atoms)}, dropped {left_out}, of these high-value and not duplicates {sum(a['value'] == 'high' for a, _ in high_drops(ws, atoms))}")
     return "\n".join(lines), not failed and not clash
