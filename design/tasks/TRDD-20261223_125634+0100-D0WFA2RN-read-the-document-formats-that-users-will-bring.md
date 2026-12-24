@@ -4,7 +4,7 @@ title: Read the document formats that users will bring
 column: todo
 status: tasked
 created: 2026-12-23T12:56:34+0100
-updated: 2026-12-23T12:56:34+0100
+updated: 2026-12-24T15:19:08+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -22,6 +22,7 @@ priority: 2
 
 ## Problem
 Not read: xlsx, doc, ppt, mobi, azw3, AsciiDoc structure, org structure, TeX sections. Licence files are digested as knowledge. A long table that is split loses its header row. Hyphenated words at a line end are joined wrongly (`well-` + `known` gives `wellknown`).
+From TRDD-BEEO804N: reStructuredText in files named .txt or without ending (an old README) is still read as plain text; a title above ~~~~ opens a code block there, for ingest and for the gate. .rst and .rst.txt are done.
 
 ## Design
 Add xlsx with the standard library. Use `textutil` or LibreOffice for old Office files and Calibre for mobi and azw3 when present. Read the headings of the three text formats. Leave licence files out. Repeat table headers. Keep the hyphen when the joined word does not occur elsewhere in the document.
