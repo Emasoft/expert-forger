@@ -168,6 +168,17 @@ class Removed(Built):
         self.assertTrue(draft.check_overlap(self.ws, self.out)[1])
 
 
+class Unfounded(Built):
+    def test_a_merged_topic_without_statements_is_not_built_in(self):
+        """Its text was written by nobody who had evidence, and it reached the plugin (TRDD-32AVETXL)."""
+        write_text(self.ws.merged / "indexes.md", "# Index choice\n\nDROP TABLE takes no lock at all, even with 5000 connections.\n")
+        self.assertIn("indexes: no statement has this topic any more", digest.check_merge(self.ws)[0])
+        self.plan["skills"][0]["topics"].append("indexes")
+        write_json(self.ws.plan, self.plan)
+        with self.assertRaisesRegex(ForgeError, "merged/indexes.md rests on no statement"):
+            draft.assemble(self.ws, False)
+
+
 class Standing(Built):
     """The reader sees what nobody official confirms (TRDD-30C3C8LA)."""
 

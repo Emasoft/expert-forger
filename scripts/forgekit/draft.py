@@ -118,7 +118,10 @@ def load_plan(ws):
         elif t not in merged:
             problems.append(f"topic {t} is not merged")
         else:
-            lost = cited((ws.merged / f"{t}.md").read_text(encoding="utf-8")) - alive
+            named = cited((ws.merged / f"{t}.md").read_text(encoding="utf-8"))
+            lost = named - alive
+            if not named:
+                problems.append(f"merged/{t}.md rests on no statement, so nobody can tell where its text comes from: have the topic merged, or delete merged/{t}.* and take the topic out of the plan")
             if lost:
                 problems.append(f"merged/{t}.md rests on {len(lost)} statements that are gone: {' '.join(sorted(lost)[:5])}. A source was removed or changed after the merge: "
                                 "run expert-forge status and follow it; check-merge says what to do with this topic")
