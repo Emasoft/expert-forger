@@ -1,10 +1,10 @@
 ---
 trdd-id: MZYOFI2O
 title: Resolve encoded and relative chapter paths in epub files
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T12:29:43+0100
-updated: 2026-12-23T12:29:43+0100
+updated: 2026-12-24T16:02:46+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -37,3 +37,4 @@ urllib.parse.unquote + posixpath.normpath; note every unresolved spine item.
 ## Approval log
 
 - 2026-12-23T12:29:43+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T16:02:46+0100 — column → dev by main-agent@expert-forger.

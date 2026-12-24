@@ -1,10 +1,10 @@
 ---
 trdd-id: PK1A0GB3
 title: Let a skipped, changed or relicensed source be added again
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:29:25+0100
-updated: 2026-12-23T12:29:25+0100
+updated: 2026-12-24T16:02:36+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:29:25+0100
 priority: 1
+implementation-commits: [7b26d33]
 ---
 
 # Let a skipped, changed or relicensed source be added again
@@ -34,10 +35,18 @@ CONFIRMED sources.py:141-148,376-378 - skip / forbidden licence / already-added 
 skip rows must not block add; re-add of a real source refreshes the copy (or says "remove <sid> first").
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:29:25+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T15:44:32+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-24T16:02:36+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+2026-12-24: a second add reads the source afresh under its old id. A skipped source, a new licence, a changed file and a newer commit all count; the output says which files changed and which earlier words of the user still hold. Trust ends when the text changes. A licence that now forbids the use removes the copy. skip refuses a source that is in the corpus and replaces an older reason.
+Tried on a copy of the finished SQLite run: one page of one source changed, 73 of 74 sections kept their ids. But packets then wanted a whole packet again, 9785 tokens for one changed section: that is TRDD-ISDU5HJ2, and the skill forge-source says so.
+Five new tests fail on the old code; 19 of 21 broken variants are caught, the other two change nothing that can happen. Left: an add with another --origin than before counts as another source, and --include is not remembered.
