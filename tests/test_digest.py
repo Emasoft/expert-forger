@@ -345,6 +345,48 @@ class Merge(ForgeCase):
         write_text(self.ws.merged / "vacuum.questions.tsv", f"1\tanswered\t{self.one}\n" if answers is None else answers)
         return digest.check_merge(self.ws)
 
+    def beside(self, text, topic="indexes", **more):
+        """A second merged topic whose only statement is `text`."""
+        rows = [r for r in read_jsonl(self.ws.atoms) if r["topic"] != topic]
+        extra = {**rows[0], "id": "a" + digest.short_hash(text, 8), "topic": topic, "text": text, "quote": text, **more}
+        write_text(self.ws.atoms, "".join(json.dumps(r) + "\n" for r in [*rows, extra]))
+        write_text(self.ws.merged / f"{topic}.md", f"{text} <!-- a:{extra['id']} -->")
+        write_text(self.ws.merged / f"{topic}.questions.tsv", f"1\tanswered\t{extra['id']}\n")
+        return digest.check_merge(self.ws)
+
+    def test_a_contradiction_between_two_topics_needs_a_decision(self):
+        """Each merger sees one topic, so nobody had compared these (TRDD-Z9GUO0NA)."""
+        rows = [{**r, "text": f"Set work_mem to {n} MB on every server."} for r, n in zip(read_jsonl(self.ws.atoms), (4, 8))]
+        write_text(self.ws.atoms, "".join(json.dumps(r) + "\n" for r in rows))
+        first = f"Set work_mem to 4 MB. <!-- a:{self.one} -->"
+        self.assertTrue(self.merged(first, f"{self.two}\toverruled\n")[1])
+        self.assertTrue(self.beside("Set work_mem to 4 MB for sorting.")[1], "the same value is no contradiction")
+        self.assertTrue(self.beside("Set maintenance_work_mem to 64 MB.")[1], "another setting")
+        text, ok = self.beside("Set work_mem to 64 MB for sorting.")
+        self.assertFalse(ok)
+        self.assertIn("1 settings have different values in several topics: work_mem.", text)
+        shown = (self.ws.root / "across.md").read_text()
+        self.assertIn(f"vacuum:\n- [{self.one}] Set work_mem to 4 MB", shown)
+        self.assertNotIn(self.two, shown, "a dropped statement is not in the text")
+        one = re.search(r"=== (x\w{8}) \| work_mem", shown).group(1)
+        for reason, passes in (("different conditions", False), ("the second is for sessions that sort", True)):
+            write_text(self.ws.root / "across.tsv", f"{one}\t{reason}\n")
+            self.assertEqual(digest.check_merge(self.ws)[1], passes, reason)
+        self.assertFalse((self.ws.root / "across.md").exists())
+        self.assertFalse(self.beside("Set work_mem to 128 MB for sorting.")[1], "the decision was about other statements")
+        (self.ws.root / "across.md").unlink()
+        self.assertFalse(digest.check_merge(self.ws, save=False)[1])
+        self.assertFalse((self.ws.root / "across.md").exists(), "status writes nothing")
+
+    def test_a_statement_that_is_dropped_but_still_cited_is_compared(self):
+        rows = [{**r, "text": f"Set work_mem to {n} MB on every server."} for r, n in zip(read_jsonl(self.ws.atoms), (4, 8))]
+        write_text(self.ws.atoms, "".join(json.dumps(r) + "\n" for r in rows))
+        self.beside("Set `synchronous` to off, and work_mem = 4 MB.")
+        write_text(self.ws.merged / "indexes.dropped.tsv", f"{read_jsonl(self.ws.atoms)[-1]['id']}\toff topic\n")
+        self.merged(f"Set work_mem to 4 MB. <!-- a:{self.one} -->\n\nOr to 8 MB. <!-- a:{self.two} -->", f"{self.two}\toverruled\n")
+        names = {name for _, name, _ in digest.across(self.ws, read_jsonl(self.ws.atoms))}
+        self.assertEqual(names, {"work_mem"}, "`synchronous` stands in one topic only")
+
     def test_topic_packet_ranks_sources_and_marks_the_conflict(self):
         digest.topic_packets(self.ws, 18000)
         text = (self.ws.topics / "vacuum.md").read_text()

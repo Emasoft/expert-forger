@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 from .core import ForgeError, checked, log_check, read_json, read_jsonl, read_map, write_json, write_text
-from .digest import OUT, check_atoms, check_merge, compared, firm_ids, high_drops, no_news, open_questions, over_ceiling, pending, to_confirm, unconfirmed, unfounded, unpacked
+from .digest import OUT, across, check_atoms, check_merge, compared, firm_ids, high_drops, no_news, open_questions, over_ceiling, pending, settled_across, to_confirm, unconfirmed, unfounded, unpacked
 from .draft import check_draft, check_overlap, copied_runs, restricted
 from .exam import field_gaps, field_rows, no_field, report as exam_report, ship_cases
 from .validate import validate
@@ -136,7 +136,7 @@ def stages(ws):
         ("PACKETS", packs and check(lambda w: ("", not any(unpacked(w)) and not over_ceiling(w))), "expert-forge packets (skill forge-digest); start no worker before it passes"),
         ("DIGEST", packs and not pending(ws) and check(lambda w: check_atoms(w, save=False)), "digest packets, then expert-forge check-atoms, which names what is left (skill forge-digest)"),
         ("TOPICS", any(ws.topics.glob("*.md")) and newest(ws.topics) >= max([newest(p) for p in ws.atom_files.glob("*.jsonl")] or [0]), "expert-forge topics"),
-        ("MERGE", check(check_merge), "merge topics, then expert-forge check-merge"),
+        ("MERGE", check(lambda w: check_merge(w, save=False)), "merge topics, then expert-forge check-merge, which names what is left"),
     ]
     # Confirm before the merge: a merge is the expensive step, and an official page changes it.
     if all(done for _, done, _ in rows[:6]) and (read_json(ws.loops) if ws.loops.exists() else {}).get("CONFIRM", 0) < MAX_LOOPS:
@@ -216,6 +216,9 @@ def audit(ws, plugin):
     firm, sure = firm_ids(ws), Counter()
     sure.update(a["topic"] for a in atoms if a["id"] in firm)
     out += [f"| {t['title']} | {t['priority']} | {count[t['topic']] or 'NONE'} | {sure[t['topic']]} |" for t in topics]
+    why, pairs = settled_across(ws), across(ws, read_jsonl(ws.atoms))
+    if pairs:
+        out += ["", "Settings with different values in several topics, and why both can stand, as the forger judged:", "", *(f"- `{name}` ({', '.join(told)}): {why.get(one, 'NOT JUDGED')}" for one, name, told in pairs)]
     gaps = [f"- Topic without knowledge: {t['title']} ({t['priority']})" for t in topics if not count[t["topic"]]]
     left = unpacked(ws)[0] if ws.chunks.exists() else ()
     if left:

@@ -61,7 +61,7 @@ Send the complaints of a failed topic back to a merger with the same paths. High
 
 The mergers also say which questions of the map stay open, or are answered only in part. `status` goes back to SOURCES while a core question is not answered in full: search for exactly what is missing (skill `forge-source`), digest it, merge that topic again. Count each round with `expert-forge bump SOURCES`. If no source exists, `expert-forge accept vacuum 2 "no source gives a threshold"`. Open questions go into the expert's limits and into the audit.
 
-The mergers see one topic each, so contradictions between topics are yours to find: the same command, lock, limit or default described differently in two files. Fix the lower-ranked passage, or drop its id with `overruled by <id>`.
+The mergers see one topic each, so contradictions between topics are yours to find. When all topics pass, `check-merge` writes `<ws>/across.md`: each setting that has different values in several topics, with its statements side by side. For each block write one line to `<ws>/across.tsv`: its id, a tab, and why all its statements can stand, for example `x1a2b3c4d<tab>one is the default, the other for bulk loads only`. If they cannot, fix the lower-ranked passage and drop its id with `overruled by <id>`. A changed statement asks again. The script compares settings only (names with an underscore, in backticks or before `=`): the same command, lock or limit described differently is still yours to notice while you read.
 
 Read the merged files yourself: they are the first text of the run meant for you, and you need them to draft. If one reads like a list of notes instead of guidance someone can act on, send it back with that remark.
 
