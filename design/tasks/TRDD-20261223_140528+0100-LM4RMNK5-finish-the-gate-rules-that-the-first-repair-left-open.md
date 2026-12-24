@@ -4,7 +4,7 @@ title: Finish the gate rules that the first repair left open
 column: todo
 status: tasked
 created: 2026-12-23T14:05:28+0100
-updated: 2026-12-23T14:05:28+0100
+updated: 2026-12-24T15:41:35+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -22,6 +22,7 @@ priority: 1
 
 ## Problem
 Found in review of 75a8953. (1) A stray `<!--` in prose, followed by plain paragraphs and a later `-->`, still deletes the text between them, and no finding reports it. (2) An unclosed code fence turns withholding off for the rest of a source. (3) A quoted password without a digit is kept. (4) The pattern for assigned secrets has unbounded lookaheads.
+Security, from TRDD-BEEO804N: in .txt files and files without ending a title above ~~~~ still counts as the start of code, so the gate only labels an attack behind it. Only .rst and .rst.txt are repaired. The format side is in TRDD-D0WFA2RN.
 
 ## Design
 Comments end at a blank line or 2,000 characters; removed length is reported. An unclosed fence is prose for the injection check. Quoted values need no digit. Lookaheads get a limit.

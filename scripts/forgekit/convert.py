@@ -565,7 +565,7 @@ def decode(data):
     except UnicodeDecodeError:
         text = data.decode(code, "replace")
     lost = text.count("\ufffd")
-    if wide or sum(c > "\x7f" for c in text) > 2 * lost:  # more letters beyond ASCII came out right than wrong
+    if wide or sum(c > "\x7f" for c in text) >= 2 * lost:  # at least as many letters beyond ASCII came out right as wrong
         return text, [f"damaged characters: {lost}, shown as \ufffd"]
     try:
         return data.decode("cp1252"), []

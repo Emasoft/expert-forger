@@ -179,6 +179,7 @@ class Formats(ForgeCase):
         (folder / "old.txt").write_bytes("Vergrößern für später".encode("cp1252"))
         sources.add(self.ws, str(folder), {"license": "MIT"})
         out, chunks = self.ingest()
+        self.assertEqual(convert.decode(b"caf\xc3\xa9 \xff")[0], "café \ufffd")  # one letter right, one wrong
         text = {c["file"]: c["text"] for c in chunks}
         self.assertEqual(text, {"n.ipynb": "Half a pair \ufffd here.", "good.md": "Autovacuum keeps running.", "bad.md": "Größe der Tabelle über 数据库 \ufffd end",
                                 "wide.txt": "Table \ufffdsize", "old.txt": "Vergrößern für später"})
