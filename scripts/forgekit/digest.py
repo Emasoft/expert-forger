@@ -279,8 +279,8 @@ def judge_atom(a, chunk, alias):
 def is_prose(text):
     """Whether a text is made of sentences and not of names and values: those have hardly any small words.
 
-    Tried on pieces of 14 to 60 words from English study documents: 9 of 100 sentences pass as lists, most of them full of names, and 32 of 100 pieces of code pass for
-    sentences. Copies of 20 words and more are found in the finished plugin whatever they are.
+    Tried on pieces of 14 to 60 words from English study documents that were not used to choose the limit: 7 of 100 sentences pass as lists. For sentences pass 36 of 100
+    pieces of code, 34 of settings, 28 of table rows with names or sentences and 16 of table rows with values. Copies of 20 words and more are found in the finished plugin whatever they are.
     """
     words, letters = norm(text).split(), re.findall(r"[^\W\d_]", text)
     return 2 * sum(c > "\u024f" for c in letters) > len(letters) or sum(w in SMALL for w in words) >= 0.12 * len(words)  # names and values are written in Latin letters
