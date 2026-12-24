@@ -1,10 +1,10 @@
 ---
 trdd-id: Z86LC6A5
 title: Block CHECK when the skill scanner finds a high severity problem
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:32:34+0100
-updated: 2026-12-23T12:32:34+0100
+updated: 2026-12-25T00:05:20+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:32:34+0100
 priority: 1
+implementation-commits: [a876e3b]
 ---
 
 # Block CHECK when the skill scanner finds a high severity problem
@@ -31,10 +32,16 @@ Consequence: high-severity findings do not block completion.
 include skill-scanner in `good`.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:32:34+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T00:03:56+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-25T00:04:10+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+a876e3b: CHECK needs the skill scanner to pass, or not to be installed. A finding, a timeout or no result keeps it open. Tried with made-up results of the scanner.

@@ -1,10 +1,10 @@
 ---
 trdd-id: H3DMLHDZ
 title: Track every stage by the content of its inputs
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:56:20+0100
-updated: 2026-12-23T13:01:27+0100
+updated: 2026-12-25T00:05:37+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:56:20+0100
 priority: 1
+implementation-commits: [ad8ad43]
 ---
 
 # Track every stage by the content of its inputs
@@ -28,9 +29,16 @@ Write one manifest per stage with the hashes of its inputs and its result. `stat
 Finish this card before TRDD-VCA1AXOK, TRDD-14FQRB1Y, TRDD-7PZB8CUL, TRDD-OOA1EYA0, TRDD-DVBDN7CL and TRDD-FO5ECHR5: their fixes follow from it.
 
 ## Acceptance
-- [ ] No stage decision uses a file time
-- [ ] The reproductions of F03, F15, F19, F20, F26 and F34 give the right status
+- [x] No stage decision uses a file time
+- [x] The reproductions of F03, F15, F19, F20, F26 and F34 give the right status
 
 ## Approval log
 
 - 2026-12-23T12:56:20+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T00:05:24+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-25T00:05:37+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+ad8ad43: state.py stores a hash of what each check looked at in checks.jsonl, and made.json what INGEST, TOPICS, EXAM, PRACTICE and AUDIT were made from. F03 and F26 were fixed before (829ba88) and their tests still pass; F15, F19, F20 and F34 have tests in the class Record, which fail on the code before. One file time is left, outside the stages: exam-score refuses a result file of 'claude plugin eval' that is older than the hand-out, because that file comes from outside.
+Runs of earlier versions have no such record: their stages from INGEST on open again, and the audit says that the earlier version did not record what a check looked at. Seen on a copy of the finished SQLite run.

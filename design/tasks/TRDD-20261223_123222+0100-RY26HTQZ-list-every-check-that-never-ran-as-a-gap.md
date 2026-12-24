@@ -1,10 +1,10 @@
 ---
 trdd-id: RY26HTQZ
 title: List every check that never ran as a gap
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:32:22+0100
-updated: 2026-12-23T12:32:22+0100
+updated: 2026-12-25T00:05:22+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:32:22+0100
 priority: 1
+implementation-commits: [15ef4c7]
 ---
 
 # List every check that never ran as a gap
@@ -32,10 +33,16 @@ The main agent repeated the reproduction on 2026-12-23 with the same result.
 fixed list of required checks; each absent one is a gap.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:32:22+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T00:04:13+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-25T00:04:32+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+15ef4c7: a fixed list of seven checks; each one that never ran is a gap. A plugin examined from outside has a list of its own.

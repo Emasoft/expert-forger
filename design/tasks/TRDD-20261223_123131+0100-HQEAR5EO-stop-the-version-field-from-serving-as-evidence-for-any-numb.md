@@ -1,10 +1,10 @@
 ---
 trdd-id: HQEAR5EO
 title: Stop the version field from serving as evidence for any number
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:31:31+0100
-updated: 2026-12-23T12:31:31+0100
+updated: 2026-12-25T00:06:02+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:31:31+0100
 priority: 1
+implementation-commits: [eba5849]
 ---
 
 # Stop the version field from serving as evidence for any number
@@ -31,10 +32,17 @@ Consequence: any number can be laundered into a reference.
 validate version format and require it to appear in the chunk or source metadata; exclude it from evidence unless the number is used as a version.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:31:31+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T00:01:59+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-25T00:02:21+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+eba5849: the numbers of a version must stand in the section, or in the title, version or date of its source, and they prove only numbers without a unit. The version that the plan covers follows the same rule. Limit: a number without a unit still passes when the version has it, since no script can tell 'version 17' from 'set it to 17' for sure.
+With the new rule the 260 statements of the SQLite run (8 with a version) and the 88 of the Chinese run (none with one) were judged again: no version is refused.

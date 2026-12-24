@@ -1,10 +1,10 @@
 ---
 trdd-id: OOA1EYA0
 title: Tie the draft stage to the merged text and the plan by content
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:32:48+0100
-updated: 2026-12-23T12:32:48+0100
+updated: 2026-12-25T00:05:13+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -17,6 +17,7 @@ approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:32:48+0100
 priority: 1
 npt: []
+implementation-commits: [ad8ad43]
 ---
 
 # Tie the draft stage to the merged text and the plan by content
@@ -32,10 +33,16 @@ Consequence: merge corrections never reach the plugin; check-plugin would pass t
 record hashes of merged/*.md and plan.json in assembled.json and compare.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:32:48+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T00:03:02+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-25T00:03:18+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+ad8ad43, by TRDD-H3DMLHDZ: check-draft compares the plugin with merged/, draft/ and now also with plan.json; a touched file changes nothing. README.md, SOURCES.md and plugin.json may be edited by hand, but not be out of date.

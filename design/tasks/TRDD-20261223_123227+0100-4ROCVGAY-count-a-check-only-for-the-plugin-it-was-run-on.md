@@ -1,10 +1,10 @@
 ---
 trdd-id: 4ROCVGAY
 title: Count a check only for the plugin it was run on
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:32:27+0100
-updated: 2026-12-23T12:32:27+0100
+updated: 2026-12-25T00:05:18+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:32:27+0100
 priority: 1
+implementation-commits: [ad8ad43]
 ---
 
 # Count a check only for the plugin it was run on
@@ -31,10 +32,16 @@ Consequence: AUDIT of a broken plugin shows PASS; status CHECK `[x]`.
 record plugin path + hash in the log; audit/status use only entries for this plugin.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:32:27+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T00:03:38+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-25T00:03:53+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+ad8ad43, by TRDD-H3DMLHDZ: each result holds a hash of the plugin it was run on. A check of another folder counts only if that holds the same files.
