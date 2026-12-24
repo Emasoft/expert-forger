@@ -1,10 +1,10 @@
 ---
 trdd-id: E1VFZLD0
 title: Honour include patterns and all readable formats when importing from GitHub
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:30:24+0100
-updated: 2026-12-23T12:30:24+0100
+updated: 2026-12-24T20:27:14+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:30:24+0100
 priority: 2
+implementation-commits: [a43dc5a]
 ---
 
 # Honour include patterns and all readable formats when importing from GitHub
@@ -32,10 +33,16 @@ CONFIRMED sources.py:90-94,360 - add-github selection
 apply include always; document/implement `**`; align DOC_EXT with convert.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:30:24+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T20:26:52+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-24T20:27:14+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+a43dc5a: one list of formats for repositories and ingest; --include always holds; '**/' also stands for no folder. '*' still goes through folders.

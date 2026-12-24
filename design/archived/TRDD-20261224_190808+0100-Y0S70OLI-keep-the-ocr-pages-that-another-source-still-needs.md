@@ -1,10 +1,10 @@
 ---
 trdd-id: Y0S70OLI
 title: Keep the OCR pages that another source still needs
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-24T19:08:08+0100
-updated: 2026-12-24T19:47:07+0100
+updated: 2026-12-24T20:03:37+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -35,7 +35,9 @@ Delete the pages of a file only when no source holds it any more.
 - 2026-12-24T19:08:08+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T19:46:52+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T19:47:07+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-24T20:03:37+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
 d7bcb46: pages go when no source holds their file any more.
+Closed after the review, which asked for no change here.
