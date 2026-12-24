@@ -166,6 +166,32 @@ class Formats(ForgeCase):
         self.assertEqual(flags, ["ocr:1 pages", "no outline: headings guessed"])
         self.assertIn("empty:1 of 2 pages", convert.convert(self.tmp / "mixed.pdf", ocr=False)[1])
 
+    @unittest.skipUnless(all(map(shutil.which, ("pdftotext", "pdftoppm", "tesseract"))), "needs poppler and tesseract")
+    def test_a_page_that_ocr_cannot_read_does_not_cost_the_book(self):
+        """On a busy machine one timeout on a blank first page lost all 298 pages of a real book (TRDD-ZDL2LA3Q)."""
+        line = "This page has real text that needs no optical recognition at all."
+        slow = subprocess.TimeoutExpired("pdftoppm", 120)
+
+        def read(pages, answers):
+            make_pdf(self.tmp / "b.pdf", pages)
+            with mock.patch.object(convert, "ocr_page", side_effect=answers) as asked:
+                return (*convert.convert(self.tmp / "b.pdf"), asked.call_count)
+
+        text, flags, _ = read(["", line, "", line], [slow, "Text that was read from the picture of the page."])
+        self.assertEqual(text.count("needs no optical recognition"), 2)
+        self.assertIn("read from the picture", text)
+        self.assertIn("OCR failed or took too long on page 1. Ingest again when the machine is less busy", flags)
+        text, flags, asked = read([line, *[""] * 9], [slow, "", slow, slow, slow, slow])
+        self.assertIn("needs no optical recognition", text)
+        self.assertEqual(asked, 5, "after three failures in a row the rest is left")
+        self.assertIn("OCR failed or took too long on page 2, 4, 5, 6; gave up, 4 more pages without text were not tried. Ingest again when the machine is less busy", flags)
+        with self.assertRaisesRegex(convert.Unreadable, "OCR failed or took too long on page 1, 2, 3; gave up, 2 more"):
+            read([""] * 5, [slow] * 5)
+        with mock.patch.object(convert, "bookmarks", side_effect=slow):
+            text, flags, _ = read([line, line], [])
+        self.assertEqual(text.count("needs no optical recognition"), 2)
+        self.assertIn("the outline could not be read in time", flags)
+
     def test_pdf_text_is_never_read_as_markdown(self):
         page = convert.mark_headings(convert.plain("# listen on all addresses\nport = 5432\n name\n------\n\n5. UPDATE accounts SET balance\n\n3.2 Real Section\n\ntext"))
         self.assertEqual([b[2] for b in ingest.blocks(page) if b[0] == "heading"], ["3.2 Real Section"])

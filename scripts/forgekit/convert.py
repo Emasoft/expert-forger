@@ -20,6 +20,7 @@ CODE = {".py": "python", ".sh": "bash", ".bash": "bash", ".zsh": "bash", ".js": 
 PANDOC = {".odt": "odt", ".rtf": "rtf", ".fb2": "fb2"}
 MAX_UNZIPPED = 300 * 1024 * 1024
 SCANNED_BELOW = 40  # characters on a page; less than one line of print
+OCR_TRIES = 3  # pages in a row that fail before the rest of a file is left: each can wait for minutes
 
 
 class Unreadable(Exception):
@@ -383,8 +384,17 @@ def from_pdf(path, lang="eng", ocr=True):
         pages = [(p.extract_text() or "") for p in pypdf.PdfReader(str(path)).pages]
     empty = [i for i, p in enumerate(pages) if len(re.sub(r"\s", "", p)) < SCANNED_BELOW]
     if empty and ocr and shutil.which("tesseract") and shutil.which("pdftoppm"):
-        for i in empty:
-            pages[i] = ocr_page(path, i + 1, lang)
+        failed, tried = [], 0  # one page that the tools cannot draw or read must not cost the book
+        for tried, i in enumerate(empty, 1):
+            try:
+                pages[i] = ocr_page(path, i + 1, lang)
+            except (OSError, subprocess.SubprocessError):
+                failed.append(i)
+                if len(failed) >= OCR_TRIES and failed[-OCR_TRIES:] == empty[tried - OCR_TRIES:tried]:
+                    break
+        if failed:
+            flags.append(f"OCR failed or took too long on page {', '.join(str(i + 1) for i in failed[:20])}{' and others' if len(failed) > 20 else ''}"
+                         + (f"; gave up, {len(empty) - tried} more pages without text were not tried" if tried < len(empty) else "") + ". Ingest again when the machine is less busy")
         read = [i for i in empty if len(re.sub(r"\s", "", pages[i])) >= SCANNED_BELOW]
         if read:
             flags.append(f"ocr:{len(read)} pages")
@@ -393,10 +403,15 @@ def from_pdf(path, lang="eng", ocr=True):
         # Blank pages are normal in books; many unreadable pages mean a scan that needs OCR.
         flags.append(f"empty:{len(empty)} of {len(pages)} pages")
     if pages and len(empty) == len(pages):
-        raise Unreadable("no text on any page; scanned PDF that needs tesseract and pdftoppm")
+        raise Unreadable(next((f for f in flags if f.startswith("OCR failed")), "no text on any page; scanned PDF that needs tesseract and pdftoppm"))
     pages = [plain(p) for p in pages]
     titles, lost, removed = {}, [], Counter()
-    for page, level, title in bookmarks(path):
+    try:
+        outline = bookmarks(path)
+    except (OSError, subprocess.SubprocessError):  # headings are worth less than the text
+        outline = []
+        flags.append("the outline could not be read in time")
+    for page, level, title in outline:
         titles.setdefault(page, []).append((level, title))
     if titles:
         pages = [place_bookmarks(p, titles.get(n, []), lost) for n, p in enumerate(pages, 1)]
