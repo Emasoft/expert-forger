@@ -3,7 +3,7 @@ import re
 import time
 from collections import defaultdict
 
-from .core import (ANSWER, NAME, RUN, ForgeError, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, runs, short_hash, unproven, write_json, write_text)
+from .core import (ALONE, ANSWER, NAME, RUN, ForgeError, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, runs, short_hash, terms, unproven, weight, write_json, write_text)
 from .digest import CITE, IDENTIFIER, firm_ids, in_corpus, open_questions, paragraphs, standing, unconfirmed
 
 TODO = "TODO-FORGE"
@@ -290,12 +290,12 @@ def evidence_problem(section, body, atoms, own, version):
     extra = unproven(text, f"{proof}\n{version}", counts=bool(ids))  # how many options to offer is a choice, not a fact
     if extra:
         return f"numbers without evidence: {', '.join(extra)}"
-    known = set(norm(proof).split())
+    known = set(terms(proof))
     bare = [w for w in IDENTIFIER.findall(re.sub(r"`[^`\n]+`", "", text)) if "_" in w]  # setting names written without backticks
     for span in [*re.findall(r"`([^`\n]+)`", text), *bare]:
         if span in own or span.startswith("references/"):
             continue
-        lost = [w for w in norm(span).split() if len(w) > 2 and w not in known]
+        lost = [w for w in terms(span) if (len(w) > 2 or ALONE.match(w)) and w not in known]
         if lost:
             return f"`{span}` is not in the cited statements ({', '.join(lost)})"
     return None
@@ -424,8 +424,9 @@ def copied_runs(text, index):
         if hit:
             run, start_id = run + 1, start_id or hit
             continue
-        if run and run + RUN - 1 >= MIN_COPY:
-            found.append((run + RUN - 1, start_id, " ".join(w[i - run:i - run + 10])))
+        long = weight(w[i - run:i + RUN - 1]) if run else 0
+        if long >= MIN_COPY:
+            found.append((int(long), start_id, " ".join(w[i - run:i - run + 10])))
         run, start_id = 0, None
     return found
 

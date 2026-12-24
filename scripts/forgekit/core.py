@@ -139,10 +139,53 @@ def short_hash(text, size):
     return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:size]
 
 
+# Thai, Lao, Burmese, Khmer, Chinese and Japanese are written without spaces between words. There each character counts for itself.
+UNSPACED = "\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u31f0-\u31ff\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003ffff"
+WORD = re.compile(rf"(?=\w)[{UNSPACED}]|[^\W{UNSPACED}]+")
+SPACED = re.compile(r"\w+")  # the same for all other text, and twice as fast
+ALONE = re.compile(f"[{UNSPACED}]")
+SHARE = 0.625  # of a word: 1.6 Chinese characters say about what an English word says
+
+
 def norm(text):
     """Lower case, compatibility forms, one space between words: equality that ignores layout and punctuation."""
     text = unicodedata.normalize("NFKC", text).lower()
-    return " ".join(re.findall(r"\w+", text))
+    return " ".join((WORD if ALONE.search(text) else SPACED).findall(text))
+
+
+def terms(text):
+    """The words of a text in order; of text without spaces, each two characters that stand together."""
+    out, before, words = [], "", norm(text).split()
+    if not ALONE.search(text):
+        return words
+    for w in words:
+        if not ALONE.match(w):
+            out.append(w)
+        elif ALONE.match(before):
+            out.append(before + w)
+        before = w
+    return out
+
+
+def weight(words):
+    """How many words these are, when characters of text without spaces count for less than one."""
+    return sum(SHARE if ALONE.match(w) else 1 for w in words)
+
+
+def unspaced(text):
+    """Whether a text is mainly written without spaces between words."""
+    words = norm(text).split()
+    return weight(words) < len(words) * (1 + SHARE) / 2
+
+
+def opening(text, count):
+    """The first words of a text."""
+    said = 0
+    for m in WORD.finditer(text):
+        said += weight([m.group()])
+        if said >= count:
+            return text[:m.end()]
+    return text
 
 
 RUN = 8  # words that the copy check compares at once
@@ -244,18 +287,20 @@ def odd_lines(path, odd):
 
 
 def content_words(text):
-    return {w for w in norm(text).split() if len(w) > 2 and w not in STOP}
+    return {w for w in terms(text) if ALONE.match(w) or len(w) > 2 and w not in STOP}
 
 
 def longest_run(words, reference):
     """Length of the longest run of words that also appears, in order, in the reference text."""
-    ref = f" {reference} "
-    best = lo = 0
+    ref, counts = f" {reference} ", [weight([w]) for w in words]
+    best = long = lo = 0
     for hi in range(1, len(words) + 1):
+        long += counts[hi - 1]
         while lo < hi and f" {' '.join(words[lo:hi])} " not in ref:
+            long -= counts[lo]
             lo += 1
-        best = max(best, hi - lo)
-    return best
+        best = max(best, long)
+    return int(best)
 
 
 def frontmatter(text):

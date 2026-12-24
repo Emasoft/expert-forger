@@ -63,8 +63,8 @@ The run took two sessions on two versions of the plugin, and a review tool of th
 ## Limits
 
 - Statements are checked against their source, not against the truth: a wrong book gives a wrong statement.
-- The script compares numbers with the section, not with the sentence, and it reads English signs of a changed meaning only. The rest depends on the second reader, a small model that can overlook an error. The same goes for the limit on copied words in statements: lists of names and values may stand as they are, and prose is told from them by its English small words.
-- Chinese, Japanese and other text without spaces between words is read and cut into sections like any other. The checks after that count words, so with such sources they refuse some correct quotes and short statements, and they do not notice copied passages.
+- The script compares numbers with the section, not with the sentence, and it reads English signs of a changed meaning only. The rest depends on the second reader, a small model that can overlook an error. The same goes for the limit on copied words in statements: lists of names and values may stand as they are, and a script tells prose from them only roughly.
+- Chinese, Japanese, Thai and other text without spaces between words is compared by characters. The signs of a changed meaning are known in English only, so a second reader checks every statement from such a source, which costs more.
 - The guard hook stops everybody from running corpus files by mistake, and everybody but the workers from reading them: Claude in your own conversation too, while the run lies in a `forge/` folder. You can open the files yourself. It is not a sandbox.
 - The forger needs a machine with Python and a shell: Claude Code, not the web chat.
 

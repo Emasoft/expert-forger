@@ -2,14 +2,16 @@
 import contextlib
 import io
 import json
+import random
 import re
 import shutil
+import unicodedata
 import unittest
 
 from helper import MAP, ROOT, ForgeCase
 
-from forgekit import audit, cli, digest, exam, practice, sources
-from forgekit.core import ForgeError, norm, read_json, read_jsonl, short_hash, unproven, write_text
+from forgekit import audit, cli, digest, draft, exam, practice, sources
+from forgekit.core import ForgeError, content_words, norm, opening, read_json, read_jsonl, short_hash, unproven, write_text
 
 TEXT = ("# Vacuum\n\nThe autovacuum scale factor of 0.2 is too high for tables over 100M rows; set it to 0.01 on each large table.\n\n"
         "# Indexes\n\nA partial index suits a sparse predicate because it stores only the matching rows and stays small in memory.")
@@ -617,6 +619,60 @@ class Restricted(ForgeCase):
         for text, copied in ((table, False), (prose, True)):
             a = {"topic": "indexes", "type": "constant", "value": "low", "text": text, "quote": text}
             self.assertEqual("reword" in (digest.judge_atom(a, c, {}) or ""), copied, text)
+
+
+class Unspaced(ForgeCase):
+    """Chinese and Japanese put no space between words, so every rule that counts words was blind or refused good work (TRDD-F6G3AALD, TRDD-CLAOH9Z3)."""
+
+    ZH = ("自动清理进程会定期回收已删除行占用的空间。对于超过一亿行的大表，应当把比例因子设置为0.01，因为默认值0.2会等待两千万行失效之后才开始清理。"
+          "如果长事务一直保持打开状态，清理进程就不能回收任何空间，表会持续膨胀。因此必须监控最老的事务，并且设置空闲事务的超时时间。")
+    JA = "データベースの掃除は毎晩行います。大きな表では係数を小さくしてください。"
+
+    def judged(self, text, quote, source=None, **more):
+        return digest.judge_atom({"topic": "vacuum", "type": "rule", "value": "high", "text": text, "quote": quote, **more}, {"text": source or self.ZH, "reuse": "verbatim", **more}, {})
+
+    def test_quotes_and_statements_of_a_fitting_length_pass(self):
+        for text, quote in (("清理进程会定期回收空间，不能停用。", "表会持续膨胀。因此"), ("大表的比例因子应设为0.01。", "应当把比例因子设置为0.01"), ("长事务会阻止清理回收空间。", "长事务一直保持打开状态，清理进程就不能回收"), ("监控最老的事务。", "必须监控最老的事务")):
+            self.assertIsNone(self.judged(text, quote), text)
+        self.assertIsNone(self.judged("大きな表では係数を小さくする。", "表では係数を小さく", self.JA))
+        self.assertIsNone(self.judged("ทำความสะอาดตารางทุกคืนเสมอ", "ตารางทำทุกคืน", "การทำความสะอาดตารางทำทุกคืน"))
+        self.assertIn("quote is not", self.judged("清理进程会定期回收空间。", "应当把比例因子设置为0.02"))
+        self.assertIn("quote too short", self.judged("清理进程会定期回收空间。", "空间"))
+        self.assertIn("text too short", self.judged("回收空间。", "定期回收已删除行占用的空间"))
+
+    def test_a_reader_sees_what_no_script_can_judge(self):
+        chunk = {"text": self.ZH, "reuse": "verbatim"}
+        for text in ("清理进程会定期回收已删除行占用的空间。", "Autovacuum gives back the space of dead rows at intervals."):
+            self.assertIn("language", digest.doubts({"text": text, "quote": "自动清理进程会定期回收已删除行占用的空间"}, chunk))
+        self.assertEqual(digest.doubts({"text": "A partial index suits a sparse predicate.", "quote": "A partial index suits a sparse predicate"}, {"text": TEXT}), "")
+        self.assertEqual(len(content_words("清理进程") & content_words("定期清理进程表")), 3)
+
+    def test_copied_text_is_found(self):
+        copied = self.judged(self.ZH[:60], self.ZH[:30], reuse="summarize")
+        self.assertIn("reword", copied)
+        self.assertIsNone(self.judged("比例因子设置为0.01更适合大表。", "应当把比例因子设置为0.01", reuse="summarize"), "ten characters are a term, no copy")
+        self.add("book.md", "# 清理\n\n" + self.ZH, license="All rights reserved")
+        self.ingest()
+        write_text(self.ws.out / "x/skills/a/SKILL.md", "前言。" + self.ZH[20:90] + "结束。")
+        text, ok = draft.check_overlap(self.ws, self.ws.out / "x")
+        self.assertFalse(ok)
+        self.assertRegex(text, r"copied passages: 1 .*\n.*: [34]\d words copied")
+        write_text(self.ws.out / "x/skills/a/SKILL.md", "前言。" + self.ZH[20:40] + "结束。")
+        self.assertTrue(draft.check_overlap(self.ws, self.ws.out / "x")[1])
+        self.assertEqual(opening(self.ZH, 8), self.ZH[:13], "the audit ships, and gives the first words only")
+        self.assertEqual(opening("One two three-four five six seven eight nine ten", 8), "One two three-four five six seven eight")
+
+    def test_prose_of_any_language_is_held_to_the_copy_limit(self):
+        for text, want in (("Ein partieller Index eignet sich für seltene Werte, weil er nur die passenden Zeilen speichert.", True), (self.ZH, True), ("max_connections 100 work_mem 4MB wal_buffers 16MB", False),
+                           ("SQLITE_BUSY SQLITE_LOCKED SQLITE_FULL SQLITE_IOERR", False)):
+            self.assertEqual(digest.is_prose(text), want, text)
+
+    def test_the_places_of_a_text_fit_its_normal_form(self):
+        r = random.Random(1)
+        signs = "ab C.,·・ー數据データé\u0301①½²ﬁ_-0 9\nกำ。Ａ＿한글"
+        for _ in range(300):
+            text = unicodedata.normalize("NFC", "".join(r.choice(signs) for _ in range(30)))
+            self.assertEqual(digest.flat(text)[0].strip(), norm(text), repr(text))
 
 
 class Merge(ForgeCase):

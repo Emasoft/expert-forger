@@ -1,10 +1,10 @@
 ---
 trdd-id: N7YDHNPX
 title: Question a digest that finds nothing in a full packet
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:33:22+0100
-updated: 2026-12-24T21:20:31+0100
+updated: 2026-12-24T21:38:57+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -40,7 +40,9 @@ fail when a non-trivial packet yields zero atoms, or yield is below a floor.
 - 2026-12-23T12:33:22+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T21:20:18+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T21:20:31+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-24T21:38:57+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
 84e8d38: a packet of 500 tokens or more with less than one statement for 2000 tokens needs a second reader. That is a floor by judgement: the trial gave 15 to 27.
+Closed after the review, which asked for no change here.

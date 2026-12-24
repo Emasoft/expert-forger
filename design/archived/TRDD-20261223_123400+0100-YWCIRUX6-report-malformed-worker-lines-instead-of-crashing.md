@@ -1,10 +1,10 @@
 ---
 trdd-id: YWCIRUX6
 title: Report malformed worker lines instead of crashing
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:34:00+0100
-updated: 2026-12-24T21:19:08+0100
+updated: 2026-12-24T21:38:30+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -40,7 +40,9 @@ type-check chunk/atom as str, reject surrogates, catch decode errors per file.
 - 2026-12-23T12:34:00+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T21:18:51+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T21:19:08+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-24T21:38:30+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
 976f765: lists for ids, half characters and bytes that are no UTF-8 are refused lines.
+Closed after the review, which asked for no change here.

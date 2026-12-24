@@ -6,8 +6,8 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 
-from .core import (ANSWER, NAME, NUMBER, STOP, ForgeError, append_jsonl, content_words, short_hash, longest_run, measures, norm, numbers, read_json, read_jsonl,
-                   odd_lines, read_map, review_verdicts, tokens, unproven, write_json, write_jsonl, write_text)
+from .core import (ALONE, ANSWER, NAME, NUMBER, STOP, ForgeError, append_jsonl, content_words, short_hash, longest_run, measures, norm, numbers, read_json, read_jsonl,
+                   odd_lines, read_map, review_verdicts, terms, tokens, unproven, unspaced, weight, write_json, write_jsonl, write_text)
 from .sources import RANK
 
 # Order in which a merged topic reads best: what it is, how to decide, what to do, what to avoid, details last.
@@ -259,7 +259,7 @@ def judge_atom(a, chunk, alias):
     topic = alias.get(a["topic"], a["topic"])
     if topic != OUT and not NAME.match(topic.removeprefix("new:")):
         return f"unknown topic '{a['topic']}'"
-    if len(a["text"]) < 15:
+    if len(a["text"]) + len(ALONE.findall(a["text"])) < 15:
         return "text too short to stand alone"
     source, quote = norm(chunk["text"]), norm(a["quote"])
     if len(quote) < 10 and quote != source:
@@ -277,17 +277,22 @@ def judge_atom(a, chunk, alias):
 
 
 def is_prose(text):
-    """Whether a text is made of sentences and not of names and values: those have hardly any small words."""
+    """Whether a text is made of sentences and not of names and values: those have hardly any small words, and few that are written in lower-case letters only."""
     words = norm(text).split()
-    return sum(w in STOP for w in words) >= 0.15 * len(words)
+    plain = sum(bool(ALONE.match(w)) or w.isalpha() and not w.isupper() for w in re.findall(r"[^\s,;:.!?()]+", re.sub(ALONE, r"\g<0> ", text)))
+    return sum(w in STOP for w in words) >= 0.15 * len(words) or plain >= 0.7 * len(words)
 
 
 def flat(text):
     """(the text as norm() gives it, for each of its characters the place in the source, the source). Accents are put on their letters first."""
     text, out, at = unicodedata.normalize("NFC", text), [], []
-    for i, c in enumerate(text):
-        for n in unicodedata.normalize("NFKC", c).lower():
+    starts = [i for i, c in enumerate(text) if not unicodedata.combining(c)]
+    for i, end in zip(starts, [*starts[1:], len(text)]):
+        for n in unicodedata.normalize("NFKC", text[i:end]).lower():
             if n.isalnum() or n == "_":
+                if out and out[-1] != " " and (ALONE.match(n) or ALONE.match(out[-1])):
+                    out.append(" ")
+                    at.append(i)
                 out.append(n)
                 at.append(i)
             elif out and out[-1] != " ":
@@ -332,6 +337,8 @@ def passage(parts, quote):
 def doubts(a, chunk):
     """Signs that a statement says something else than its source. Only a reader can decide, so these never reject."""
     said, text, out = passage(re.split(r"\n\s*\n|(?<=[.!?:])\s+", chunk["text"]), a["quote"]), a["text"], []
+    if unspaced(said) or unspaced(text):
+        return "no script knows the signs of a changed meaning in this language: compare it with its source"
     words = content_words(text)
     if len(words & content_words(said)) < 0.2 * len(words):
         out.append("shares few words with its quote")
@@ -873,7 +880,7 @@ def passages(ws, one):
 
 def repeats(text, statement, words):
     """Whether a passage says the overruled words as they were. Up to two words can stand there with another meaning, so then only the whole statement counts."""
-    return f" {norm(statement if len(words.split()) < 3 else words)} " in f" {norm(text)} "
+    return f" {norm(statement if weight(norm(words).split()) < 3 else words)} " in f" {norm(text)} "
 
 
 def comparison_problems(ws, topic, atoms, firm, cited, dropped, marks):
@@ -1235,9 +1242,10 @@ def check_merge(ws, save=True):
             if extra:
                 problems.append(f"numbers without evidence {', '.join(extra)} in '{' '.join(body.split()[:8])}...'")
             cited |= ids
-            if len(ids) > 2 and len(norm(body).split()) < DENSE * len(ids):
-                problems.append(f"{len(ids)} statements behind {len(norm(body).split())} words: '{' '.join(body.split()[:8])}...'; say what each of them says")
-            said = {w[:5] for w in norm(body).split()}  # word stems, roughly: "indexes" for "index"
+            length = int(weight(norm(body).split()))
+            if len(ids) > 2 and length < DENSE * len(ids):
+                problems.append(f"{len(ids)} statements behind {length} words: '{' '.join(body.split()[:8])}...'; say what each of them says")
+            said = {w[:5] for w in terms(body)}  # word stems, roughly: "indexes" for "index"
             for i in ids & atoms.keys():
                 meant = {w[:5] for w in content_words(atoms[i]["text"])}
                 share[i] = max(share[i], len(meant & said) / len(meant) if meant else 1)

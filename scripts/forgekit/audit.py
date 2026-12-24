@@ -7,7 +7,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from .core import ForgeError, checked, foreign, log_check, plugin_name, read_json, read_jsonl, read_map, write_json, write_text
+from .core import ForgeError, checked, foreign, log_check, opening, plugin_name, read_json, read_jsonl, read_map, write_json, write_text
 from .digest import OUT, across, check_atoms, check_merge, compared, firm_ids, halves, high_drops, no_news, open_questions, over_ceiling, pending, settled_across, standing, to_confirm, unconfirmed, unfounded, unpacked
 from .draft import check_draft, check_overlap, copied_runs, restricted
 from .exam import field_gaps, field_rows, no_field, report as exam_report, ship_cases
@@ -291,7 +291,7 @@ def audit(ws, plugin):
     left = standing(ws)
     report, atoms, chunks = read_jsonl(ws.ingest_report), list(left.values()), read_jsonl(ws.chunks)
     index = restricted(ws)[0]  # the audit ships, and a script may not copy what the experts had to put in new words
-    atoms = [{**a, "text": f"{' '.join(a['text'].split()[:8])} ... (not repeated: its source allows no copy)"} if copied_runs(a["text"], index) else a for a in atoms]
+    atoms = [{**a, "text": f"{opening(a['text'], 8)} ... (not repeated: its source allows no copy)"} if copied_runs(a["text"], index) else a for a in atoms]
     src, topics = read_jsonl(ws.sources_db), read_map(ws)
     count = Counter(a["topic"] for a in atoms)
     cases = ship_cases(ws, plugin)

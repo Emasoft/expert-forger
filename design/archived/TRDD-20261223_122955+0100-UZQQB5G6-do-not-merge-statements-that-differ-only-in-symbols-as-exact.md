@@ -1,10 +1,10 @@
 ---
 trdd-id: UZQQB5G6
 title: Do not merge statements that differ only in symbols as exact duplicates
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:29:55+0100
-updated: 2026-12-24T21:17:58+0100
+updated: 2026-12-24T21:38:25+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -41,8 +41,10 @@ dedup key = whitespace-collapsed raw text.
 - 2026-12-23T12:29:55+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T20:25:08+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T20:25:30+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-24T21:38:25+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
 fcef6cb: sections and statements are told apart by their text with its signs. Two such statements on one section had lost the first in silence. Most ids change, so a run from before must be digested again.
 ce11ef8, after the review: a run from before keeps the ids of all that has not changed. On the finished SQLite run 53 of 53 unchanged sections and their 193 statements kept them; the other 22 sections read differently since then for other reasons. The sentence above, that such a run must be digested again, no longer holds.
+Closed after the review. Why 22 of 75 sections of the finished SQLite run differ, checked on 2026-12-24: all are in three web pages, where the reader has improved since that run and keeps list numbers and table cells apart. So that run would digest 10454 of 29762 tokens again, and merge four topics again.

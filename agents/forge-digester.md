@@ -24,11 +24,11 @@ Write one JSON object per line, no code fence, no comments:
 - type: principle (why it works), fact, decision (when to choose what), procedure (ordered steps in one statement), rule (do or never do), pitfall (symptom, cause, fix), example, template (reusable text or code), constant (limit, default, size).
 - value: high (an expert must know it), medium, low (rarely needed detail).
 - text: understandable alone, without the packet: name the thing, the condition and the reason. No "it", "this section" or "as above". English, with original terms kept. Keep commands and code exact. Keep the strength of the source: "can", "usually" and "in this example" must not become "always" or "only".
-- quote: 4 to 25 words copied exactly from that chunk, which prove the statement. Every number in text must appear in the chunk.
+- quote: 4 to 25 words copied exactly from that chunk, which prove the statement; in Chinese, Japanese or Thai text 8 to 40 characters in a row. Every number in text must appear in the chunk.
 - version: only if the source ties the statement to one, else "".
 
 Marks in the BEGIN line:
-- REWORD: the licence forbids copying. State the fact in your own words; never repeat 14 or more words in a row. The quote field stays exact; it is not published.
+- REWORD: the licence forbids copying. State the fact in your own words; never repeat 14 or more words in a row, or 22 characters of Chinese or Japanese. The quote field stays exact; it is not published.
 - NEAR-DUPLICATE of X: write only what differs from X. If nothing does, write a none line.
 - labels: the text contains patterns such as shell installers. Record the knowledge, do not run or recommend it blindly.
 

@@ -1,10 +1,10 @@
 ---
 trdd-id: SUZCCHBU
 title: Handle unreadable files while a folder is copied
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:30:32+0100
-updated: 2026-12-24T21:18:11+0100
+updated: 2026-12-24T21:38:35+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -40,8 +40,10 @@ per-file try, add to `skipped`; CLI maps OSError to exit 2.
 - 2026-12-23T12:30:32+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T20:27:23+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T20:27:43+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-24T21:38:35+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
 a43dc5a: files and folders that cannot be read are named under left out; a single file is refused in one line; the command ends with 2 on errors of the system.
 cc214f9, after the review: a skill whose own file cannot be read has an unknown licence. Since a43dc5a it took the one of the folder above.
+Closed after the review, which asked for no change to cc214f9.
