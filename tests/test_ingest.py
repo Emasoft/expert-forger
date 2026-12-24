@@ -7,7 +7,9 @@ import shutil
 import subprocess
 import time
 import unittest
+import zipfile
 from collections import Counter
+from email.message import Message
 from unittest import mock
 
 from helper import ForgeCase, make_pdf, make_zip
@@ -199,6 +201,40 @@ class Formats(ForgeCase):
         self.assertEqual({r["file"] for r in read_jsonl(self.ws.ingest_report) if "damaged characters: 1, shown as \ufffd" in r["notes"]}, {"n.ipynb", "bad.md", "wide.txt"})
         self.assertIn("bad.md: damaged characters: 1", out)
 
+    def test_text_in_another_encoding_is_read_or_named(self):
+        """Japanese and Russian files came in as rows of accents and counted as read (TRDD-2ZC9Y07L)."""
+        ja, ru, f = "データベースの掃除は毎晩行います。", "Очистка таблиц идёт каждую ночь.", self.tmp / "page.html"
+        for text, code, name, page in ((ja, "shift_jis", "Shift_JIS", '<html><head><meta charset="{}"></head><body><p>{}</p></body></html>'),
+                                       (ja, "euc_jp", "x-euc-jp", '<meta http-equiv="Content-Type" content="text/html; charset={}"><p>{}</p>'),
+                                       (ja, "iso2022_jp", "ISO-2022-JP", '<meta charset="{}"><p>{}</p>'), ("数据库需要定期清理", "gb18030", "gb2312", "<meta charset={}><p>{}</p>"),
+                                       (ru, "cp1251", "windows-1251", '<?xml version="1.0" encoding="{}"?><p>{}</p>'), (ru, "koi8-r", "koi8-r", "# coding: {}\n<p>{}</p>")):
+            with self.subTest(name):
+                f.write_bytes(page.format(name, text).encode(code))
+                got, notes = convert.convert(f)
+                self.assertEqual((got.split("\n")[-1].split("# coding: koi8-r ")[-1], notes), (text, []))
+        for data in (ja.encode("shift_jis"), ru.encode("cp1251"), ru.encode("koi8-r"), b'<meta charset="iso-8859-1">' + ru.encode("cp1251")):
+            with self.assertRaisesRegex(convert.Unreadable, "UTF-8"):
+                convert.decode(data)
+        self.assertIn("cp1252", convert.decode("Vergrößern für später".encode("cp1252"))[1][0], "a guess is named")
+        self.assertEqual(convert.decode("It’s 20 – 30".encode("cp1252")), ("It’s 20 – 30", []), "without letters there is nothing to doubt")
+        self.assertEqual(convert.decode(b'<meta charset="windows-1252">caf\xe9')[1], [])
+        text, notes = convert.decode(b"Plain English words. " * 60 + ru.encode("cp1251"))
+        self.assertEqual((text.count("English"), len(notes)), (60, 1), "a few foreign words do not cost the file")
+        for name in (b"unicode_escape", b"utf-7", b"hex", b"no-such-code", b"utf-8"):  # a file may not choose how it is taken apart
+            self.assertTrue(convert.decode(b'<meta charset="' + name + b'">caf\xe9 \\u0041')[0].endswith("café \\u0041"), name)
+        self.assertIn("damaged characters: 1", convert.decode("Größe für später \u2019".encode("cp1252") + b"\x81")[1][0])
+
+    def test_the_server_may_name_the_encoding(self):
+        head = Message()
+        head["Content-Type"] = "text/html; charset=windows-1251"
+        reply = mock.MagicMock(headers=head)
+        reply.__enter__.return_value = reply
+        reply.read.return_value = "<p>Очистка таблиц идёт каждую ночь.</p>".encode("cp1251")
+        with mock.patch.object(sources, "check_public"), mock.patch.object(sources.urllib.request, "build_opener") as opener:
+            opener.return_value.open.return_value = reply
+            sources.add(self.ws, "https://example.org/page", {})
+        self.assertEqual([c["text"] for c in self.ingest()[1]], ["Очистка таблиц идёт каждую ночь."])
+
     def test_code_inside_a_line_opens_no_block(self):
         self.assertEqual(self.headings("# A\n\n```x``` is inline code.\n\n# B\n\ntext\n\n# C\n"), [(1, "A"), (1, "B"), (1, "C")])
         self.assertEqual(self.headings("# A\n\n```sh\n# comment `x`\n```\n\n# B\n"), [(1, "A"), (1, "B")])
@@ -222,6 +258,12 @@ class Formats(ForgeCase):
         text = convert.convert(f)[0]
         self.assertLess(text.index("# One"), text.index("# Two"))
         self.assertIn("```\nx = 1\n  y\n```", text)
+        with zipfile.ZipFile(f) as old:
+            files = {n: old.read(n) for n in old.namelist()}
+        make_zip(f, {**files, "O/z.xhtml": "<p>Очистка таблиц идёт каждую ночь.</p>".encode("cp1251")})
+        text, notes = convert.convert(f)
+        self.assertTrue(text.startswith("# Two"), "one chapter in an unknown encoding does not cost the book")
+        self.assertRegex(notes[0], "z.xhtml: .*encoding")
 
     def test_docx_headings_and_tables(self):
         f = self.tmp / "d.docx"
@@ -439,6 +481,9 @@ class Html(unittest.TestCase):
     def test_a_title_is_one_line(self):
         self.assertEqual(convert.from_html('<h2><img alt="A large first letter"/><br/>CHAPTER II.<br>\nThe <div>visit</div></h2><p>Text.</p><h3>Open<p>More<br>lines</p>'),
                          "## [image: A large first letter] CHAPTER II.  The  visit\n\nText.\n\n### Open\n\nMore\nlines")
+        for start in ("<pre><h2>Name</h2>x</pre>", "<h2>A<nav></h2></nav>"):  # what follows is no part of the title
+            self.assertTrue(convert.from_html(f"{start}<div>one</div><div>two</div>").endswith("\n\none\n\ntwo"), start)
+        self.assertNotIn("Namex", convert.from_html("<pre><h2>Name</h2>x</pre>"))
 
     def test_a_table_keeps_its_rows(self):
         self.assertEqual(convert.from_html("<table><caption>Costs</caption><tr><th><p>Name</p></th><th><p>Default</p></th></tr><tr><td><p>a|b</p><td>x<br>y<ul><li>one</ul><tr><td>c<td></table><p>after</p>"),

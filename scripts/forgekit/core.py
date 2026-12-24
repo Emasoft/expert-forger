@@ -6,6 +6,7 @@ import re
 import tempfile
 import time
 import unicodedata
+import zlib
 from pathlib import Path
 
 
@@ -28,6 +29,7 @@ class Workspace:
         self.sources = self.root / "sources"
         self.sources_db = self.root / "sources.jsonl"
         self.chunks = self.root / "chunks.jsonl"
+        self.left_runs = self.root / "left-runs.jsonl"
         self.ingest_report = self.root / "ingest-report.jsonl"
         self.gate_report = self.root / "gate-report.jsonl"
         self.scope = self.root / "scope.jsonl"
@@ -141,6 +143,15 @@ def norm(text):
     """Lower case, compatibility forms, one space between words: equality that ignores layout and punctuation."""
     text = unicodedata.normalize("NFKC", text).lower()
     return " ".join(re.findall(r"\w+", text))
+
+
+RUN = 8  # words that the copy check compares at once
+
+
+def runs(text):
+    """A number for each RUN words in a row. The same text gives the same numbers in every process, so they can be kept in a file."""
+    w = norm(text).split()
+    return [zlib.crc32(" ".join(w[i:i + RUN]).encode()) for i in range(len(w) - RUN + 1)]
 
 
 def tokens(text):

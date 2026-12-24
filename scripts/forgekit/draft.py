@@ -3,8 +3,8 @@ import re
 import time
 from collections import defaultdict
 
-from .core import (ANSWER, NAME, ForgeError, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, short_hash, unproven, write_json, write_text)
-from .digest import CITE, IDENTIFIER, firm_ids, open_questions, paragraphs, standing, unconfirmed
+from .core import (ANSWER, NAME, RUN, ForgeError, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, runs, short_hash, unproven, write_json, write_text)
+from .digest import CITE, IDENTIFIER, firm_ids, in_corpus, open_questions, paragraphs, standing, unconfirmed
 
 TODO = "TODO-FORGE"
 MIN_COPY = 20  # words in a row that count as copying from a summarize-only source
@@ -111,12 +111,17 @@ def load_plan(ws):
             placed[t].append(s.get("name"))
     for t in plan.get("agent_topics", []):
         placed[t].append("agent")
-    merged = {p.stem for p in ws.merged.glob("*.md")}
+    merged, alive = {p.stem for p in ws.merged.glob("*.md")}, in_corpus(ws)
     for t in placed:
         if t not in topics:
             problems.append(f"topic {t} is not in the map")
         elif t not in merged:
             problems.append(f"topic {t} is not merged")
+        else:
+            lost = cited((ws.merged / f"{t}.md").read_text(encoding="utf-8")) - alive
+            if lost:
+                problems.append(f"merged/{t}.md rests on {len(lost)} statements that are gone: {' '.join(sorted(lost)[:5])}. A source was removed or changed after the merge: "
+                                "run expert-forge status and follow it; check-merge says what to do with this topic")
     for t in sorted(merged & topics.keys() - placed.keys()):
         problems.append(f"merged topic {t} is in no skill: its knowledge would be lost")
     if problems:
@@ -301,7 +306,8 @@ def check_draft(ws):
     """
     plan, topics = load_plan(ws)
     ws.need(ws.atoms, "run check-atoms first")
-    atoms = standing(ws)
+    alive = in_corpus(ws)
+    atoms = {i: a for i, a in standing(ws).items() if i in alive}
     own = {plan["name"], *topics, *(t.strip() for t in plan["tools"].split(",")), *(n for s in plan.get("skills", []) for n in (s["name"], f"{plan['name']}:{s['name']}"))}
     verdicts, odd = review_verdicts(ws.root / "draft-review.jsonl")
     problems, todo, count = [], [], 0
@@ -392,24 +398,26 @@ def sources_table(ws):
     return "\n".join(rows) + "\n"
 
 
-RUN = 8  # words that the index of the copy check compares at once
-
-
 def restricted(ws):
-    """(index of every RUN words in the sources whose licence allows only a summary, number of their chunks)."""
-    index, chunks = {}, [c for c in read_jsonl(ws.chunks) if c["reuse"] == "summarize"]
-    for c in chunks:
-        w = norm(c["text"]).split()
-        for i in range(len(w) - RUN + 1):
-            index.setdefault(hash(tuple(w[i:i + RUN])), c["id"])
-    return index, len(chunks)
+    """(index of every RUN words in the sources whose licence allows only a summary, what it covers). Text that left the corpus stays in it, unless another source allows a copy."""
+    index, chunks, gone = {}, read_jsonl(ws.chunks), read_jsonl(ws.left_runs)
+    tied = [c for c in chunks if c["reuse"] == "summarize"]
+    for c in tied:
+        for r in runs(c["text"]):
+            index.setdefault(r, c["id"])
+    free = {r for c in chunks if c["reuse"] == "verbatim" for r in runs(c["text"])} if gone else set()
+    for row in gone:
+        for r in row["runs"]:
+            if r not in free:
+                index.setdefault(r, f"{row['id']} (source {row['sid']}, no longer in the corpus)")
+    return index, f"{len(tied)} summarize-only chunks" + (f" and {len(gone)} that left the corpus" if gone else "")
 
 
 def copied_runs(text, index):
     """[(number of words, chunk, first words)] for each passage of a text that stands word for word in a restricted source."""
     w, run, start_id, found = norm(text).split(), 0, None, []
-    for i in range(len(w) - RUN + 2):
-        hit = index.get(hash(tuple(w[i:i + RUN]))) if i <= len(w) - RUN else None
+    for i, r in enumerate([*runs(text), None]):
+        hit = index.get(r)
         if hit:
             run, start_id = run + 1, start_id or hit
             continue
@@ -421,7 +429,7 @@ def copied_runs(text, index):
 
 def check_overlap(ws, plugin):
     """Find text copied from sources whose licence allows only a summary."""
-    index, count = restricted(ws)
+    index, covered = restricted(ws)
     files = sorted(p for p in plugin.rglob("*") if p.suffix in (".md", ".json", ".py", ".sh", ".txt") and p.name not in ("LICENSE", "SOURCES.md"))
     found = [f"{f.relative_to(plugin)}: {n} words copied from {cid}: '{start}...'" for f in files for n, cid, start in copied_runs(f.read_text(encoding="utf-8", errors="replace"), index)]
-    return "\n".join([f"copied passages: {len(found)} (checked against {count} summarize-only chunks)", *found[:30]]), not found
+    return "\n".join([f"copied passages: {len(found)} (checked against {covered})", *found[:30]]), not found

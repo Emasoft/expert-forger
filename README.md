@@ -40,7 +40,7 @@ Python 3.9 or later; no packages. These are used when present, and reported as g
 | `gh`, `git` | GitHub search and import |
 | `skill-scanner` (Cisco) | security scan of the result; runs locally |
 
-Markdown, reStructuredText, epub, docx, pptx, html, notebooks, subtitles and source code need nothing. Protected (DRM) books are not read. Text inside pictures is read in scanned PDF pages only.
+Markdown, reStructuredText, epub, docx, pptx, html, notebooks, subtitles and source code need nothing. Protected (DRM) books are not read. Text inside pictures is read in scanned PDF pages only. Text files and web pages in other encodings than UTF-8 are read when they, or the server, name the encoding. Otherwise they are read as Western European with a note, or, if their letters are clearly others, named as a gap.
 
 ## Cost
 

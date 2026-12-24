@@ -43,7 +43,7 @@ def build():
     cmd("ceiling", "stop before the workers start if the run is expected to use more tokens", ("tokens", {"type": int, "help": "0 for none"}), ("reason", {"help": "who set it, and why; the audit repeats it"}))
     cmd("check-atoms", "verify what the digest workers wrote")
     cmd("audit-list", "packets to read a second time", ("--share", {"type": float, "default": 0.3, "help": "share of the packets without a high-value or doubtful statement, thinnest first"}))
-    cmd("alias", "map a proposed topic to a known one", ("new", {}), ("topic", {}))
+    cmd("alias", "map a proposed or renamed topic to one of the map", ("new", {}), ("topic", {}))
     cmd("topics", "write one packet per topic", ("--size", {"type": int, "default": 18000}))
     cmd("check-merge", "verify that no knowledge was lost or invented")
     cmd("accept", "leave a question of the map open, with a reason", ("topic", {}), ("number", {"type": int}), ("reason", {}))

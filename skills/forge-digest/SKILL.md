@@ -15,7 +15,7 @@ expert-forge ingest              # --lang deu for OCR in another language
 expert-forge outline --depth 2   # structure and tokens, no text
 expert-forge scope "Chapter 1[89]|Acknowledg|^index" "not about tuning" --source s1a2b3
 ```
-- `GAP` lines are files nobody could read. Fix what you can (an OCR language, another edition), and leave the rest: the audit lists them.
+- `GAP` lines are files nobody could read. Fix what you can (an OCR language, another edition, a copy in UTF-8 where the encoding is unknown), and leave the rest: the audit lists them.
 - `NOTE` lines say how a file was read. `no outline: headings guessed` means that section names are uncertain: look at `outline` before you scope that file by heading. `OCR failed on page ...` means that a part of a scan is missing: run `ingest` again, it goes on where it stopped.
 - `scope` takes out whole chunks. One that holds an excluded short section together with the start of the next chapter stays, and the output counts such chunks.
 - `GATE withheld` lines are passages that tried to steer the reader; `kept, labelled` ones are attacks shown as code, or risky commands. A book on security can lose real passages: tell the user which source and rule, and only if they want them, `expert-forge trust <sid>` and ingest again. Never decide that yourself.
@@ -33,6 +33,8 @@ expert-forge check-atoms
 The check asks for an exact quote, for numbers and units that stand in the chunk, and for an answer to every chunk. It cannot judge meaning: it only marks signs that a statement differs from its source, and names the packets whose high-value or doubtful statements nobody has read a second time. When nothing else is left, go on with step 3.
 - Rejected lines are in `atoms/p001.rejects.jsonl`, each with an id. Start a new digester with `Read: <the packet>`, `Rejects: <ws>/atoms/p001.rejects.jsonl` and `Write (keep its good lines): <ws>/atoms/p001.jsonl`. A few rejects of low value need no retry: the next check passes if every chunk has a result. One of high value keeps its packet open until a kept statement names its id in `fixes`, or you decide `expert-forge give-up r1b2c3d4 "the source gives no such trigger"`. Give up only what other statements cover or the source does not say; the audit lists it.
 - Proposed topics, one decision each: add the topic to `map.tsv` and `expert-forge alias new:x x`; or file it under a known one, `alias new:x vacuum`; or `alias new:x -` when it is outside the field (the audit lists it).
+- Renamed a topic in `map.tsv`: `expert-forge alias vacuum autovacuum`, and rename its files in `merged/` too. Its statements stay; without the alias the check waits and names the old topic.
+- When a source or the scope changes, run `packets` and `check-atoms` again. Only sections without a result go to the workers. A section that left takes its statements along; if it comes back unchanged, they count again.
 
 ## 3. Verify
 ```bash

@@ -5,7 +5,7 @@ import zlib
 from pathlib import Path
 
 from .convert import Unreadable, convert
-from .core import ForgeError, short_hash, norm, read_jsonl, tokens, write_jsonl
+from .core import ForgeError, append_jsonl, short_hash, norm, read_jsonl, runs, tokens, write_jsonl
 from .gate import clean
 from .licence import reuse_mode
 
@@ -190,6 +190,17 @@ def mark_near(rows):
             index.setdefault(h, []).append(i)
 
 
+def remember(ws, before, now):
+    """Keep the numbers of restricted text that leaves the corpus, not its words: what was copied from it may still stand in the plugin, and the licence still holds."""
+    here, known = {c["id"] for c in now}, {r["id"] for r in read_jsonl(ws.left_runs)}
+    gone = [c for c in before if c["reuse"] == "summarize" and c["id"] not in here and c["id"] not in known]
+    still = {r for c in now if c["reuse"] == "summarize" for r in runs(c["text"])} if gone else set()
+    for c in gone:
+        left = [r for r in runs(c["text"]) if r not in still]
+        if left:
+            append_jsonl(ws.left_runs, {"id": c["id"], "sid": c["sid"], "runs": left})
+
+
 def ingest(ws, limit=800, lang="eng", ocr=True):
     sources = [r for r in read_jsonl(ws.need(ws.sources_db, "add sources first")) if not r.get("skip")]
     if not sources:
@@ -246,6 +257,7 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
             if not pieces:
                 entry["status"] = "empty"
     mark_near(rows)
+    remember(ws, read_jsonl(ws.chunks), rows)
     write_jsonl(ws.chunks, rows)
     write_jsonl(ws.ingest_report, report)
     write_jsonl(ws.gate_report, gate)

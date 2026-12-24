@@ -143,6 +143,31 @@ class Assembly(Built):
         self.assertFalse(draft.check_overlap(self.ws, self.out)[1])
 
 
+class Removed(Built):
+    """Text from a source that was taken out stayed in the plugin, with every check green (TRDD-1CQMOJKZ)."""
+
+    def test_what_was_written_from_it_is_found(self):
+        draft.assemble(self.ws, False)
+        self.finish()
+        self.assertTrue(draft.check_draft(self.ws)[1])
+        write_text(self.out / "skills/tune-vacuum/SKILL.md", "Intro. " + BOOK.split("\n\n")[1])
+        self.assertFalse(draft.check_overlap(self.ws, self.out)[1])
+        sources.remove(self.ws, read_jsonl(self.ws.sources_db)[0]["sid"])
+        self.add("other.md", "# Indexes\n\nA partial index suits a sparse predicate and stays small in memory.")
+        self.ingest()
+        self.ingest()  # a second run must not forget
+        text, ok = draft.check_overlap(self.ws, self.out)
+        self.assertFalse(ok)
+        self.assertIn("no longer in the corpus", text)
+        self.assertNotIn("quietly", "".join(f.read_text() for f in self.ws.root.glob("*.jsonl") if f != self.ws.atoms), "the text itself is not kept")
+        for step in (lambda: draft.assemble(self.ws, False), lambda: draft.check_draft(self.ws)):
+            with self.assertRaisesRegex(ForgeError, "merged/vacuum.md rests on 1 statements that are gone"):
+                step()
+        self.add("free.md", BOOK, license="MIT")  # the same words, from somebody who allows it
+        self.ingest()
+        self.assertTrue(draft.check_overlap(self.ws, self.out)[1])
+
+
 class Standing(Built):
     """The reader sees what nobody official confirms (TRDD-30C3C8LA)."""
 

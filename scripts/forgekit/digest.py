@@ -87,18 +87,50 @@ Topics (use these ids; if nothing fits, use new:<kebab-case-id>):
 
 
 def packets(ws, size):
-    """Group chunks in reading order. Existing packets keep their number, so a finished packet is never digested twice."""
+    """Group chunks in reading order. Existing packets keep their number, and a chunk that has a result is never digested twice.
+
+    A finished packet keeps the ids of chunks that left it under `gone`: their lines stay in the worker's file, and count again when the chunk comes back.
+    """
     brief, topics = read_json(ws.brief), read_map(ws)
     src = {r["sid"]: r for r in read_jsonl(ws.sources_db)}
+    listing = "\n".join(f"- {t['topic']} ({t['priority']}): {t['title']}. {t['questions']}" for t in topics)
+
+    def write(pid, group, near, gone=()):
+        """`near` names for some chunks the one they mostly repeat."""
+        parts = []
+        for c in group:
+            s = src[c["sid"]]
+            info = [f"source {s['title']}", s["kind"], *(x for x in (s.get("version"), s.get("date")) if x)]
+            if c["reuse"] == "summarize":
+                info.append("REWORD: do not copy its wording")
+            if c["id"] in near:
+                info.append(f"NEAR-DUPLICATE of {near[c['id']]}: extract only what differs")
+            if c.get("labels"):
+                info.append("labels: " + ", ".join(c["labels"]))
+            parts.append(f"=== BEGIN {c['id']} | {c['heading'] or c['file']} | {' | '.join(info)}\n{c['text']}\n=== END {c['id']}")
+        write_text(ws.packets / f"{pid}.md", HEAD.format(pid=pid, subject=brief["subject"], topics=listing) + "\n" + "\n\n".join(parts) + "\n")
+        write_json(ws.packets / f"{pid}.json", {"id": pid, "chunks": [c["id"] for c in group], "tokens": sum(c["tokens"] for c in group), "near": near, **({"gone": [*gone]} if gone else {})})
+
     chunks = in_scope(ws)
-    known, live = {}, {c["id"] for c in chunks}
-    for f in sorted(ws.packets.glob("p*.json")):
-        p = read_json(f)
-        if set(p["chunks"]) <= live:
-            known.update({c: p["id"] for c in p["chunks"]})
-        else:
-            f.unlink()
-            f.with_suffix(".md").unlink(missing_ok=True)
+    live, old = {c["id"] for c in chunks}, {f: read_json(f) for f in sorted(ws.packets.glob("p*.json"))}
+    known = {c for p in old.values() for c in p["chunks"]}
+    for f, p in old.items():
+        before = p.get("near")
+        if before is None:  # a packet of an older version says it in its text only
+            before = dict(re.findall(r"(?m)^=== BEGIN (c\w+) \|[^\n]*\| NEAR-DUPLICATE of (c\w+):", f.with_suffix(".md").read_text(encoding="utf-8")))
+        # What only differs from another chunk is no full result once that other one is gone.
+        if not (ws.atom_files / f"{f.stem}.jsonl").exists():
+            if not {*p["chunks"], *before.values()} <= live:  # nobody has worked on it, so the rest is packed again
+                known -= set(p["chunks"])
+                f.unlink()
+                f.with_suffix(".md").unlink()
+            continue
+        whole = {c for c in [*p["chunks"], *p.get("gone", [])] if c in live and before.get(c, c) in live}
+        keep = [c for c in chunks if c["id"] in whole and (c["id"] in p["chunks"] or c["id"] not in known)]
+        ids = {c["id"] for c in keep}
+        if ids != set(p["chunks"]):
+            write(f.stem, keep, before, [c for c in [*p["chunks"], *p.get("gone", [])] if c not in ids])
+            known = known - set(p["chunks"]) | ids
     new = [c for c in chunks if c["id"] not in known]
     by_id = {c["id"]: c for c in new}
     followers = defaultdict(list)
@@ -118,22 +150,8 @@ def packets(ws, size):
         used += c["tokens"]
     if cur:
         groups.append(cur)
-    start = next_number(ws)
-    listing = "\n".join(f"- {t['topic']} ({t['priority']}): {t['title']}. {t['questions']}" for t in topics)
-    for n, group in enumerate(groups, start):
-        pid, parts = f"p{n:03d}", []
-        for c in group:
-            s = src[c["sid"]]
-            info = [f"source {s['title']}", s["kind"], *(x for x in (s.get("version"), s.get("date")) if x)]
-            if c["reuse"] == "summarize":
-                info.append("REWORD: do not copy its wording")
-            if c.get("near") in by_id:
-                info.append(f"NEAR-DUPLICATE of {c['near']}: extract only what differs")
-            if c.get("labels"):
-                info.append("labels: " + ", ".join(c["labels"]))
-            parts.append(f"=== BEGIN {c['id']} | {c['heading'] or c['file']} | {' | '.join(info)}\n{c['text']}\n=== END {c['id']}")
-        write_text(ws.packets / f"{pid}.md", HEAD.format(pid=pid, subject=brief["subject"], topics=listing) + "\n" + "\n\n".join(parts) + "\n")
-        write_json(ws.packets / f"{pid}.json", {"id": pid, "chunks": [c["id"] for c in group], "tokens": sum(c["tokens"] for c in group)})
+    for n, group in enumerate(groups, next_number(ws)):
+        write(f"p{n:03d}", group, {c["id"]: c["near"] for c in group if c.get("near") in by_id})
     todo = pending(ws)
     text, cost = waiting_cost(ws, topics)
     limit = over_ceiling(ws)
@@ -191,13 +209,31 @@ def next_number(ws):
 # ---------------------------------------------------------------- atoms
 
 def resolve(ws):
+    """(topics of the map, {topic as written: the topic it stands for}). A topic can be renamed more than once, also back."""
     names = {t["topic"] for t in read_map(ws)}
-    alias = read_json(ws.aliases) if ws.aliases.exists() else {}
-    return names, alias
+    table = read_json(ws.aliases) if ws.aliases.exists() else {}
+
+    def end(topic):
+        seen = []
+        while topic in table and topic not in seen:
+            seen.append(topic)
+            topic = table[topic]
+        return next((t for t in seen if t in names), topic) if topic in seen else topic
+
+    return names, {t: end(t) for t in table}
 
 
-def judge_atom(a, chunk, topics, alias):
-    """Return a reason to reject the atom, or None. The quote and the numbers tie every claim to its source."""
+def in_corpus(ws):
+    """Ids of the statements whose chunk still is in the corpus. The list of statements is as old as the last check."""
+    chunks = {c["id"] for c in read_jsonl(ws.chunks)}
+    return {a["id"] for a in read_jsonl(ws.atoms) if a["chunk"] in chunks}
+
+
+def judge_atom(a, chunk, alias):
+    """Return a reason to reject the atom, or None. The quote and the numbers tie every claim to its source.
+
+    A topic that the map does not have is no reason: the map may have changed, and the statement is as good as before.
+    """
     for k in ("topic", "type", "value", "text", "quote"):
         if not isinstance(a.get(k), str) or not a[k].strip():
             return f"missing '{k}'"
@@ -206,7 +242,7 @@ def judge_atom(a, chunk, topics, alias):
     if a["value"] not in VALUES:
         return f"value '{a['value']}' is not one of {', '.join(VALUES)}"
     topic = alias.get(a["topic"], a["topic"])
-    if topic != OUT and topic not in topics and not (topic.startswith("new:") and NAME.match(topic[4:])):
+    if topic != OUT and not NAME.match(topic.removeprefix("new:")):
         return f"unknown topic '{a['topic']}'"
     if len(a["text"]) < 15:
         return "text too short to stand alone"
@@ -333,11 +369,11 @@ def matter(raw):
         a = None
     a = a if isinstance(a, dict) else {}
     named = re.findall(r"\br[0-9a-f]{8}\b", str(a.get("fixes") or ""))
-    return named, "r" + short_hash(norm(str(a.get("text") or raw)), 8), bool(named) or bool(re.search(r'"value"\s*:\s*"high"', raw, re.I))
+    return named, "r" + short_hash(norm(str(a.get("text") or raw)), 8), bool(named) or bool(re.search(r'"value"\s*:\s*"high"', raw, re.I)), str(a.get("chunk"))
 
 
 def refusal(why, raw):
-    named, own, _ = matter(raw)
+    named, own, *_ = matter(raw)
     return {"id": " ".join(named or [own]), "why": why, "line": raw}
 
 
@@ -347,9 +383,10 @@ def unsettled(ws, settled):
     A refused line leaves the worker's file, and its chunk has other results, so without this the packet would pass and the knowledge be lost.
     """
     done, out = settled | {r["id"] for r in read_jsonl(ws.root / "given-up.jsonl")}, defaultdict(dict)
+    gone = {f.stem: read_json(f).get("gone", []) for f in ws.packets.glob("p*.json")}  # nobody can correct what stands on a chunk that left the packet
     for r in read_jsonl(ws.root / "rejected.jsonl"):
-        named, own, high = matter(r["line"])
-        out[r["packet"]].update({i: r for i in named or [own] if high and i not in done})
+        named, own, high, chunk = matter(r["line"])
+        out[r["packet"]].update({i: r for i in named or [own] if high and i not in done and chunk not in gone.get(r["packet"], [])})
     return out
 
 
@@ -364,7 +401,7 @@ def check_atoms(ws, save=True):
         raise ForgeError(f"no atoms yet; workers write {ws.atom_files}/<packet>.jsonl")
     for f in sorted(ws.packets.glob("p*.json")):
         packet = read_json(f)
-        mine, rejects, covered = set(packet["chunks"]), [], set()
+        mine, gone, rejects, covered = set(packet["chunks"]), set(packet.get("gone", [])), [], set()
         files = [ws.atom_files / f"{packet['id']}.jsonl", ws.atom_files / f"{packet['id']}.verify.jsonl"]
         if not files[0].exists():
             lines.append(f"{packet['id']}: not digested yet")
@@ -389,6 +426,9 @@ def check_atoms(ws, save=True):
                     good.append(raw)
                     continue
                 cid = a.get("chunk")
+                if cid in gone:
+                    good.append(raw)
+                    continue
                 if cid not in mine:
                     rejects.append(refusal(f"chunk '{cid}' is not in this packet", raw))
                     continue
@@ -397,7 +437,7 @@ def check_atoms(ws, save=True):
                     good.append(raw)
                     continue
                 aid = "a" + short_hash(cid + norm(str(a.get("text"))), 8)
-                why = judge_atom(a, chunks[cid], topics, alias)
+                why = judge_atom(a, chunks[cid], alias)
                 if not why and answers.get(aid, {}).get("verdict") == "wrong":
                     why = f"the second reader says: {answers[aid].get('reason') or 'wrong, no reason given'}"
                 if why:
@@ -405,7 +445,7 @@ def check_atoms(ws, save=True):
                     continue
                 covered.add(cid)
                 good.append(raw)
-                named, own, _ = matter(raw)
+                named, own, *_ = matter(raw)
                 settles[aid] = {own, *named}
                 if alias.get(a["topic"]) == OUT:
                     continue
@@ -447,6 +487,9 @@ def check_atoms(ws, save=True):
     packets, sheet, left = second_reading(ws, rows, chunks, doubt, save)
     if save:
         write_jsonl(ws.atoms, rows)
+        for old in ws.root.glob("kept/*.jsonl"):
+            if not (ws.packets / f"{old.stem}.json").exists():
+                old.unlink()
         # One file per packet, so that a verifier pays for its own statements only.
         for f in ws.packets.glob("p*.json"):
             mine = set(read_json(f)["chunks"])
@@ -455,7 +498,8 @@ def check_atoms(ws, save=True):
         bad += 1
         lines.append("the saved statements are not up to date; run expert-forge check-atoms")
     count = Counter(a["topic"] for a in rows)
-    fresh = sorted(t for t in count if t.startswith("new:"))
+    fresh = sorted(t for t in count if t not in topics)
+    proposed, unknown = ([f"{t} x{count[t]}" for t in fresh if t.startswith("new:") == new] for new in (True, False))
     lines.insert(0, f"atoms {len(rows)}; dropped by verifiers {len(dropped)}; packets needing work {bad}; not read twice {len(packets)} packets, {sheet} statements")
     if packets:
         lines.append(f"{' '.join(sorted(packets))}: high-value or doubtful statements that only one worker has read; run expert-forge audit-list")
@@ -463,8 +507,10 @@ def check_atoms(ws, save=True):
     if sheet:
         lines.append(f"start one forge-verifier for each {ws.root / 'second-reading'}/s*.md without a .jsonl beside it, with three lines: \"statement review\", \"Read: <that file>\", "
                      "\"Write (does not exist yet): <the same path, ending in .jsonl>\"; then run check-atoms again")
-    if fresh:
-        lines.append("proposed topics (add to map.tsv and alias, or: expert-forge alias <new:id> <topic>, or - when out of scope): " + ", ".join(f"{t} x{count[t]}" for t in fresh))
+    if proposed:
+        lines.append("proposed topics (add to map.tsv and alias, or: expert-forge alias <new:id> <topic>, or - when out of scope): " + ", ".join(proposed))
+    if unknown:
+        lines.append("topics that map.tsv does not have; their statements are kept (renamed or misspelled: expert-forge alias <this topic> <topic of the map>; or put the topic back; or - when out of scope): " + ", ".join(unknown))
     return "\n".join(lines), not bad and not fresh and not packets and not sheet
 
 
@@ -483,7 +529,7 @@ def audit_list(ws, share):
     must, rest = [], []
     for f in sorted(ws.packets.glob("p*.json")):
         p = read_json(f)
-        if (ws.atom_files / f"{p['id']}.verify.jsonl").exists():
+        if not p["chunks"] or (ws.atom_files / f"{p['id']}.verify.jsonl").exists():
             continue
         atoms = read_jsonl(ws.root / "kept" / f"{p['id']}.jsonl")
         if any(a["value"] == "high" or a.get("doubt") for a in atoms):
@@ -1101,6 +1147,8 @@ def check_merge(ws, save=True):
         if mixed:
             lines.append(f"  note: cited beside firm statements, so shown as confirmed: {' '.join(sorted(mixed))}; right only if those say the same")
     clash = [f"{one} is overruled in part in {topic}.compared.tsv, but no statement has that topic" for topic, one, *_ in rows if topic not in topics]
+    clash += [f"{p.stem}: no statement has this topic any more. If it was renamed, rename the files merged/{p.stem}.* too; if its source is gone, delete them and take the topic out of plan.json"
+              for p in sorted(ws.merged.glob("*.md")) if p.stem not in topics]
     clash += [] if failed else [*unread, *across_problems(ws, list(left.values()), save)]  # only finished topics can be compared
     lines += clash
     lines.insert(0, f"topics ok {len(topics) - failed} of {len(topics)}; statements cited {used} of {len(atoms)}, dropped {left_out}, of these high-value and not duplicates {sum(a['value'] == 'high' for a, _ in high_drops(ws, atoms))}")

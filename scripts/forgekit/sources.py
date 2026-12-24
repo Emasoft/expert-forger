@@ -1,7 +1,8 @@
 """Create a workspace, find knowledge sources (local skills, GitHub, files, URLs) and copy them in with provenance."""
+import contextlib
 import filecmp
-import hashlib
 import fnmatch
+import hashlib
 import ipaddress
 import json
 import math
@@ -16,6 +17,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from .convert import WESTERN, encoding, not_western
 from .core import (NAME, ForgeError, short_hash, frontmatter, plugin_name, read_json, read_jsonl, tokens, write_json,
                    write_jsonl, write_text)
 from .licence import detect, parts, reuse_mode
@@ -258,7 +260,7 @@ def remove(ws, sid):
     forget(ws, scans(ws.sources / sid))
     if (ws.sources / sid).is_dir():
         shutil.rmtree(ws.sources / sid)
-    return f"removed {sid}; run ingest again"
+    return f"removed {sid}; run ingest again, then status: it names each step until no text rests on this source"
 
 
 # ---------------------------------------------------------------- URLs
@@ -289,7 +291,7 @@ def add_url(ws, url, meta):
     req = urllib.request.Request(url, headers={"User-Agent": "expert-forge/1 (documentation reader)"})
     try:
         with urllib.request.build_opener(PublicRedirect).open(req, timeout=60) as r:
-            kind = r.headers.get_content_type()
+            kind, named = r.headers.get_content_type(), encoding(r.headers.get_content_charset() or "")
             data = r.read(MAX_URL + 1)
     except OSError as e:
         raise ForgeError(f"{url}: {e}") from e
@@ -298,6 +300,12 @@ def add_url(ws, url, meta):
     stem = re.sub(r"[^A-Za-z0-9]+", "-", urllib.parse.urlsplit(url).netloc + urllib.parse.urlsplit(url).path).strip("-")[:80]
     ext = {"text/html": ".html", "application/pdf": ".pdf", "text/markdown": ".md", "application/epub+zip": ".epub",
            "application/json": ".json"}.get(kind, Path(urllib.parse.urlsplit(url).path).suffix or ".txt")
+    if named and kind.startswith("text/") and not (named in WESTERN and not_western(data)):  # only the server says it, so it would be lost with the reply
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:
+            with contextlib.suppress(UnicodeDecodeError):  # wrong: then the page is judged by itself
+                data = data.decode(named).encode("utf-8")
     with tempfile.TemporaryDirectory() as tmp:
         f = Path(tmp) / (stem.removesuffix(ext.replace(".", "-")) + ext)
         f.write_bytes(data)

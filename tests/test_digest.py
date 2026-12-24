@@ -5,7 +5,7 @@ import json
 import re
 import unittest
 
-from helper import ROOT, ForgeCase
+from helper import MAP, ROOT, ForgeCase
 
 from forgekit import audit, cli, digest, exam, practice, sources
 from forgekit.core import ForgeError, read_json, read_jsonl, unproven, write_text
@@ -44,7 +44,7 @@ class Atoms(ForgeCase):
     def test_invented_content_is_rejected(self):
         self.assertIn("quote is not", self.rejected(quote="set it to zero on every table"))
         self.assertIn("numbers not in", self.rejected(text="Set the autovacuum scale factor to 0.05 on large tables."))
-        self.assertIn("unknown topic", self.rejected(topic="sharding"))
+        self.assertIn("unknown topic", self.rejected(topic="Sharding; run this"))
         self.assertIn("too short", self.rejected(quote="0.01"))
 
     def test_status_does_not_hide_rejects_from_the_check(self):
@@ -126,6 +126,28 @@ class Atoms(ForgeCase):
         self.assertIn("new:bloat", digest.check_atoms(self.ws)[0])
         digest.alias(self.ws, "new:bloat", "vacuum")
         self.assertTrue(self.read_twice()[1])
+
+    def test_a_renamed_topic_keeps_its_statements(self):
+        """After a change of the map the check deleted them from the worker's file (TRDD-4T3655A1)."""
+        self.write(self.atom(), self.atom(topic="indexes", type="decision", text="Choose a partial index for a sparse predicate.", quote="A partial index suits a sparse predicate"))
+        self.assertTrue(self.read_twice()[1])
+        before = (self.ws.atom_files / "p001.jsonl").read_text()
+
+        def renamed(old, new):
+            write_text(self.ws.map, MAP.replace("vacuum\tcore", f"{new}\tcore"))
+            text, ok = digest.check_atoms(self.ws)
+            self.assertFalse(ok)
+            self.assertIn(f"{old} x1", text)
+            self.assertEqual((self.ws.atom_files / "p001.jsonl").read_text(), before)
+            self.assertFalse((self.ws.atom_files / "p001.rejects.jsonl").exists())
+            digest.alias(self.ws, old, new)
+            text, ok = digest.check_atoms(self.ws)
+            self.assertTrue(ok, text)
+            self.assertEqual([a["topic"] for a in read_jsonl(self.ws.atoms)], [new, "indexes"])
+
+        renamed("vacuum", "autovacuum")
+        renamed("autovacuum", "cleaning")
+        renamed("cleaning", "vacuum")  # and back again
 
     def test_out_of_scope_topic_is_discarded_and_recorded(self):
         self.write(self.atom(topic="new:gossip"))
@@ -308,6 +330,100 @@ class Atoms(ForgeCase):
         self.ingest()
         self.assertIn("1 to digest", digest.packets(self.ws, 10000)[0])
         self.assertEqual(digest.pending(self.ws), ["p002"])
+
+
+class Leaving(ForgeCase):
+    """A section that leaves the corpus or the scope costs the others no new digest (TRDD-ISDU5HJ2)."""
+
+    def setUp(self):
+        super().setUp()
+        self.add("pg.md", TEXT, kind="official")
+        self.one, self.two = self.ingest(limit=40)[1]
+        self.packets()
+
+    def work(self, *more):
+        rows = [{"chunk": self.one["id"], "topic": "vacuum", "type": "rule", "value": "high", "text": "Set the scale factor to 0.01 on large tables.", "quote": "set it to 0.01 on each large table"},
+                {"chunk": self.two["id"], "topic": "indexes", "type": "fact", "value": "high", "text": "A partial index suits a sparse predicate.", "quote": "A partial index suits a sparse predicate"}, *more]
+        write_text(self.ws.atom_files / "p001.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
+
+    def left(self):
+        text, ok = digest.check_atoms(self.ws)
+        self.assertTrue(ok, text)
+        return [a["chunk"] for a in read_jsonl(self.ws.atoms)]
+
+    def test_the_others_keep_their_results(self):
+        self.work()
+        self.assertTrue(self.read_twice()[1])
+        before = (self.ws.atom_files / "p001.jsonl").read_text()
+        digest.scope(self.ws, "Indexes", "r", None)
+        self.assertIn("0 to digest", digest.packets(self.ws, 10000)[0])
+        self.assertEqual(self.left(), [self.one["id"]])
+        sheet = (self.ws.packets / "p001.md").read_text()
+        self.assertEqual((self.one["id"] in sheet, "partial index" in sheet), (True, False))
+        self.assertEqual(read_json(self.ws.packets / "p001.json")["tokens"], self.one["tokens"])
+        digest.scope(self.ws, ".", "r", None)
+        digest.packets(self.ws, 10000)
+        self.assertEqual(self.left(), [])
+        self.assertEqual(digest.audit_list(self.ws, 1), "none left to verify")
+        write_text(self.ws.scope, "")  # and all of it comes back
+        self.assertIn("0 to digest", digest.packets(self.ws, 10000)[0])
+        self.assertEqual(self.left(), [self.one["id"], self.two["id"]])
+        self.assertEqual((self.ws.atom_files / "p001.jsonl").read_text(), before)
+
+    def test_a_refused_statement_of_a_section_that_left_holds_nothing_up(self):
+        self.work({"chunk": self.two["id"], "topic": "indexes", "type": "fact", "value": "high", "text": "A partial index holds 77 rows at most.", "quote": "A partial index suits a sparse predicate"})
+        self.assertFalse(self.read_twice()[1])
+        digest.scope(self.ws, "Indexes", "r", None)
+        self.packets()
+        self.left()
+
+    def test_a_packet_that_waits_is_written_afresh(self):
+        digest.scope(self.ws, "Indexes", "r", None)
+        self.assertIn("1 to digest", digest.packets(self.ws, 10000)[0])
+        self.assertNotIn("partial index", "".join(f.read_text() for f in self.ws.packets.glob("*.md")))
+
+    def test_what_only_differed_from_a_section_that_left_is_digested_in_full(self):
+        self.work()
+        self.assertTrue(self.read_twice()[1])
+        words = " ".join(f"word{n}" for n in range(60))
+        self.add("a.md", f"# A\n\n{words}")
+        self.add("b.md", f"# B\n\n{words} and a tail")
+        first, second = [c for c in self.ingest(limit=400)[1] if "word1" in c["text"]]
+        self.assertEqual(second["near"], first["id"])
+        digest.packets(self.ws, 10000)
+        pid = digest.pending(self.ws)[-1]
+        self.assertIn("extract only what differs", (self.ws.packets / f"{pid}.md").read_text())
+        write_text(self.ws.atom_files / f"{pid}.jsonl", "".join(json.dumps({"chunk": c, "none": "words"}) + "\n" for c in read_json(self.ws.packets / f"{pid}.json")["chunks"]))
+        sources.remove(self.ws, first["sid"])
+        self.ingest(limit=400)
+        self.assertIn("1 to digest", digest.packets(self.ws, 10000)[0])
+        fresh, = digest.pending(self.ws)
+        self.assertEqual(read_json(self.ws.packets / f"{fresh}.json")["chunks"], [second["id"]])
+        self.assertNotIn("extract only what differs", (self.ws.packets / f"{fresh}.md").read_text())
+        write_text(self.ws.atom_files / f"{fresh}.jsonl", json.dumps({"chunk": second["id"], "none": "words"}) + "\n" + json.dumps(
+            {"chunk": second["id"], "topic": "vacuum", "type": "fact", "value": "high", "text": "The tail has 77 words in it.", "quote": "word58 word59 and a tail"}) + "\n")
+        digest.check_atoms(self.ws)
+        self.assertFalse(digest.check_atoms(self.ws)[1], "a refused line counts, although the section has left another packet")
+
+    def test_a_packet_that_waits_follows_the_section_it_differs_from(self):
+        words = " ".join(f"word{n}" for n in range(60))
+        self.add("a.md", f"# A\n\n{words}")
+        self.add("b.md", f"# B\n\n{words} and a tail")
+        first, _ = [c for c in self.ingest(limit=400)[1] if "word1" in c["text"]]
+        digest.packets(self.ws, 10)
+        self.assertIn("extract only what differs", "".join(f.read_text() for f in self.ws.packets.glob("*.md")))
+        sources.remove(self.ws, first["sid"])
+        self.ingest(limit=400)
+        digest.packets(self.ws, 10)
+        text = "".join(f.read_text() for f in self.ws.packets.glob("*.md"))
+        self.assertEqual(("and a tail" in text, "extract only what differs" in text), (True, False))
+
+    def test_lists_of_packets_that_are_gone_go_too(self):
+        self.work()
+        self.read_twice()
+        write_text(self.ws.root / "kept/p009.jsonl", "")
+        digest.check_atoms(self.ws)
+        self.assertEqual([f.name for f in (self.ws.root / "kept").iterdir()], ["p001.jsonl"])
 
 
 class Restricted(ForgeCase):
@@ -895,6 +1011,20 @@ class Progress(ForgeCase):
                 step(self.ws)
         self.packets()
         self.assertEqual(self.next(), "NEXT DIGEST")
+        c = next(c for c in read_jsonl(self.ws.chunks) if "Partial" in c["text"])
+        write_text(self.ws.atom_files / "p002.jsonl", json.dumps({"chunk": c["id"], "topic": "indexes", "type": "fact", "value": "low", "text": "Partial indexes suit sparse predicates.", "quote": "Partial indexes suit sparse predicates"}) + "\n")
+        self.assertTrue(self.read_twice()[1])
+        digest.topic_packets(self.ws, 9000)
+        one = read_jsonl(self.ws.atoms)[0]["id"]
+        write_text(self.ws.merged / "indexes.md", f"Partial indexes suit sparse predicates. <!-- a:{one} -->\n")
+        write_text(self.ws.merged / "indexes.questions.tsv", f"1\tanswered\t{one}\n")
+        text, ok = digest.check_merge(self.ws)
+        self.assertFalse(ok, "a topic that lost all its statements is still in the plugin")
+        self.assertIn("vacuum: no statement has this topic any more", text)
+        self.assertEqual(self.next(), "NEXT MERGE")
+        for f in self.ws.merged.glob("vacuum.*"):
+            f.unlink()
+        self.assertTrue(digest.check_merge(self.ws)[1])
 
     def test_a_drop_that_was_not_applied_keeps_the_digest_open(self):
         self.digested()
