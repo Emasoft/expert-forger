@@ -4,7 +4,7 @@ title: Cut worker cost and state the real price of a forge
 column: dev
 status: tasked
 created: 2026-12-23T11:49:42+0100
-updated: 2026-12-24T00:42:23+0100
+updated: 2026-12-24T01:12:03+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T11:49:42+0100
 priority: 0
+implementation-commits: [1ef46f9, b8d84b5]
 ---
 
 # Cut worker cost and state the real price of a forge

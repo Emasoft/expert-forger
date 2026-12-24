@@ -4,7 +4,7 @@ title: Refuse an empty merge and undocumented drop reasons
 column: todo
 status: tasked
 created: 2026-12-23T12:31:39+0100
-updated: 2026-12-23T22:08:01+0100
+updated: 2026-12-24T01:11:29+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -42,3 +42,4 @@ accept only the documented reason grammar (forge-merger.md), case-insensitive; a
 ## Notes
 
 - 2026-12-23, trial forge of TRDD-YXVEHBNH: the documented reasons have none for a community claim that is false while no firm statement says so. The merger wrote "overruled by" with an id that does not contradict the claim (CREATE INDEX with an INCLUDE clause). Add a reason for this case, or require that the named statement concerns the same matter.
+- 2026-12-24, same trial: the true rule "a composite index helps only when the query filters on a leading prefix of its columns" was dropped as overruled by a statement on partial sorting that does not contradict it. The check accepted it because the named id exists. This one is high-value knowledge that the expert now lacks.
