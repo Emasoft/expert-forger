@@ -5,11 +5,13 @@ import random
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 import unittest
 import zipfile
 from collections import Counter
 from email.message import Message
+from pathlib import Path
 from unittest import mock
 
 from helper import ForgeCase, make_pdf, make_zip
@@ -482,6 +484,21 @@ class Html(unittest.TestCase):
             r = random.Random(seed)
             page = "".join(r.choice((f" w{n}q ", f"<{r.choice(tags)}>", f"</{r.choice(tags)}>")) for n in range(60))
             self.assertEqual(re.findall(r"w\d+q", convert.from_html(page)), re.findall(r"w\d+q", page), page)
+
+    def test_slides_follow_the_presentation_and_notes_their_slide(self):
+        a = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+        rel = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{}</Relationships>'
+        slide = f'<p:sld xmlns:p="x" {a}><a:p><a:r><a:t>{{}}</a:t></a:r></a:p></p:sld>'
+        files = {"ppt/presentation.xml": f'<p:presentation xmlns:p="x" {a}><p:sldIdLst><p:sldId id="256" r:id="rId8"/><p:sldId id="257" r:id="rId7"/><p:sldId id="258" r:id="rId9"/></p:sldIdLst></p:presentation>',
+                 "ppt/_rels/presentation.xml.rels": rel.format('<Relationship Id="rId7" Target="slides/slide1.xml"/><Relationship Id="rId8" Target="/ppt/slides/slide2.xml"/><Relationship Id="rId9" Target="slides/slide9.xml"/>'),
+                 "ppt/slides/slide1.xml": slide.format("Second"), "ppt/slides/slide2.xml": slide.format("First"), "ppt/slides/slide3.xml": slide.format("Deleted"),
+                 "ppt/slides/_rels/slide2.xml.rels": rel.format('<Relationship Id="rId1" Target="../notesSlides/notesSlide1.xml"/><Relationship Id="rId2" Target="../slideLayouts/slideLayout1.xml"/>'),
+                 "ppt/notesSlides/notesSlide1.xml": slide.format("Say hello")}
+        with tempfile.TemporaryDirectory() as tmp:
+            make_zip(Path(tmp) / "s.pptx", files)
+            text, notes = convert.convert(Path(tmp) / "s.pptx")
+        self.assertEqual(text, "## Slide 1\n\nFirst\n\n## Notes 1\n\nSay hello\n\n## Slide 2\n\nSecond")
+        self.assertEqual(notes, ["slides missing from the file: 1", "slides that the presentation does not show, left out: 1"])
 
     def test_a_title_is_one_line(self):
         self.assertEqual(convert.from_html('<h2><img alt="A large first letter"/><br/>CHAPTER II.<br>\nThe <div>visit</div></h2><p>Text.</p><h3>Open<p>More<br>lines</p>'),

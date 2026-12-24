@@ -25,6 +25,9 @@ CODE = {".py": "python", ".sh": "bash", ".bash": "bash", ".zsh": "bash", ".js": 
         ".yaml": "yaml", ".yml": "yaml", ".toml": "toml", ".json": "json", ".xml": "xml", ".css": "css", ".ini": "ini",
         ".cfg": "ini", ".csv": "csv", ".tsv": "tsv", ".tf": "hcl", ".graphql": "graphql", ".proto": "proto", ".ps1": "powershell"}
 PANDOC = {".odt": "odt", ".rtf": "rtf", ".fb2": "fb2"}
+HTML = {".html", ".htm", ".xhtml"}
+DOCUMENTS = TEXT - {""} | HTML | set(PANDOC) | {".pdf", ".epub", ".docx", ".pptx", ".ipynb", ".srt", ".vtt"}  # what people write to be read
+READABLE = DOCUMENTS | TEXT | set(CODE)
 MAX_UNZIPPED = 300 * 1024 * 1024
 SCANNED_BELOW = 40  # characters on a page; less than one line of print
 OCR_TRIES = 3  # pages in a row that fail before the rest of a file is left: each can wait for minutes
@@ -551,16 +554,31 @@ def from_docx(path):
 
 
 def from_pptx(path):
-    out = []
+    """(text, notes). Slides in the order of the presentation, each with its own notes. The numbers in the file names say neither."""
     with open_zip(path) as z:
-        slides = [n for n in z.namelist() if re.fullmatch(r"ppt/(slides|notesSlides)/\w+\d+\.xml", n)]
-        for n in sorted(slides, key=lambda n: (int(re.search(r"(\d+)\.xml", n).group(1)), "notes" in n)):
-            paras = ["".join(t.text or "" for t in p.iter() if local(t.tag) == "t") for p in xml_root(z.read(n)).iter() if local(p.tag) == "p"]
-            label = "Notes" if "notes" in n else "Slide"
-            text = "\n".join(p for p in paras if p.strip())
-            if text:
-                out.append(f"## {label} {re.search(r'([0-9]+)[.]xml', n).group(1)}\n\n{text}")
-    return "\n\n".join(out)
+        names = set(z.namelist())
+
+        def links(name):
+            """{id: file} of what a part of the presentation refers to."""
+            folder, _, last = name.rpartition("/")
+            rels = f"{folder}/_rels/{last}.rels"
+            return {r.get("Id"): posixpath.normpath(posixpath.join("/", folder, r.get("Target", ""))).lstrip("/") for r in xml_root(z.read(rels))} if rels in names else {}
+
+        def said(name):
+            paras = ["".join(t.text or "" for t in p.iter() if local(t.tag) == "t") for p in xml_root(z.read(name)).iter() if local(p.tag) == "p"]
+            return "\n".join(p for p in paras if p.strip())
+
+        there = sorted((n for n in names if re.fullmatch(r"ppt/slides/\w+\d+\.xml", n)), key=lambda n: int(re.search(r"(\d+)\.xml", n).group(1)))
+        index = "ppt/presentation.xml"
+        order = [next((v for k, v in e.attrib.items() if k.startswith("{") and local(k) == "id"), "") for e in xml_root(z.read(index)).iter() if local(e.tag) == "sldId"] if index in names else []
+        shown = [links(index).get(rid) for rid in order] or there
+        out = []
+        for n, slide in enumerate(shown, 1):
+            if slide in names:
+                out += [f"## {label} {n}\n\n{text}" for label, part in [("Slide", slide), *(("Notes", f) for f in links(slide).values() if "/notesSlides/" in f"/{f}" and f in names)] for text in [said(part)] if text]
+        missing, unseen = sum(s not in names for s in shown), len(set(there) - set(shown))
+        notes = [f"slides missing from the file: {missing}"] * bool(missing) + [f"slides that the presentation does not show, left out: {unseen}"] * bool(unseen)
+    return "\n\n".join(out), notes
 
 
 def from_ipynb(text):
@@ -1055,7 +1073,7 @@ def convert(path, lang="eng", ocr=True, cache=None):
     if ext == ".docx":
         return from_docx(path)
     if ext == ".pptx":
-        return from_pptx(path), []
+        return from_pptx(path)
     if ext in PANDOC:
         if not shutil.which("pandoc"):
             raise Unreadable(f"{ext} needs pandoc")
@@ -1068,7 +1086,7 @@ def convert(path, lang="eng", ocr=True, cache=None):
         raise Unreadable("binary file")
     text, notes = decode(data)
     text = text.replace("\r\n", "\n").replace("\r", "\n")
-    if ext in (".html", ".htm", ".xhtml"):
+    if ext in HTML:
         return from_html(text), notes
     if ext == ".ipynb":
         return from_ipynb(text), notes
