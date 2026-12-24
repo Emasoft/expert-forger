@@ -12,8 +12,9 @@ from .sources import RANK
 TYPES = ["principle", "fact", "decision", "procedure", "rule", "pitfall", "example", "template", "constant"]
 VALUES = ("high", "medium", "low")
 # Weighted tokens (new input, output, a tenth of cache reads) that a run costs: per token of text for both readers, per topic, and for the rest,
-# most of it the forger's own session. From one trial (TRDD-YXVEHBNH): 24,513 tokens of text, 5 topics, 4.5 million measured, 4.0 by this formula.
-READ, MERGE, FIXED = 20, 30_000, 3_400_000
+# most of it the forger's own session. From one trial (TRDD-YXVEHBNH): 24,513 tokens of text, 5 topics, 4.5 million measured, 4.1 by this formula.
+# Both readers together took 20 tokens per token there. The second reader alone took 9 there and 15 on a denser packet, so READ lies between.
+READ, MERGE, FIXED = 22, 30_000, 3_400_000
 COPIED_RUN = 14  # words in a row shared with a source whose licence allows only a summary
 OUT = "-"  # alias target for a proposed topic that is outside this expert's field
 CITE = re.compile(r"<!--\s*a:([\w,\s]+?)\s*-->")

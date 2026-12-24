@@ -55,7 +55,7 @@ Measured on one small forge (SQLite performance, 24,500 tokens of source text, 5
 | Exam: questions, answers, grading, practice cases | 0.7 |
 | **Together** (the parts are rounded) | **4.5** |
 
-The run took two sessions on two versions of the plugin, and a review tool of the machine made workers do part of their work twice (0.5 million). Text costs about 20 tokens for each token read, so a 500-page book (about 250,000 tokens) adds about 5 million. That is an estimate; no book has been measured.
+The run took two sessions on two versions of the plugin, and a review tool of the machine made workers do part of their work twice (0.5 million). Text costs about 22 tokens for each token read (20 in this run, more on a denser packet), so a 500-page book (about 250,000 tokens) adds about 5.5 million. That is an estimate; no book has been measured.
 
 ## Limits
 
