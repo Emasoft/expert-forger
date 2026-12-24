@@ -4,7 +4,7 @@ title: Keep tables, nested lists and code intact when reading HTML
 column: ai_review
 status: tasked
 created: 2026-12-23T12:30:21+0100
-updated: 2026-12-24T17:01:01+0100
+updated: 2026-12-24T17:17:17+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:30:21+0100
 priority: 2
-implementation-commits: [ea6cfff]
+implementation-commits: [ea6cfff, 901b0c4]
 ---
 
 # Keep tables, nested lists and code intact when reading HTML
@@ -44,3 +44,4 @@ inline mode inside cells, indent lists, longer fence for pre.
 ## Result
 
 ea6cfff: done with TRDD-A7HTYDVJ. Cells are one line, | in them is escaped, layout tables are read as their parts, lists keep numbers and depth, code gets a fence longer than any inside, and its language. Descriptions of pictures from three words on are kept.
+901b0c4, after the review: code with each line in a tag of its own keeps its lines.
