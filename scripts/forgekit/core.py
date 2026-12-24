@@ -288,12 +288,13 @@ def spelled(text):
                 yield f"{round(value / scale, 6):f}".rstrip("0").rstrip(".") or "0", AFTER.get(unit)
 
 
-def unproven(text, proof, counts=True, words=False):
+def unproven(text, proof, counts=True, words=False, versions=""):
     """Numbers of `text` that `proof` does not hold, or holds only with other units.
 
     A number that stands without a unit somewhere in `proof` passes with any unit: a table names the unit in its head.
     `counts=False` lets small numbers without a unit pass, for text that says how to work ("offer 3 options").
     `words=True` also takes "two" to "ten" without a unit for numbers. In prose they often count what the writer lists.
+    `versions` names the versions that the text is about. "17" may then stand in it, "17 ms" may not.
     """
     known = {}
     for n, unit, _ in measures(re.sub(rf"(?i)\ban? (?=(?:{UNIT})\b)", "1 ", proof)):
@@ -302,6 +303,8 @@ def unproven(text, proof, counts=True, words=False):
         known.setdefault(n, {None})
     for n, unit in spelled(proof):
         known.setdefault(n, set()).add(unit)
+    for n in numbers(versions) | {n for n, _, _ in measures(versions)}:
+        known.setdefault(n, set()).add("version")
     text = PLACE.sub(" ", text)
     lost = {n: n for n in numbers(text) if n not in known}
     for n, unit, word in measures(text):

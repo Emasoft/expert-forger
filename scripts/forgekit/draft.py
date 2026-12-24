@@ -3,8 +3,8 @@ import re
 import time
 from collections import defaultdict
 
-from .core import (ALONE, ANSWER, NAME, RUN, ForgeError, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, runs, short_hash, terms, unproven, weight, write_json, write_text)
-from .digest import CITE, IDENTIFIER, firm_ids, in_corpus, open_questions, paragraphs, standing, unconfirmed
+from .core import (ALONE, ANSWER, NAME, RUN, ForgeError, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, runs, short_hash, terms, weight, write_json, write_text)
+from .digest import CITE, IDENTIFIER, firm_ids, in_corpus, open_questions, paragraphs, standing, unconfirmed, unfounded_numbers
 
 TODO = "TODO-FORGE"
 MIN_COPY = 20  # words in a row that count as copying from a summarize-only source
@@ -307,7 +307,7 @@ def evidence_problem(section, body, atoms, own, version):
     if unknown:
         return f"unknown statements {' '.join(sorted(unknown))}"
     proof = " ".join(f"{atoms[i]['text']} {atoms[i]['quote']}" for i in ids)
-    extra = unproven(text, f"{proof}\n{version}", counts=bool(ids))  # how many options to offer is a choice, not a fact
+    extra = unfounded_numbers(text, atoms, ids, version, counts=bool(ids))  # how many options to offer is a choice, not a fact
     if extra:
         return f"numbers without evidence: {', '.join(extra)}"
     known = set(terms(proof))

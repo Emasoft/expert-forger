@@ -293,7 +293,7 @@ class DraftEvidence(Built):
     def test_unsupported_text_fails(self):
         a = f"<!-- a:{self.atom} -->"
         for line, why in (("`work_mem` applies per connection.", "no mark"), ("Wait 45 minutes. <!-- method -->", "numbers without evidence: 45"),
-                          (f"Wait 45 minutes. {a}", "numbers without evidence: 45"), (f"Keep 3 of them. {a}", "numbers without evidence: 3"), (f"Set `work_mem` for busy tables. {a}", "`work_mem` is not in the cited"),
+                          (f"Wait 45 minutes. {a}", "numbers without evidence: 45"), (f"Wait 17 minutes. {a}", "numbers without evidence: 17 min"), (f"Keep 3 of them. {a}", "numbers without evidence: 3"), (f"Set `work_mem` for busy tables. {a}", "`work_mem` is not in the cited"),
                           ("Tune it. <!-- a:a00000000 -->", "unknown statements a00000000"), (f"- Use 0.01. {a}\n- Restart often.", "no mark")):
             with self.subTest(line):
                 text, ok = self.write(line)
@@ -301,6 +301,7 @@ class DraftEvidence(Built):
                 self.assertIn(why, text)
         self.assertIn("needs statements", self.write("Ask first. <!-- method -->", "- Never restart. <!-- method -->")[0])
         self.assertNotIn("numbers", self.write("Offer at most 3 options. <!-- method -->")[0], "how many to offer is a choice, not a fact")
+        self.assertNotIn("numbers", self.write("Say that release 17 is covered. <!-- method -->")[0], "the plan names the version")
 
     def test_the_second_reader_decides_and_changed_text_is_read_again(self):
         self.write("Ask which tables bloat. <!-- method -->")

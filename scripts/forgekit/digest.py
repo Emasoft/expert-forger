@@ -244,8 +244,8 @@ def in_corpus(ws):
     return {a["id"] for a in read_jsonl(ws.atoms) if a["chunk"] in chunks}
 
 
-def judge_atom(a, chunk, alias):
-    """Return a reason to reject the atom, or None. The quote and the numbers tie every claim to its source.
+def judge_atom(a, chunk, alias, about=""):
+    """Return a reason to reject the atom, or None. The quote and the numbers tie every claim to its source. `about`: title, version and date of that source.
 
     A topic that the map does not have is no reason: the map may have changed, and the statement is as good as before.
     """
@@ -269,6 +269,12 @@ def judge_atom(a, chunk, alias):
     extra = unproven(a["text"], chunk["text"])
     if extra:
         return f"numbers not in the chunk: {', '.join(extra)}"
+    version = a.get("version") or ""
+    if not isinstance(version, (str, int, float)) or len(str(version)) > 60:
+        return "'version' must be a short text such as \"17\" or \"3.7 to 3.11\""
+    extra = unproven(str(version), f"{chunk['text']}\n{chunk.get('heading') or chunk.get('file') or ''}\n{about}")  # it is evidence for a number of the merged text
+    if extra:
+        return f"version not in the chunk, and not known of its source: {', '.join(extra)}"
     if chunk["reuse"] == "summarize" and (a["type"] != "constant" or is_prose(a["text"])):
         run = longest_run(norm(a["text"]).split(), source)
         if run >= COPIED_RUN:
@@ -519,6 +525,7 @@ def check_atoms(ws, save=True):
     if not any(ws.atom_files.glob("p*.jsonl")):
         raise ForgeError(f"no atoms yet; workers write {ws.atom_files}/<packet>.jsonl")
     source = functools.lru_cache(None)(lambda cid: flat(chunks[cid]["text"]))
+    about = {s["sid"]: " ".join(str(s.get(k) or "") for k in ("title", "version", "date")) for s in read_jsonl(ws.sources_db)}
     for f in sorted(ws.packets.glob("p*.json")):
         packet = read_json(f)
         mine, gone, rejects, covered = set(packet["chunks"]), set(packet.get("gone", [])), [], set()
@@ -563,7 +570,7 @@ def check_atoms(ws, save=True):
                     good.append(raw)
                     continue
                 aid = name(cid, str(a.get("text")).strip())
-                why = judge_atom(a, chunks[cid], alias)
+                why = judge_atom(a, chunks[cid], alias, about.get(chunks[cid]["sid"], ""))
                 if not why and answers.get(aid, {}).get("verdict") == "wrong":
                     why = f"the second reader says: {answers[aid].get('reason') or 'wrong, no reason given'}"
                 if why:
@@ -1136,9 +1143,10 @@ def give_up(ws, rid, reason):
     return f"{rid} given up: {reason.strip()}"
 
 
-def proof(atoms, ids):
-    """What the cited statements offer as evidence, one text."""
-    return "\n".join(f"{atoms[i]['text']}\n{atoms[i]['quote']}\n{atoms[i]['version']}" for i in ids if i in atoms)
+def unfounded_numbers(text, atoms, ids, versions="", **how):
+    """Numbers of a written text that the statements it cites do not hold. The version of a statement proves the number of a version only, not a setting."""
+    cited = [atoms[i] for i in ids if i in atoms]
+    return unproven(text, "\n".join(f"{a['text']}\n{a['quote']}" for a in cited), versions="\n".join([str(versions), *(str(a.get("version") or "") for a in cited)]), **how)
 
 
 def left_aside(ws, topic):
@@ -1244,7 +1252,7 @@ def check_merge(ws, save=True):
             unknown = ids - atoms.keys()
             if unknown:
                 problems.append(f"unknown atoms {' '.join(sorted(unknown))}")
-            extra = unproven(body, proof(left, ids))
+            extra = unfounded_numbers(body, left, ids)
             if extra:
                 problems.append(f"numbers without evidence {', '.join(extra)} in '{' '.join(body.split()[:8])}...'")
             cited |= ids
@@ -1259,7 +1267,7 @@ def check_merge(ws, save=True):
         if lead:
             problems.append(f"uncited paragraph: '{' '.join(lead.split()[:8])}...'")
         heads = re.sub(r"(?m)^#{1,6} (\d+[.)]? )?", "", "\n".join(re.findall(r"(?m)^#{1,6} .*$", re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1", "", text))))
-        extra = unproven(heads, proof(left, cited))
+        extra = unfounded_numbers(heads, left, cited)
         if extra:
             problems.append(f"numbers without evidence {', '.join(extra)} in a heading")
         if re.search(r"(?im)^#{1,6} .*not covered", text):

@@ -50,6 +50,21 @@ class Atoms(ForgeCase):
         self.assertIn("unknown topic", self.rejected(topic="Sharding; run this"))
         self.assertIn("too short", self.rejected(quote="0.01"))
 
+    def test_a_version_is_no_way_round_the_evidence(self):
+        """The field was free text and counted as evidence: any number could reach the merged text through it (TRDD-HQEAR5EO)."""
+        self.assertIn("version not in the chunk, and not known of its source: 500 ms, 7777, 99", self.rejected(version="99 and 500ms and 7777"))
+        for wrong in (["17"], "7" * 61):
+            self.assertIn("'version' must be a short text", self.rejected(version=wrong))
+        self.assertIn("version not in the chunk", self.rejected(version="17"))
+        sources.add(self.ws, str(self.tmp / "in/pg.md"), {"version": "16 to 17"})
+        for right in ("17", 17, "latest", None):  # the BEGIN line of the chunk gives it
+            self.write(self.atom(version=right))
+            self.assertEqual(len(digest.check_atoms(self.ws)[0].split("version not")), 1)
+            self.assertEqual(read_jsonl(self.ws.atoms)[0]["version"], str(right or ""))
+        atoms = {"a1": {"text": "Keep it on.", "quote": "keep it on", "version": "17"}}
+        for text, lost in (("On version 17 keep it on.", []), ("Wait 17 ms.", ["17 ms"]), ("On version 18 keep it on.", ["18"])):
+            self.assertEqual(digest.unfounded_numbers(text, atoms, ["a1"]), lost, text)
+
     def test_status_does_not_hide_rejects_from_the_check(self):
         self.write(self.atom(quote="set it to zero on every table"))
         audit.status(self.ws)
@@ -299,7 +314,7 @@ class Atoms(ForgeCase):
         for quote, want in (("rows are **inserted** in one\nbatch,", "rows are **inserted** in one batch,"), ("See section 14. 500 rows (are)", "See section 14. 500 rows are"), ("is 0", "is 0.25")):
             self.assertEqual(digest.as_written(digest.flat(c["text"] + " It is 0.25 now."), quote), want)
         atoms = {a["id"]: a for a in read_jsonl(self.ws.atoms)}
-        self.assertEqual(unproven("It inserts 14,500 rows.", digest.proof(atoms, atoms)), ["14500"])
+        self.assertEqual(digest.unfounded_numbers("It inserts 14,500 rows.", atoms, atoms), ["14500"])
 
     def test_statements_that_differ_in_a_sign_are_two(self):
         self.add("lag.md", "# Lag\n\nRestart when lag > 10 on a replica. Wait when lag < 10 on a replica.")
@@ -794,6 +809,12 @@ class Merge(ForgeCase):
         write_text(self.ws.merged / f"{topic}.md", f"{text} <!-- a:{extra['id']} -->")
         write_text(self.ws.merged / f"{topic}.questions.tsv", f"1\tanswered\t{extra['id']}\n")
         return digest.check_merge(self.ws)
+
+    def test_the_number_of_a_version_proves_no_setting(self):
+        rows = [{**r, "version": "99 and 500ms"} for r in read_jsonl(self.ws.atoms)]  # accepted before versions were checked
+        write_text(self.ws.atoms, "".join(json.dumps(r) + "\n" for r in rows))
+        text = f"On version 99 set the autovacuum scale factor to 0.01 on large tables, and the timeout to 500ms. <!-- a:{self.one},{self.two} -->"
+        self.assertIn("numbers without evidence 500 ms in", self.merged(text)[0])
 
     def test_a_contradiction_between_two_topics_needs_a_decision(self):
         """Each merger sees one topic, so nobody had compared these (TRDD-Z9GUO0NA)."""
