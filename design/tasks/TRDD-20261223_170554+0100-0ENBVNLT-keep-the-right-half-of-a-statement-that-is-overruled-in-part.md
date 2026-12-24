@@ -4,7 +4,7 @@ title: Keep the right half of a statement that is overruled in part
 column: todo
 status: tasked
 created: 2026-12-23T17:05:54+0100
-updated: 2026-12-23T17:05:54+0100
+updated: 2026-12-24T02:48:20+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -33,3 +33,7 @@ A verdict `partly`: the merger cites the statement for the half that stands and 
 ## Approval log
 
 - 2026-12-23T17:05:54+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+- 2026-12-24: a second real case, SQLite trial: "a composite index helps only when the query filters on a leading prefix of its columns" was dropped as overruled. A statement on sorting contradicts "only"; the rest is right and the expert now lacks it. Since TRDD-SXB62QZI a second reader checks each drop, but it accepts such a reason, because the contradiction is real.
