@@ -1,4 +1,5 @@
 """Shared fixtures: a temporary workspace and small documents built in memory."""
+import fnmatch
 import functools
 import json
 import os
@@ -25,7 +26,7 @@ MAP = ("topic\tpriority\ttitle\tquestions\n"
 # an old pass stand. So every test that runs a check also tests the list (TRDD-H3DMLHDZ).
 LAYERS = []  # for each watched function that runs now, the files opened so far
 LOGS = ("checks.jsonl", "made.json")  # the record itself
-ANSWERS = ("exam/answers-", "exam/grading", "exam/locked.json", "exam/not-blind.json", "exam/history.jsonl", "exam/scored.json", "exam/exam-cases.json")  # what a score was taken from, not what it is about
+ANSWERS = ("exam/answers-*.md", "exam/grading", "exam/locked.json", "exam/not-blind.json", "exam/history.jsonl", "exam/scored.json", "exam/exam-cases.json")  # what a score was taken from, not what it is about
 
 
 def note(event, args):
@@ -49,7 +50,7 @@ def watched(module, name, kind, *known):
             LAYERS.pop()
             raise
         inside = {p[len(str(ws.root)) + 1:] for p in LAYERS.pop() if p.startswith(f"{ws.root}/")}
-        lost = sorted(p for p in inside if "/.tmp-" not in f"/{p}" and not p.startswith((*LOGS, *known)))
+        lost = sorted(p for p in inside if "/.tmp-" not in f"/{p}" and not any(p.startswith(f"{one}/") or fnmatch.fnmatchcase(p, one) for one in (*LOGS, *known)))  # whole names: "draft" is not "draft-review.jsonl"
         assert not lost, f"{kind} opens files that forgekit/state.py does not name: {', '.join(lost)}"
         return out
 
@@ -70,10 +71,10 @@ def unwatched(function):
 
 
 state.content = unwatched(state.content)
-for place, function, one, more in ((digest, "check_atoms", "check-atoms", ()), (digest, "check_merge", "check-merge", ()), (draft, "check_draft", "check-draft", ("out/",)), (draft, "check_overlap", "check-overlap", ("out/",)),
-                                   (exam, "check", "exam-check", ()), (exam, "score", "exam-score", (*state.INPUTS["exam-check"], *ANSWERS)), (practice, "score", "exam-practice", ("exam/try-cases.json", "exam/results", "out/"))):
+for place, function, one, more in ((digest, "check_atoms", "check-atoms", ()), (digest, "check_merge", "check-merge", ()), (draft, "check_draft", "check-draft", ("out",)), (draft, "check_overlap", "check-overlap", ("out",)),
+                                   (exam, "check", "exam-check", ()), (exam, "score", "exam-score", (*state.INPUTS["exam-check"], *ANSWERS)), (practice, "score", "exam-practice", ("exam/try-cases.json", "exam/results", "out"))):
     watched(place, function, one, *state.INPUTS[one], *more)
-watched(audit, "audit", "AUDIT", *state.TOLD, "out/")
+watched(audit, "audit", "AUDIT", *state.TOLD, "out")
 
 
 class ForgeCase(unittest.TestCase):
