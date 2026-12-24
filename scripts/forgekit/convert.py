@@ -989,7 +989,8 @@ def encoding(name):
 def not_western(data):
     """Whether bytes are text in letters that Western European files do not hold: there a letter beyond ASCII stands alone, elsewhere they form whole words.
 
-    Tried on 7077 study documents written in 16 encodings: none of 2432 Western files was taken for another, and 3693 of 3697 others were found, nearly all of them Chinese.
+    Tried with the interface texts of macOS, 40 in a file, each language in its old encodings: 0 of 15697 files in 21 languages with Latin letters were taken for
+    another kind, and 9093 of 9096 in 11 others were found. With 3 texts in a file it was 29 of 209147, and 120560 of 121185.
     """
     high, words = len(re.findall(rb"[\x80-\xff]", data)), sum(len(r) for r in BYTES.findall(data) if len(set(r)) > len(r) // 2)
     return words > 0.2 * high and words > 0.05 * len(re.findall(rb"[A-Za-z]", data))
