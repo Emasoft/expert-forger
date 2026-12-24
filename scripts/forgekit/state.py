@@ -9,27 +9,30 @@ import re
 import time
 from pathlib import Path
 
-from .core import ForgeError, append_jsonl, read_json, read_jsonl, short_hash, write_json
+from .core import ForgeError, append_jsonl, output, read_json, read_jsonl, short_hash, write_json
 
 FOR_PEOPLE = ("README.md", "evals")  # parts of a plugin that its expert never reads
 HANDED_OUT = {"exam-score": "EXAM", "exam-practice": "PRACTICE"}  # results about the plugin as it was when the cases were handed out, not when the result came in
-INPUTS = {"check-atoms": ("chunks.jsonl", "map.tsv", "aliases.json", "atoms", "second-reading"),
-          "check-merge": ("atoms.jsonl", "map.tsv", "merged", "drop-review.jsonl", "across.tsv", "accepted.jsonl"),
-          "check-draft": ("atoms.jsonl", "map.tsv", "merged", "plan.json", "draft", "draft-review.jsonl"),
+CORPUS = ("brief.json", "map.tsv", "sources.jsonl", "chunks.jsonl")
+# Every file that a check opens in the workspace. tests/helper.py watches all tests and fails when one is missing here.
+# exam-score names the questions only: what their keys rest on is the matter of exam-check, and the answers are what the score was taken from.
+INPUTS = {"check-atoms": (*CORPUS, "aliases.json", "packets", "atoms", "atoms.jsonl", "second-reading", "rejected.jsonl", "given-up.jsonl", "scope.jsonl"),
+          "check-merge": (*CORPUS, "atoms.jsonl", "merged", "drop-review.jsonl", "across.tsv", "accepted.jsonl"),
+          "check-draft": (*CORPUS, "atoms.jsonl", "merged", "accepted.jsonl", "plan.json", "assembled.json", "draft", "draft-review.jsonl"),
           "check-overlap": ("sources.jsonl", "chunks.jsonl", "left-runs.jsonl"),
-          "exam-check": ("exam/questions.jsonl", "exam/field.jsonl", "exam/key-review.jsonl"),
+          "exam-check": (*CORPUS, "atoms.jsonl", "merged", "exam/questions.jsonl", "exam/field.jsonl", "exam/no-field.txt", "exam/key-review.jsonl", "exam/key"),
           "exam-score": ("exam/questions.jsonl", "exam/field.jsonl"),
           "exam-practice": ("exam/practice.jsonl",)}
-OF_PLUGIN = ("validate", "check-overlap", "skill-scanner", "steering")
-TOLD = ("AUDIT.md", "exam/history.jsonl", "exam/harmless.json", "loops.json", "accepted.jsonl", "given-up.jsonl", "ceilings.jsonl", "scope.jsonl")  # what the audit repeats, besides the corpus and the results
+OF_PLUGIN = ("validate", "check-draft", "check-overlap", "skill-scanner", "steering")  # these look at the plugin too, without AUDIT.md and the exam cases, which `audit` adds after them
+TOLD = (*CORPUS, "AUDIT.md", "ingest-report.jsonl", "left-runs.jsonl", "aliases.json", "packets", "atoms.jsonl", "merged", "across.tsv", "accepted.jsonl", "rejected.jsonl", "given-up.jsonl", "ceilings.jsonl", "scope.jsonl",
+        "loops.json", "exam/questions.jsonl", "exam/field.jsonl", "exam/no-field.txt", "exam/history.jsonl", "exam/harmless.json", "exam/scored.json", "exam/locked.json")  # what the audit repeats, besides the results
 
 
 def content(*places, aside=()):
-    """One hash for the names and the contents of files and folders. What is missing counts too. `aside`: names in the top folder to leave out; `evals` anywhere."""
+    """One hash for the names and the contents of files and folders. An empty folder is like none. `aside`: names in the top folder to leave out; `evals` anywhere."""
     total = hashlib.sha256()
     for n, place in enumerate(map(Path, places)):
-        files = sorted(p for p in place.rglob("*") if p.is_file()) if place.is_dir() else [place]
-        for p in files:
+        for p in [place] if place.is_file() else sorted(p for p in place.rglob("*") if p.is_file()):
             inside = p.relative_to(place).parts
             if p.name == ".DS_Store" or inside and inside[0] in aside or "evals" in aside and "evals" in inside:
                 continue
@@ -37,7 +40,7 @@ def content(*places, aside=()):
             try:
                 total.update(hashlib.sha256(p.read_bytes()).digest())
             except OSError:
-                total.update(b"missing or closed")
+                total.update(b"closed")
     return total.hexdigest()[:16]
 
 
@@ -55,13 +58,19 @@ def looked_at(ws, check, state, handed=False):
     return f"{state('evals')}-{own}" if kind in OF_PLUGIN else own
 
 
-def states_of(plugin):
+def states_of(ws, plugin):
+    """The hash of a plugin, or of the one that this run makes."""
+    if not plugin:
+        try:
+            plugin = output(ws)
+        except ForgeError:  # there is none yet
+            pass
     return functools.lru_cache(None)(lambda *aside: plugin_state(plugin, *aside) if plugin else "none")
 
 
 def log_check(ws, name, code, detail, plugin=None):
     """AUDIT.md is generated from this log, so no result can be claimed that was not measured."""
-    append_jsonl(ws.checks, {"check": name, "exit": code, "detail": detail, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "of": looked_at(ws, name, states_of(plugin), handed=True)})
+    append_jsonl(ws.checks, {"check": name, "exit": code, "detail": detail, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "of": looked_at(ws, name, states_of(ws, plugin), handed=True)})
     return code
 
 
@@ -80,7 +89,7 @@ def checked(ws, name, check, lines=1, plugin=None):
 
 def results(ws, plugin):
     """{check: its last result about the files as they are now}. If there is none, the last one of all; `stale` says why it does not count."""
-    rows, state, out = {}, states_of(plugin), {}
+    rows, state, out = {}, states_of(ws, plugin), {}
     for row in read_jsonl(ws.checks):
         rows.setdefault(row["check"].split(" ")[0], []).append(row)
     for kind, said in rows.items():

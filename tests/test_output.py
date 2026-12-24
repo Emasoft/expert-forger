@@ -6,14 +6,13 @@ import os
 import re
 import shlex
 import shutil
-import time
 import unittest
 import unittest.mock
 from pathlib import Path
 
 from helper import ROOT, ForgeCase
 
-from forgekit import audit, cli, digest, draft, exam, practice, sources, validate
+from forgekit import audit, cli, digest, draft, exam, practice, sources, state, validate
 from forgekit.core import ForgeError, append_jsonl, frontmatter, norm, read_jsonl, write_json, write_text
 from forgekit.state import log_check
 
@@ -581,6 +580,27 @@ class Record(ExamCase):
                 write_text(path, text)
                 self.assertNotIn("STALE", self.audited(), "it is again what was checked")
                 self.assertEqual(self.open(), [])
+
+    def test_every_file_that_a_check_opens_can_end_its_result(self):
+        """The list was written by hand, and an old pass outlived a change of the files that it left out. helper.py tests that the list is complete."""
+        self.complete()
+        for kind, names in {**state.INPUTS, "exam-practice": ()}.items():
+            for name in names:
+                path = self.ws.root / name
+                path = next((p for p in sorted(path.rglob("*")) if p.is_file()), path / "new.txt") if path.is_dir() or name == "exam/key" else path
+                before = path.read_bytes() if path.exists() else None
+                write_text(path, (before or b"").decode() + "\n")
+                self.assertTrue(state.results(self.ws, self.out)[kind].get("stale"), f"{kind}: {name}")
+                path.unlink() if before is None else path.write_bytes(before)
+                self.assertFalse(state.results(self.ws, self.out)[kind].get("stale"), f"{kind}: {name}")
+
+    def test_a_source_that_is_given_up_later_reaches_the_audit(self):
+        """The check ran again with the same words, and status called the audit done without the new gap."""
+        self.complete()
+        self.cli("skip", "https://example.org/book", "no text in it")
+        self.cli("check-plugin")
+        self.assertIn("AUDIT", self.open())
+        self.assertIn("- Source skipped: https://example.org/book: no text in it", self.audited())
 
     def test_the_plugin_follows_the_merged_text_and_the_plan(self):
         """A touched file made the draft stage look newer than the merge, and nothing looked at the plan (TRDD-OOA1EYA0)."""

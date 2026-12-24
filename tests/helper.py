@@ -1,5 +1,7 @@
 """Shared fixtures: a temporary workspace and small documents built in memory."""
+import functools
 import json
+import os
 import re
 import sys
 import tempfile
@@ -11,12 +13,67 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from forgekit import digest, ingest, sources  # noqa: E402
+from forgekit import audit, digest, draft, exam, ingest, practice, sources, state  # noqa: E402
 from forgekit.core import Workspace, read_jsonl, write_text  # noqa: E402
 
 MAP = ("topic\tpriority\ttitle\tquestions\n"
        "vacuum\tcore\tVacuum tuning\tWhen must autovacuum be tuned?\n"
        "indexes\tcommon\tIndex choice\tWhich index fits a sparse predicate?\n")
+
+
+# A result counts until a file changes that state.INPUTS names for its check. A file that a check opens and the list does not name would let
+# an old pass stand. So every test that runs a check also tests the list (TRDD-H3DMLHDZ).
+LAYERS = []  # for each watched function that runs now, the files opened so far
+LOGS = ("checks.jsonl", "made.json")  # the record itself
+ANSWERS = ("exam/answers-", "exam/grading", "exam/locked.json", "exam/not-blind.json", "exam/history.jsonl", "exam/scored.json", "exam/exam-cases.json")  # what a score was taken from, not what it is about
+
+
+def note(event, args):
+    if LAYERS and event == "open" and isinstance(args[0], (str, os.PathLike)) and not set("wax+") & set(args[1] or "r"):
+        for layer in LAYERS:
+            layer.add(os.fspath(args[0]))
+
+
+sys.addaudithook(note)
+
+
+def watched(module, name, kind, *known):
+    check = getattr(module, name)
+
+    @functools.wraps(check)
+    def run(ws, *args, **more):
+        LAYERS.append(set())
+        try:
+            out = check(ws, *args, **more)
+        except BaseException:
+            LAYERS.pop()
+            raise
+        inside = {p[len(str(ws.root)) + 1:] for p in LAYERS.pop() if p.startswith(f"{ws.root}/")}
+        lost = sorted(p for p in inside if "/.tmp-" not in f"/{p}" and not p.startswith((*LOGS, *known)))
+        assert not lost, f"{kind} opens files that forgekit/state.py does not name: {', '.join(lost)}"
+        return out
+
+    setattr(module, name, run)
+
+
+def unwatched(function):
+    """What the record opens to compare contents is no reading of the check."""
+    @functools.wraps(function)
+    def run(*args, **more):
+        held, LAYERS[:] = LAYERS[:], []
+        try:
+            return function(*args, **more)
+        finally:
+            LAYERS[:] = held
+
+    return run
+
+
+state.content = unwatched(state.content)
+for place, function, one, more in ((digest, "check_atoms", "check-atoms", ()), (digest, "check_merge", "check-merge", ()), (draft, "check_draft", "check-draft", ("out/",)), (draft, "check_overlap", "check-overlap", ("out/",)),
+                                   (exam, "check", "exam-check", ()), (exam, "score", "exam-score", (*state.INPUTS["exam-check"], *ANSWERS)), (practice, "score", "exam-practice", ("exam/try-cases.json", "exam/results", "out/"))):
+    watched(place, function, one, *state.INPUTS[one], *more)
+watched(audit, "audit", "AUDIT", *state.TOLD, "out/")
 
 
 class ForgeCase(unittest.TestCase):
