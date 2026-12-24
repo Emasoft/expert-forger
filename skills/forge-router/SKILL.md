@@ -32,7 +32,7 @@ The goal: the expert passes questions it has not seen, and beats the same model 
 | DRAFT | `forge-draft` |
 | CHECK, EXAM, AUDIT | `forge-verify` |
 
-A plugin that was not forged here can be checked and examined on its field, but not on its sources, which are not at hand: `forge-verify`, part 6. For the checks alone: `expert-forge validate <path> --strict`. To improve a forged expert, add sources or fix the weak topics the exam names; finished packets are not digested again.
+A plugin that was not forged here can be checked and examined on its field, but not on its sources, which are not at hand: `forge-verify`, part 6. For the checks alone: `expert-forge scan <path>`. To improve a forged expert, add sources or fix the weak topics the exam names; finished packets are not digested again.
 
 ## Before spending
 `expert-forge packets` prints the tokens that the rest of the run is expected to use: about 3.5 million even for a small corpus, and about 22 for each token of text, more when the text is dense. Tell the user this number, the topics and the packets, and get a yes if you can ask. If the user names a limit, record it before the workers start: `expert-forge ceiling 5000000 "set by the user"`. `packets` and `status` then hold the run when the estimate is higher. Never raise it without the user's yes. It limits the estimate, not the real use, so report the real use when you can see it. To spend less, use `scope`, not a smaller share of each book.

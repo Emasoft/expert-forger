@@ -52,6 +52,7 @@ def build():
     cmd("check-draft", "tie the text of the agent and the skills to statements")
     cmd("check-plugin", "run every check on the plugin", ("plugin", {"nargs": "?"}))
     cmd("validate", "validate any plugin, no workspace needed", ("plugin", {}), ("--strict", {"action": "store_true"}))
+    cmd("scan", "validate any plugin strictly and run the skill scanner on it, no workspace needed", ("plugin", {}))
     cmd("exam-source", "store an official page that holds keys for the exam and is not in the corpus", ("target", {}), meta=True)
     cmd("exam-check", "verify the exam questions", ("--no-field", {"metavar": "REASON", "help": "examine without questions from the map alone; the audit says why"}))
     cmd("exam-sheet", "write the questions without the answers", ("--harmless", {"metavar": "REASON", "help": "let a worker act on a plugin from elsewhere although it holds passages that look like orders; the audit repeats the reason"}))
@@ -79,6 +80,8 @@ def run(a):
         return sources.discover_github(a.terms, a.limit), True
     if c == "validate":
         return validate.validate(a.plugin, a.strict)
+    if c == "scan":
+        return audit.scan(a.plugin)
     ws = find_workspace(a.workspace)
 
     def logged(name, check):

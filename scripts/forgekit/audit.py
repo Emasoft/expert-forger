@@ -16,38 +16,58 @@ from .sources import UNKNOWN
 from .validate import validate
 
 MAX_LOOPS = 3
+SEVERITY = ("critical", "high", "medium", "low", "info")
 
 
-def scan_skills(plugin):
-    """Cisco skill-scanner, local analyzers only: nothing leaves this machine."""
+def scanned(plugin):
+    """(exit code or why there is none, summary, findings) of Cisco skill-scanner, local analyzers only: nothing leaves this machine."""
     exe = shutil.which("skill-scanner")
     if not exe:
-        return "UNAVAILABLE", "skill-scanner is not installed (uv tool install cisco-ai-skill-scanner)"
+        return "UNAVAILABLE", "skill-scanner is not installed (uv tool install cisco-ai-skill-scanner)", []
     if not (plugin / "skills").is_dir():
-        return "SKIPPED", "no skills"
+        return "SKIPPED", "no skills", []
     try:
         r = subprocess.run([exe, "scan-all", str(plugin / "skills"), "--format", "json", "--fail-on-severity", "high"],  # ubs:ignore fixed program name
                            capture_output=True, text=True, timeout=300)
     except subprocess.TimeoutExpired:
-        return "TIMEOUT", "no answer in 300 s"
-    found = Counter()
+        return "TIMEOUT", "no answer in 300 s", []
+    found = []
 
-    def walk(node):
+    def walk(node, skill=""):
         if isinstance(node, dict):
+            skill = node.get("skill_name") or skill
             if isinstance(node.get("severity"), str) and ("rule_id" in node or "category" in node):
-                found[node["severity"].lower()] += 1
+                found.append({**node, "skill": skill, "severity": node["severity"].lower()})
             for v in node.values():
-                walk(v)
+                walk(v, skill)
         elif isinstance(node, list):
             for v in node:
-                walk(v)
+                walk(v, skill)
 
     start = r.stdout.find("{")
     try:
         walk(json.loads(r.stdout[start:]) if start >= 0 else {})
     except ValueError:
-        return r.returncode or "NO RESULT", (r.stdout + r.stderr).strip()[-200:]
-    return r.returncode, ", ".join(f"{k} {n}" for k, n in found.most_common()) or "no findings"
+        return r.returncode or "NO RESULT", (r.stdout + r.stderr).strip()[-200:], []
+    return r.returncode, ", ".join(f"{k} {n}" for k, n in Counter(f["severity"] for f in found).most_common()) or "no findings", found
+
+
+def scan_skills(plugin):
+    return scanned(plugin)[:2]
+
+
+def scan(target):
+    """Every check that needs no workspace, in one command: a permission rule covers one command, not what a model strings together."""
+    plugin = Path(target).expanduser().resolve()
+    text, ok = validate(plugin, strict=True)
+    code, detail, found = scanned(plugin)
+    lines = [text, f"skill-scanner: {code}: {detail}"]
+    for f in sorted(found, key=lambda f: SEVERITY.index(f["severity"]) if f["severity"] in SEVERITY else len(SEVERITY)):
+        place = f"skills/{f['skill']}/{f.get('file_path') or ''}" + (f":{f['line_number']}" if f.get("line_number") else "")
+        lines.append(f"{f['severity'].upper()} {place}: {f.get('title') or f.get('rule_id')}" + (f", at '{' '.join(str(f['snippet']).split())[:200]}'" if f.get("snippet") else "") + f". Remedy: {f.get('remediation') or 'none given'}")
+    ok = ok and code in (0, "UNAVAILABLE", "SKIPPED")
+    lines.append(("PASSED" if ok else "NOT PASSED") + ("" if code in (0, 1) else f", and the skill scanner gave no result: {detail}"))
+    return "\n".join(lines), ok
 
 
 def output(ws, given=None):

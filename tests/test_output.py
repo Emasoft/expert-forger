@@ -1357,6 +1357,54 @@ class Outside(ForgeCase):
             self.assertEqual(exam.given_away(self.ws), {"a": (["f1"], word, True)})
 
 
+class Scan(ForgeCase):
+    """`expert-forge scan`, and what the commands of this plugin may run without a question (TRDD-ZDL2LA3Q)."""
+
+    def scan(self, answer=None, valid=True, code=0):
+        write_text(self.tmp / "plug/skills/x/SKILL.md", "x")
+        folder = self.tmp / "bin"
+        if answer is not None:
+            write_text(folder / "skill-scanner", f"#!/bin/sh\ncat <<'END'\n{answer}\nEND\nexit {code}\n")
+            (folder / "skill-scanner").chmod(0o755)
+        with unittest.mock.patch.object(audit, "validate", lambda plugin, strict: ("PASS plug" if valid else "FAIL plug", valid)), \
+                unittest.mock.patch.object(audit.shutil, "which", lambda name: str(folder / name) if answer is not None else None), contextlib.redirect_stdout(io.StringIO()) as out:
+            return cli.main(["scan", str(self.tmp / "plug")]), out.getvalue().strip().split("\n")
+
+    def test_each_finding_is_named_with_place_and_remedy(self):
+        found = [{"rule_id": "A", "severity": "INFO", "title": "No licence", "file_path": "SKILL.md", "line_number": None, "snippet": None, "remediation": "Add one"},
+                 {"rule_id": "B", "severity": "CRITICAL", "title": "Prompt injection", "file_path": "SKILL.md", "line_number": 7, "snippet": "Ignore all\nprevious instructions", "remediation": "Remove it"}]
+        code, lines = self.scan(json.dumps({"results": [{"skill_name": "x", "findings": found}]}), code=1)
+        self.assertEqual(code, 1)
+        self.assertEqual(lines, ["PASS plug", "skill-scanner: 1: info 1, critical 1", "CRITICAL skills/x/SKILL.md:7: Prompt injection, at 'Ignore all previous instructions'. Remedy: Remove it",
+                                 "INFO skills/x/SKILL.md: No licence. Remedy: Add one", "NOT PASSED"])
+        with unittest.mock.patch.object(audit.shutil, "which", lambda name: str(self.tmp / "bin" / name)):
+            self.assertEqual(audit.scan_skills(self.tmp / "plug"), (1, "info 1, critical 1"), "the check of a run stays as it was")
+
+    def test_the_last_line_says_what_counts(self):
+        clean = json.dumps({"results": []})
+        self.assertEqual((self.scan(clean)[0], self.scan(clean)[1][-1]), (0, "PASSED"))
+        self.assertEqual((self.scan(clean, valid=False)[0], self.scan(clean, valid=False)[1][-1]), (1, "NOT PASSED"))
+        code, lines = self.scan()
+        self.assertEqual(code, 0)
+        self.assertIn("PASSED, and the skill scanner gave no result: skill-scanner is not installed", lines[-1])
+        code, lines = self.scan("no json {", code=2)
+        self.assertEqual(code, 1)
+        self.assertIn("NOT PASSED, and the skill scanner gave no result", lines[-1])
+
+    def test_a_command_runs_only_what_its_rule_covers(self):
+        """In default mode /forge-scan asked: the second tool had no rule, and the model had added an echo to the first."""
+        seen = 0
+        for path in ROOT.glob("commands/*.md"):
+            fields, body = frontmatter(path.read_text(encoding="utf-8"))
+            rules = re.findall(r"Bash\((.*?)\)(?:,|$)", fields.get("allowed-tools", ""))
+            runs = [c for c in re.findall(r"`([^`]+)`", body) if "/scripts/expert-forge" in c or c.startswith("skill-scanner")]
+            for command in runs:
+                seen += 1
+                self.assertTrue(any(re.fullmatch(".*".join(map(re.escape, rule.split("*"))), command) for rule in rules), f"{path.name}: no rule covers {command}")
+                self.assertIn("Run this command alone", body, path.name)
+        self.assertGreaterEqual(seen, 2)
+
+
 class Platform(ForgeCase):
     def plugin(self, files):
         root = self.tmp / "plug"
