@@ -718,7 +718,8 @@ class Unspaced(ForgeCase):
         self.assertEqual(opening("One two three-four five six seven eight nine ten", 8), "One two three-four five six seven eight")
 
     def test_prose_of_any_language_is_held_to_the_copy_limit(self):
-        for text, want in (("Ein partieller Index eignet sich für seltene Werte, weil er nur die passenden Zeilen speichert.", True), (self.ZH, True), ("max_connections 100 work_mem 4MB wal_buffers 16MB", False),
+        for text, want in (("Ein partieller Index eignet sich für seltene Werte, weil er nur die passenden Zeilen speichert.", True), (self.ZH, True), ("Un index partiel convient aux valeurs rares, parce qu'il ne contient que les lignes utiles.", True),
+                           ("Частичный индекс подходит для редких значений, потому что хранит только нужные строки.", True), ("PRAGMA incremental_vacuum(100) reclaims up to 100 pages.", True), ("btree hash gist spgist gin brin bloom rum hnsw ivfflat rtree bitmap skiplist zorder", False), ("max_connections 100 work_mem 4MB wal_buffers 16MB", False),
                            ("SQLITE_BUSY SQLITE_LOCKED SQLITE_FULL SQLITE_IOERR", False)):
             self.assertEqual(digest.is_prose(text), want, text)
 

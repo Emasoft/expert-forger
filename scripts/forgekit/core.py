@@ -309,6 +309,12 @@ STOP = set("the a an of to in is are be and or for on with by it as at from that
            "will not no do does if when then than into its their your you use used using".split())
 
 
+# Small words of other languages, only to tell sentences from names and values. Words that are common in code too, such as "do" and "es", are left out.
+SMALL = STOP | set("der die das und ist ein eine einer nicht mit für von zu den dem im auf sich werden wird weil nur er sie als auch nach bei aus wenn oder zum zur le les des et est un une pas pour dans que qui sur "
+                   "avec par au aux du il elle sont cette plus el los las una por para con del como más pero sus muy il lo gli di che è non per sono della nel più uno os um uma não com em mais foi het een van niet met te dat "
+                   "och att det som inte är på av til ikke og på jest nie się na że oraz jak dla".split())
+
+
 # On every sheet for a second reader: far from its instructions a reader took the form of another review.
 ANSWER = "Write one line for each block: {\"block\":\"<id>\",\"verdict\":\"ok\"} or {\"block\":\"<id>\",\"verdict\":\"wrong\",\"reason\":\"...\"}"
 
