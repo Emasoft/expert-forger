@@ -59,7 +59,7 @@ expert-forge check-merge
 ```
 Send the complaints of a failed topic back to a merger with the same paths. High-value statements dropped for a reason other than duplication deserve your look: grep their ids in `atoms.jsonl`. Read each `note`: `kept beside` gives the merger's reason for keeping a community statement next to a firm one. If both cannot be followed at the same time, send the topic back. `shown as confirmed` names community statements cited beside a firm one without a verdict: compare the texts.
 
-The mergers also say which questions of the map stay open. `status` goes back to SOURCES while a core question is open: search for exactly what is missing (skill `forge-source`), digest it, merge that topic again. Count each round with `expert-forge bump SOURCES`. If no source exists, `expert-forge accept vacuum 2 "no source gives a threshold"`. Open questions go into the expert's limits and into the audit.
+The mergers also say which questions of the map stay open, or are answered only in part. `status` goes back to SOURCES while a core question is not answered in full: search for exactly what is missing (skill `forge-source`), digest it, merge that topic again. Count each round with `expert-forge bump SOURCES`. If no source exists, `expert-forge accept vacuum 2 "no source gives a threshold"`. Open questions go into the expert's limits and into the audit.
 
 The mergers see one topic each, so contradictions between topics are yours to find: the same command, lock, limit or default described differently in two files. Fix the lower-ranked passage, or drop its id with `overruled by <id>`.
 

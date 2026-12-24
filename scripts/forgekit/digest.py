@@ -724,12 +724,13 @@ def questions(row):
 
 
 def answers(ws, topic):
-    """{number: (status, detail)} as the merger wrote them: `1<tab>answered<tab>ids` or `2<tab>open<tab>what is missing`."""
+    """{number: (status, ids, what is missing)} as the merger wrote them: `1<tab>answered<tab>ids`, `2<tab>part<tab>ids<tab>missing` or `3<tab>open<tab>missing`."""
     path, out = ws.merged / f"{topic}.questions.tsv", {}
     for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
         cells = [c.strip() for c in line.split("\t")]
         if len(cells) >= 2 and cells[0].isdigit():
-            out[int(cells[0])] = (cells[1], cells[2] if len(cells) > 2 else "")
+            second, third = [*cells[2:4], "", ""][:2]
+            out[int(cells[0])] = (cells[1], "", second) if cells[1] == "open" else (cells[1], second, third)
     return out
 
 
@@ -737,19 +738,19 @@ def question_problems(ws, topic, cited):
     row = next((t for t in read_map(ws) if t["topic"] == topic), None)
     given, out = answers(ws, topic), []
     for n, q in enumerate(questions(row) if row else [], 1):
-        status, detail = given.get(n, ("", ""))
-        ids = {i for i in re.split(r"[,\s]+", detail) if i}
-        if status == "answered" and (not ids or ids - cited):
-            out.append(f"question {n} is called answered, but {' '.join(sorted(ids - cited)) or 'no statement'} is not cited in the file")
-        elif status == "open" and not detail:
-            out.append(f"question {n} is open: say what is missing")
-        elif status not in ("answered", "open"):
+        status, evidence, lacks = given.get(n, ("", "", ""))
+        ids = {i for i in re.split(r"[,\s]+", evidence) if i}
+        if status in ("answered", "part") and (not ids or ids - cited):
+            out.append(f"question {n} is called {'answered' if status == 'answered' else 'answered in part'}, but {' '.join(sorted(ids - cited)) or 'no statement'} is not cited in the file")
+        elif status in ("part", "open") and not lacks:
+            out.append(f"question {n} is {'open' if status == 'open' else 'answered in part'}: say what is missing")
+        elif status not in ("answered", "part", "open"):
             out.append(f"question {n} has no verdict in {topic}.questions.tsv: '{q}'")
     return out
 
 
 def open_questions(ws):
-    """Map questions that the digested knowledge does not answer. A topic that still waits for its merge is not judged."""
+    """Map questions that the digested knowledge answers not at all, or only in part. A topic that still waits for its merge is not judged."""
     known = {a["topic"] for a in read_jsonl(ws.atoms)}
     if not known:
         return []
@@ -758,9 +759,9 @@ def open_questions(ws):
     for t in read_map(ws):
         given = answers(ws, t["topic"])
         for n, q in enumerate(questions(t), 1):
-            status, detail = given.get(n, ("", "")) if t["topic"] in known else ("open", "no source says anything about this topic")
-            if status == "open":
-                out.append({"topic": t["topic"], "priority": t["priority"], "n": n, "question": q, "missing": detail, "accepted": accepted.get((t["topic"], n), "")})
+            status, _, lacks = given.get(n, ("", "", "")) if t["topic"] in known else ("open", "", "no source says anything about this topic")
+            if status in ("open", "part"):
+                out.append({"topic": t["topic"], "priority": t["priority"], "n": n, "question": q, "part": status == "part", "missing": lacks, "accepted": accepted.get((t["topic"], n), "")})
     return out
 
 

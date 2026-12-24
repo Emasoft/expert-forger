@@ -42,7 +42,8 @@ Each id is either cited in the file or listed in the tsv, one per line: id, tab,
 ## Answer the questions
 The packet header numbers the questions an expert must answer. Write one line for each in `<topic>.questions.tsv`:
 - `1<tab>answered<tab>a1b2c3d4,a5b6c7d8`: the file answers it fully, with these statements, all cited there.
-- `2<tab>open<tab>no default for the cost limit, no way to measure index bloat`: say what is missing. A partial answer is open. An honest "open" sends someone to find a source; a false "answered" ends in the expert.
+- `2<tab>part<tab>a1b2c3d4<tab>no default for the cost limit, no way to measure index bloat`: the file answers a part of it that a user can act on, with these statements. Then only what is missing, not what is covered: the expert reads it.
+- `3<tab>open<tab>nothing on replicas`: the file answers no useful part of it. The expert will refuse this question. An honest "part" or "open" sends someone to find a source; a false "answered" ends in the expert.
 
 If you are given the script's complaints, fix those points only.
 

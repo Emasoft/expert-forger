@@ -151,13 +151,18 @@ def rendered(ws, plan):
               for rel in [f"agents/{plan['name']}.md", *(f"skills/{s['name']}/SKILL.md" for s in plan.get("skills", []))]}
 
     def merged(topic):
-        gaps = [q["question"] for q in lacking if q["topic"] == topic]
+        gaps = [q for q in lacking if q["topic"] == topic]
         text = with_standing((ws.merged / f"{topic}.md").read_text(encoding="utf-8"), weak, firm)
-        return text + ("\n## Not covered\nThe sources do not answer:\n" + "".join(f"- {q}\n" for q in gaps) if gaps else "")
+        none, part = [f"- {q['question']}\n" for q in gaps if not q["part"]], [f"- {q['question']} Missing: {q['missing']}\n" for q in gaps if q["part"]]
+        return (text + ("\n## Not covered\n" if gaps else "") + ("The sources do not answer:\n" + "".join(none) if none else "")
+                + ("\n" if none and part else "") + ("Answered above only in part:\n" + "".join(part) if part else ""))
 
     out = {f"skills/{s['name']}/references/{t}.md": merged(t) for s in plan.get("skills", []) for t in s["topics"]}
     inline = "\n".join(merged(t) for t in plan.get("agent_topics", []))
-    limits = ["- Its sources do not answer these questions. Say so instead of guessing: " + " ".join(q["question"] for q in lacking)] if lacking else []
+    none = [q["question"] for q in lacking if not q["part"]]
+    limits = ["- Its sources do not answer these questions. Say so instead of guessing: " + " ".join(none)] if none else []
+    if len(none) < len(lacking):  # a refusal would hide what the references do say
+        limits.append("- Its knowledge answers some questions only in part. Give that part, and say what is missing: \"Not covered\", at the end of each topic, names it.")
     texts = {rel: strip_marks(text, weak) for rel, text in drafts.items()}
     if any(UNCONFIRMED in t or ALL_UNCONFIRMED in t for t in [*out.values(), inline, *texts.values()]):
         limits.append(UNCONFIRMED_LIMIT)

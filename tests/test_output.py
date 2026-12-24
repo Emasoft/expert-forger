@@ -316,6 +316,20 @@ class DraftEvidence(Built):
         self.assertIn("(not repeated: its source allows no copy)", said)
         self.assertTrue(draft.check_overlap(self.ws, self.out)[1])
 
+    def test_a_question_answered_in_part_is_not_refused(self):
+        """The expert was told to refuse nine questions whose main part its references answered (TRDD-TCXE41SY)."""
+        self.finish()
+        write_text(self.ws.merged / "vacuum.questions.tsv", f"1\tpart\t{self.atom}\tno threshold for small tables\n")
+        draft.assemble(self.ws, False)
+        agent, ref = (self.out / "agents/pg-expert.md").read_text(), (self.out / "skills/tune-vacuum/references/vacuum.md").read_text()
+        self.assertNotIn("When must autovacuum be tuned?", agent)
+        self.assertIn("answers some questions only in part. Give that part", agent)
+        self.assertIn("Which index fits a sparse predicate?", agent, "a topic without any source is still refused")
+        self.assertIn("## Not covered\nAnswered above only in part:\n- When must autovacuum be tuned? Missing: no threshold for small tables", ref)
+        self.assertTrue(draft.check_draft(self.ws)[1])
+        audit.audit(self.ws, self.out)
+        self.assertIn("Question answered in part (core): When must autovacuum be tuned? Missing: no threshold", (self.out / "AUDIT.md").read_text())
+
     def test_names_without_backticks_need_evidence(self):
         self.assertIn("`work_mem` is not in the cited", self.write(f"Set work_mem for busy tables. <!-- a:{self.atom} -->")[0])
 

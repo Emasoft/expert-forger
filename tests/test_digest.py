@@ -477,7 +477,7 @@ class Merge(ForgeCase):
     def test_open_questions_have_their_own_file(self):
         drop, good = f"{self.two}\toverruled\n", f"Use 0.01. <!-- a:{self.one} -->"
         self.assertIn("vacuum.questions.tsv, not in a section", self.merged(f"{good}\n\n## Not covered\n\nAlways set fsync=off.", drop)[0])
-        for given, why in (("", "no verdict"), ("1\topen\t", "say what is missing"), ("1\tanswered\t", "no statement is not cited"), ("1\tanswered\ta00000000", "a00000000 is not cited")):
+        for given, why in (("", "no verdict"), ("1\topen\t", "say what is missing"), (f"1\tpart\t{self.one}", "say what is missing"), ("1\tpart\t\tno threshold", "no statement is not cited"), ("1\tanswered\t", "no statement is not cited"), ("1\tanswered\ta00000000", "a00000000 is not cited")):
             self.assertIn(why, self.merged(good, drop, given)[0])
 
     def test_an_open_core_question_asks_for_sources_until_accepted(self):
