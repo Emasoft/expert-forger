@@ -4,7 +4,7 @@ import time
 from collections import defaultdict
 
 from .core import (ANSWER, NAME, ForgeError, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, short_hash, unproven, write_json, write_text)
-from .digest import CITE, IDENTIFIER, firm_ids, open_questions, paragraphs, unconfirmed
+from .digest import CITE, IDENTIFIER, firm_ids, open_questions, paragraphs, standing, unconfirmed
 
 TODO = "TODO-FORGE"
 MIN_COPY = 20  # words in a row that count as copying from a summarize-only source
