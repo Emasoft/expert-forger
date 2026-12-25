@@ -2,15 +2,24 @@
 
 A Claude Code plugin whose agent forges other plugins: each one an expert agent in a field, built from books, PDFs, documentation, existing skills and agents (on this machine or on GitHub), and examined before it is handed over.
 
-## Use
+## Installation
 
-```bash
-claude --plugin-dir ./expert-forger
+In Claude Code:
+
+```text
+/plugin marketplace add Emasoft/emasoft-plugins
+/plugin install expert-forger@emasoft-plugins
 ```
 
-```
+To try a copy of this repository without installing it: `claude --plugin-dir ./expert-forger`.
+
+## Usage
+
+```text
 /expert-forger:forge PostgreSQL performance, from ~/Books/pg-internals.pdf and the postgres skills on my machine
 ```
+
+A forge costs millions of tokens, see [Cost](#cost). The forger tells you what it expects before the workers start.
 
 Other commands: `/expert-forger:forge-status`, `/expert-forger:forge-audit [plugin]`, `/expert-forger:forge-scan <plugin>`.
 

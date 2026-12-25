@@ -1,0 +1,20 @@
+# Changelog
+
+Dates are those of the release. The reasons for each change stand in the commits and in `design/`.
+
+## 0.5.0 (2026-12-25)
+
+First public release.
+
+### What it does
+
+- Forges a plugin with an expert agent and its skills from books, PDFs, documentation, web pages, GitHub repositories and existing skills or agents.
+- Picks relevant skills among thousands on your machine with a concept encoder that runs locally and costs no tokens (`setup-concepts`, `index-skills`, `discover-local`).
+- Keeps the evidence: each block of the expert names the statements it rests on, each statement an exact quote of its source.
+- Examines the expert against the same model without the plugin, with two graders who do not know who wrote an answer, and writes `AUDIT.md` from what was measured.
+- Examines plugins that were not forged here, without writing into them or loading them (`/expert-forger:forge-audit`), and scans any plugin folder (`/expert-forger:forge-scan`).
+
+### What was tried, and what was not
+
+- Two complete forges of a small expert on SQLite performance, about 24,500 tokens of source text. No forge of a whole book has been measured.
+- See `Limits` in the README for what the checks cannot see.
