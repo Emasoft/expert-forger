@@ -62,11 +62,11 @@ fi
 FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$SWARM_STATE_FILE")
 
 # Extract configuration
-COORDINATOR_SESSION=$(echo "$FRONTMATTER" | grep '^coordinator_session:' | sed 's/coordinator_session: *//' | sed 's/^"\(.*\)"$/\1/')
-AGENT_NAME=$(echo "$FRONTMATTER" | grep '^agent_name:' | sed 's/agent_name: *//' | sed 's/^"\(.*\)"$/\1/')
-TASK_NUMBER=$(echo "$FRONTMATTER" | grep '^task_number:' | sed 's/task_number: *//' | sed 's/^"\(.*\)"$/\1/')
-PR_NUMBER=$(echo "$FRONTMATTER" | grep '^pr_number:' | sed 's/pr_number: *//' | sed 's/^"\(.*\)"$/\1/')
-ENABLED=$(echo "$FRONTMATTER" | grep '^enabled:' | sed 's/enabled: *//')
+COORDINATOR_SESSION=$(echo "$FRONTMATTER" | sed -n 's/^coordinator_session: *//p' | sed 's/^"\(.*\)"$/\1/')
+AGENT_NAME=$(echo "$FRONTMATTER" | sed -n 's/^agent_name: *//p' | sed 's/^"\(.*\)"$/\1/')
+TASK_NUMBER=$(echo "$FRONTMATTER" | sed -n 's/^task_number: *//p' | sed 's/^"\(.*\)"$/\1/')
+PR_NUMBER=$(echo "$FRONTMATTER" | sed -n 's/^pr_number: *//p' | sed 's/^"\(.*\)"$/\1/')
+ENABLED=$(echo "$FRONTMATTER" | sed -n 's/^enabled: *//p')
 
 # Check if enabled
 if [[ "$ENABLED" != "true" ]]; then
@@ -169,9 +169,9 @@ fi
 FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$RALPH_STATE_FILE")
 
 # Extract configuration
-ITERATION=$(echo "$FRONTMATTER" | grep '^iteration:' | sed 's/iteration: *//')
-MAX_ITERATIONS=$(echo "$FRONTMATTER" | grep '^max_iterations:' | sed 's/max_iterations: *//')
-COMPLETION_PROMISE=$(echo "$FRONTMATTER" | grep '^completion_promise:' | sed 's/completion_promise: *//' | sed 's/^"\(.*\)"$/\1/')
+ITERATION=$(echo "$FRONTMATTER" | sed -n 's/^iteration: *//p')
+MAX_ITERATIONS=$(echo "$FRONTMATTER" | sed -n 's/^max_iterations: *//p')
+COMPLETION_PROMISE=$(echo "$FRONTMATTER" | sed -n 's/^completion_promise: *//p' | sed 's/^"\(.*\)"$/\1/')
 
 # Check max iterations
 if [[ $MAX_ITERATIONS -gt 0 ]] && [[ $ITERATION -ge $MAX_ITERATIONS ]]; then

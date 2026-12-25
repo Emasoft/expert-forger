@@ -48,7 +48,8 @@ if [ -z "$FIELD" ]; then
 fi
 
 # Extract specific field
-VALUE=$(echo "$FRONTMATTER" | grep "^${FIELD}:" | sed "s/${FIELD}: *//" | sed 's/^"\(.*\)"$/\1/' | sed "s/^'\\(.*\\)'$/\\1/")
+# sed prints nothing and succeeds when the field is absent; grep would fail and end the script here
+VALUE=$(echo "$FRONTMATTER" | sed -n "s/^${FIELD}: *//p" | sed 's/^"\(.*\)"$/\1/' | sed "s/^'\\(.*\\)'$/\\1/")
 
 if [ -z "$VALUE" ]; then
   echo "Error: Field '$FIELD' not found in frontmatter" >&2

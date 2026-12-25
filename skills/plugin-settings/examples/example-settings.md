@@ -124,7 +124,7 @@ fi
 
 # Read settings
 FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' ".claude/my-plugin.local.md")
-ENABLED=$(echo "$FRONTMATTER" | grep '^enabled:' | sed 's/enabled: *//')
+ENABLED=$(echo "$FRONTMATTER" | sed -n 's/^enabled: *//p')
 
 # Apply settings
 if [[ "$ENABLED" == "true" ]]; then

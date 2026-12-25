@@ -43,15 +43,15 @@ FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
 **String fields:**
 ```bash
 # Simple value
-VALUE=$(echo "$FRONTMATTER" | grep '^field_name:' | sed 's/field_name: *//')
+VALUE=$(echo "$FRONTMATTER" | sed -n 's/^field_name: *//p')
 
 # Quoted value (removes surrounding quotes)
-VALUE=$(echo "$FRONTMATTER" | grep '^field_name:' | sed 's/field_name: *//' | sed 's/^"\(.*\)"$/\1/')
+VALUE=$(echo "$FRONTMATTER" | sed -n 's/^field_name: *//p' | sed 's/^"\(.*\)"$/\1/')
 ```
 
 **Boolean fields:**
 ```bash
-ENABLED=$(echo "$FRONTMATTER" | grep '^enabled:' | sed 's/enabled: *//')
+ENABLED=$(echo "$FRONTMATTER" | sed -n 's/^enabled: *//p')
 
 # Use in condition
 if [[ "$ENABLED" == "true" ]]; then
@@ -61,7 +61,7 @@ fi
 
 **Numeric fields:**
 ```bash
-MAX=$(echo "$FRONTMATTER" | grep '^max_value:' | sed 's/max_value: *//')
+MAX=$(echo "$FRONTMATTER" | sed -n 's/^max_value: *//p')
 
 # Validate it's a number
 if [[ "$MAX" =~ ^[0-9]+$ ]]; then
@@ -75,7 +75,7 @@ fi
 **List fields (simple):**
 ```bash
 # YAML: list: ["item1", "item2", "item3"]
-LIST=$(echo "$FRONTMATTER" | grep '^list:' | sed 's/list: *//')
+LIST=$(echo "$FRONTMATTER" | sed -n 's/^list: *//p')
 # Result: ["item1", "item2", "item3"]
 
 # For simple checks:
@@ -145,7 +145,7 @@ jq -n --arg prompt "$PROMPT" '{
 ### Pattern: Field with Default
 
 ```bash
-VALUE=$(echo "$FRONTMATTER" | grep '^field:' | sed 's/field: *//' | sed 's/^"\(.*\)"$/\1/')
+VALUE=$(echo "$FRONTMATTER" | sed -n 's/^field: *//p' | sed 's/^"\(.*\)"$/\1/')
 
 # Use default if empty
 if [[ -z "$VALUE" ]]; then
@@ -156,7 +156,7 @@ fi
 ### Pattern: Optional Field
 
 ```bash
-OPTIONAL=$(echo "$FRONTMATTER" | grep '^optional_field:' | sed 's/optional_field: *//' | sed 's/^"\(.*\)"$/\1/')
+OPTIONAL=$(echo "$FRONTMATTER" | sed -n 's/^optional_field: *//p' | sed 's/^"\(.*\)"$/\1/')
 
 # Only use if present
 if [[ -n "$OPTIONAL" ]] && [[ "$OPTIONAL" != "null" ]]; then
@@ -212,7 +212,7 @@ mv "$TEMP_FILE" "$FILE"
 
 ```bash
 # Increment iteration counter
-CURRENT=$(echo "$FRONTMATTER" | grep '^iteration:' | sed 's/iteration: *//')
+CURRENT=$(echo "$FRONTMATTER" | sed -n 's/^iteration: *//p')
 NEXT=$((CURRENT + 1))
 
 # Update file
@@ -257,7 +257,8 @@ fi
 
 ```bash
 # Count --- markers (should be exactly 2 at start)
-MARKER_COUNT=$(grep -c '^---$' "$FILE" 2>/dev/null || echo "0")
+# grep -c prints 0 itself when nothing matches, and then fails
+MARKER_COUNT=$(grep -c '^---$' "$FILE" 2>/dev/null || true)
 
 if [[ $MARKER_COUNT -lt 2 ]]; then
   echo "Invalid settings file: missing frontmatter markers" >&2
@@ -268,7 +269,7 @@ fi
 ### Validate Field Values
 
 ```bash
-MODE=$(echo "$FRONTMATTER" | grep '^mode:' | sed 's/mode: *//')
+MODE=$(echo "$FRONTMATTER" | sed -n 's/^mode: *//p')
 
 case "$MODE" in
   strict|standard|lenient)
@@ -284,7 +285,7 @@ esac
 ### Validate Numeric Ranges
 
 ```bash
-MAX_SIZE=$(echo "$FRONTMATTER" | grep '^max_size:' | sed 's/max_size: *//')
+MAX_SIZE=$(echo "$FRONTMATTER" | sed -n 's/^max_size: *//p')
 
 if ! [[ "$MAX_SIZE" =~ ^[0-9]+$ ]]; then
   echo "max_size must be a number" >&2
@@ -313,7 +314,7 @@ field3: 'value'
 **Handle both:**
 ```bash
 # Remove surrounding quotes if present
-VALUE=$(echo "$FRONTMATTER" | grep '^field:' | sed 's/field: *//' | sed 's/^"\(.*\)"$/\1/' | sed "s/^'\\(.*\\)'$/\\1/")
+VALUE=$(echo "$FRONTMATTER" | sed -n 's/^field: *//p' | sed 's/^"\(.*\)"$/\1/' | sed "s/^'\\(.*\\)'$/\\1/")
 ```
 
 ### --- in Markdown Body
@@ -347,7 +348,7 @@ field3: null
 
 **Parsing:**
 ```bash
-VALUE=$(echo "$FRONTMATTER" | grep '^field1:' | sed 's/field1: *//')
+VALUE=$(echo "$FRONTMATTER" | sed -n 's/^field1: *//p')
 # VALUE will be empty string
 
 # Check for empty/null
@@ -369,7 +370,7 @@ regex: "^[a-zA-Z0-9_]+$"
 **Safe parsing:**
 ```bash
 # Always quote variables when using
-MESSAGE=$(echo "$FRONTMATTER" | grep '^message:' | sed 's/message: *//' | sed 's/^"\(.*\)"$/\1/')
+MESSAGE=$(echo "$FRONTMATTER" | sed -n 's/^message: *//p' | sed 's/^"\(.*\)"$/\1/')
 
 echo "Message: $MESSAGE"  # Quoted!
 ```
@@ -385,9 +386,9 @@ If reading settings multiple times:
 FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
 
 # Extract multiple fields from cached frontmatter
-FIELD1=$(echo "$FRONTMATTER" | grep '^field1:' | sed 's/field1: *//')
-FIELD2=$(echo "$FRONTMATTER" | grep '^field2:' | sed 's/field2: *//')
-FIELD3=$(echo "$FRONTMATTER" | grep '^field3:' | sed 's/field3: *//')
+FIELD1=$(echo "$FRONTMATTER" | sed -n 's/^field1: *//p')
+FIELD2=$(echo "$FRONTMATTER" | sed -n 's/^field2: *//p')
+FIELD3=$(echo "$FRONTMATTER" | sed -n 's/^field3: *//p')
 ```
 
 **Don't:** Re-parse file for each field.
@@ -430,7 +431,7 @@ if [[ -f "$FILE" ]]; then
   echo "Frontmatter:" >&2
   echo "$FRONTMATTER" >&2
 
-  ENABLED=$(echo "$FRONTMATTER" | grep '^enabled:' | sed 's/enabled: *//')
+  ENABLED=$(echo "$FRONTMATTER" | sed -n 's/^enabled: *//p')
   echo "Enabled: $ENABLED" >&2
 fi
 ```
@@ -503,13 +504,13 @@ else
   FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$SETTINGS_FILE")
 
   # Extract fields with defaults
-  ENABLED=$(echo "$FRONTMATTER" | grep '^enabled:' | sed 's/enabled: *//')
+  ENABLED=$(echo "$FRONTMATTER" | sed -n 's/^enabled: *//p')
   ENABLED=${ENABLED:-true}
 
-  MODE=$(echo "$FRONTMATTER" | grep '^mode:' | sed 's/mode: *//' | sed 's/^"\(.*\)"$/\1/')
+  MODE=$(echo "$FRONTMATTER" | sed -n 's/^mode: *//p' | sed 's/^"\(.*\)"$/\1/')
   MODE=${MODE:-standard}
 
-  MAX_SIZE=$(echo "$FRONTMATTER" | grep '^max_size:' | sed 's/max_size: *//')
+  MAX_SIZE=$(echo "$FRONTMATTER" | sed -n 's/^max_size: *//p')
   MAX_SIZE=${MAX_SIZE:-1000000}
 
   # Validate values

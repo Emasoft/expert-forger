@@ -17,9 +17,9 @@ fi
 FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$SETTINGS_FILE")
 
 # Extract configuration fields
-ENABLED=$(echo "$FRONTMATTER" | grep '^enabled:' | sed 's/enabled: *//' | sed 's/^"\(.*\)"$/\1/')
-STRICT_MODE=$(echo "$FRONTMATTER" | grep '^strict_mode:' | sed 's/strict_mode: *//' | sed 's/^"\(.*\)"$/\1/')
-MAX_SIZE=$(echo "$FRONTMATTER" | grep '^max_file_size:' | sed 's/max_file_size: *//')
+ENABLED=$(echo "$FRONTMATTER" | sed -n 's/^enabled: *//p' | sed 's/^"\(.*\)"$/\1/')
+STRICT_MODE=$(echo "$FRONTMATTER" | sed -n 's/^strict_mode: *//p' | sed 's/^"\(.*\)"$/\1/')
+MAX_SIZE=$(echo "$FRONTMATTER" | sed -n 's/^max_file_size: *//p')
 
 # Quick exit if disabled
 if [[ "$ENABLED" != "true" ]]; then

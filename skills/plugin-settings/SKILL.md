@@ -101,8 +101,8 @@ fi
 FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$STATE_FILE")
 
 # Extract individual fields
-ENABLED=$(echo "$FRONTMATTER" | grep '^enabled:' | sed 's/enabled: *//' | sed 's/^"\(.*\)"$/\1/')
-STRICT_MODE=$(echo "$FRONTMATTER" | grep '^strict_mode:' | sed 's/strict_mode: *//' | sed 's/^"\(.*\)"$/\1/')
+ENABLED=$(echo "$FRONTMATTER" | sed -n 's/^enabled: *//p' | sed 's/^"\(.*\)"$/\1/')
+STRICT_MODE=$(echo "$FRONTMATTER" | sed -n 's/^strict_mode: *//p' | sed 's/^"\(.*\)"$/\1/')
 
 # Check if enabled
 if [[ "$ENABLED" != "true" ]]; then
@@ -168,18 +168,18 @@ FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
 
 **String fields:**
 ```bash
-VALUE=$(echo "$FRONTMATTER" | grep '^field_name:' | sed 's/field_name: *//' | sed 's/^"\(.*\)"$/\1/')
+VALUE=$(echo "$FRONTMATTER" | sed -n 's/^field_name: *//p' | sed 's/^"\(.*\)"$/\1/')
 ```
 
 **Boolean fields:**
 ```bash
-ENABLED=$(echo "$FRONTMATTER" | grep '^enabled:' | sed 's/enabled: *//')
+ENABLED=$(echo "$FRONTMATTER" | sed -n 's/^enabled: *//p')
 # Compare: if [[ "$ENABLED" == "true" ]]; then
 ```
 
 **Numeric fields:**
 ```bash
-MAX=$(echo "$FRONTMATTER" | grep '^max_value:' | sed 's/max_value: *//')
+MAX=$(echo "$FRONTMATTER" | sed -n 's/^max_value: *//p')
 # Use: if [[ $MAX -gt 100 ]]; then
 ```
 
@@ -209,7 +209,7 @@ fi
 
 # Read enabled flag
 FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$STATE_FILE")
-ENABLED=$(echo "$FRONTMATTER" | grep '^enabled:' | sed 's/enabled: *//')
+ENABLED=$(echo "$FRONTMATTER" | sed -n 's/^enabled: *//p')
 
 if [[ "$ENABLED" != "true" ]]; then
   exit 0  # Disabled
@@ -249,8 +249,8 @@ Implement JWT authentication for the API.
 Read from hooks to coordinate agents:
 
 ```bash
-AGENT_NAME=$(echo "$FRONTMATTER" | grep '^agent_name:' | sed 's/agent_name: *//')
-COORDINATOR=$(echo "$FRONTMATTER" | grep '^coordinator_session:' | sed 's/coordinator_session: *//')
+AGENT_NAME=$(echo "$FRONTMATTER" | sed -n 's/^agent_name: *//p')
+COORDINATOR=$(echo "$FRONTMATTER" | sed -n 's/^coordinator_session: *//p')
 
 # Send notification to coordinator
 tmux send-keys -t "$COORDINATOR" "Agent $AGENT_NAME completed task" Enter
@@ -276,7 +276,7 @@ All writes validated against security policies.
 Use in hooks or commands:
 
 ```bash
-LEVEL=$(echo "$FRONTMATTER" | grep '^validation_level:' | sed 's/validation_level: *//')
+LEVEL=$(echo "$FRONTMATTER" | sed -n 's/^validation_level: *//p')
 
 case "$LEVEL" in
   strict)
@@ -377,7 +377,7 @@ fi
 Validate settings values:
 
 ```bash
-MAX=$(echo "$FRONTMATTER" | grep '^max_value:' | sed 's/max_value: *//')
+MAX=$(echo "$FRONTMATTER" | sed -n 's/^max_value: *//p')
 
 # Validate numeric range
 if ! [[ "$MAX" =~ ^[0-9]+$ ]] || [[ $MAX -lt 1 ]] || [[ $MAX -gt 100 ]]; then
@@ -420,7 +420,7 @@ EOF
 If settings contain file paths:
 
 ```bash
-FILE_PATH=$(echo "$FRONTMATTER" | grep '^data_file:' | sed 's/data_file: *//')
+FILE_PATH=$(echo "$FRONTMATTER" | sed -n 's/^data_file: *//p')
 
 # Check for path traversal
 if [[ "$FILE_PATH" == *".."* ]]; then
@@ -502,7 +502,7 @@ project-root/
 FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
 
 # Read field
-VALUE=$(echo "$FRONTMATTER" | grep '^field:' | sed 's/field: *//' | sed 's/^"\(.*\)"$/\1/')
+VALUE=$(echo "$FRONTMATTER" | sed -n 's/^field: *//p' | sed 's/^"\(.*\)"$/\1/')
 ```
 
 ### Body Parsing
