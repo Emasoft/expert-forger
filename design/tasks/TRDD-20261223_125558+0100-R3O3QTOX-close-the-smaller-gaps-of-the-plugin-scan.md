@@ -1,10 +1,10 @@
 ---
 trdd-id: R3O3QTOX
 title: Close the smaller gaps of the plugin scan
-column: dev
+column: ai_review
 status: tasked
 created: 2026-12-23T12:55:58+0100
-updated: 2026-12-25T13:26:31+0100
+updated: 2026-12-25T13:54:46+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:55:58+0100
 priority: 3
-implementation-commits: [ff4fe87, 7eb98db, 2003e43, 713e101]
+implementation-commits: [ff4fe87, 7eb98db, 2003e43, 713e101, 472ffb6]
 ---
 
 # Close the smaller gaps of the plugin scan
@@ -33,7 +33,7 @@ CONFIRMED. Smaller validator gaps
 honour NOTICE only for the forger own tree; skip only workspace folders; scan all text files; catch AttributeError.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
+- [x] The reproduction above gives the right result
 - [x] A regression test fails without the fix and passes with it
 - [x] README, skills and agent files say what the code now does
 
@@ -45,6 +45,7 @@ honour NOTICE only for the forger own tree; skip only workspace folders; scan al
 - 2026-12-25T12:54:16+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T13:19:38+0100 — column → ai_review by main-agent@expert-forger.
 - 2026-12-25T13:26:31+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-25T13:54:46+0100 — column → ai_review by main-agent@expert-forger.
 
 ## Result
 
@@ -56,3 +57,4 @@ Found in review of 7eb98db on 2026-12-25. 1: in a checkout a file is skipped if 
 713e101: UTF-16 text without a byte order mark is read, and files that are no text are counted by their ending in the report. Compared again on 77 installed plugins (time ran out for the others, plugins over 700 files left out): 10 passed under the code of before, the same 10 pass now. In the first comparison of 110 it was 14 and 14.
 Limits: only the first 20 MB of a text are searched (a warning says so); the content of PDFs, pictures and archives is not searched (named, no warning); a folder forge with a run in it is skipped even if git tracks it (named). The state of a plugin still leaves out a top folder called forge.
 Found in review of 713e101 on 2026-12-25: one zero byte in the first 8,192 bytes of a SKILL.md, script or JSON file makes the search for secrets skip that file without a warning; the code before read such files. UTF-16 without a mark is read only if the text is mostly English or the like. The guard against core.worktree was not shown to matter. The settings of a checkout come only with a folder that was handed over with its .git inside: git clone does not copy them.
+472ffb6 closes the gap of the zero byte, with a warning for such a file. In UTF-16 without a mark the letters of English come out right, those of other scripts do not; keys are found there. The guard against core.worktree was tried with the guard removed: the test fails. On 52 installed plugins (time ran out for the others) 7 passed before, the same 7 pass now, and no plugin gets the new warning.
