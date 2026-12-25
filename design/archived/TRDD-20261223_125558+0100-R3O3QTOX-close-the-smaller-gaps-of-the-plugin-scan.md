@@ -1,10 +1,10 @@
 ---
 trdd-id: R3O3QTOX
 title: Close the smaller gaps of the plugin scan
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:55:58+0100
-updated: 2026-12-25T13:54:46+0100
+updated: 2026-12-25T15:50:02+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -46,6 +46,7 @@ honour NOTICE only for the forger own tree; skip only workspace folders; scan al
 - 2026-12-25T13:19:38+0100 — column → ai_review by main-agent@expert-forger.
 - 2026-12-25T13:26:31+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T13:54:46+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T15:50:02+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
@@ -58,3 +59,4 @@ Found in review of 7eb98db on 2026-12-25. 1: in a checkout a file is skipped if 
 Limits: only the first 20 MB of a text are searched (a warning says so); the content of PDFs, pictures and archives is not searched (named, no warning); a folder forge with a run in it is skipped even if git tracks it (named). The state of a plugin still leaves out a top folder called forge.
 Found in review of 713e101 on 2026-12-25: one zero byte in the first 8,192 bytes of a SKILL.md, script or JSON file makes the search for secrets skip that file without a warning; the code before read such files. UTF-16 without a mark is read only if the text is mostly English or the like. The guard against core.worktree was not shown to matter. The settings of a checkout come only with a folder that was handed over with its .git inside: git clone does not copy them.
 472ffb6 closes the gap of the zero byte, with a warning for such a file. In UTF-16 without a mark the letters of English come out right, those of other scripts do not; keys are found there. The guard against core.worktree was tried with the guard removed: the test fails. On 52 installed plugins (time ran out for the others) 7 passed before, the same 7 pass now, and no plugin gets the new warning.
+Reviewed on 2026-12-25 after its last code change: nothing found in the code.

@@ -1,10 +1,10 @@
 ---
 trdd-id: 4KQ8PTIP
 title: Publish the plugin in the marketplace of the user
-column: todo
+column: dev
 status: tasked
 created: 2026-12-25T13:54:53+0100
-updated: 2026-12-25T13:54:53+0100
+updated: 2026-12-25T15:50:13+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: infra
@@ -37,3 +37,9 @@ What a public reader must know stands in the README: what was tried, what was no
 ## Approval log
 
 - 2026-12-25T13:54:53+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T15:50:13+0100 — column → dev by main-agent@expert-forger.
+
+## Notes
+
+The history of main was searched on 2026-12-25 in every added line for names of the user, any address, home folders, disks and the name of the machine: one real trace, the name of a disk in an old version of card A00W74ZD. The third criterion asks for none in the history. The user was asked whether the full history or a fresh one is published; the main agent recommends the full one.
+The fixes run as a workflow with up to 24 agents (eight workers, eight reviewers, up to eight repairs; Opus for the worker and the repair of the guard, Sonnet for the rest). No cost was measured before the start. After 100 minutes the workers had used 13.3 million tokens, counting what is read from the cache as a tenth.
