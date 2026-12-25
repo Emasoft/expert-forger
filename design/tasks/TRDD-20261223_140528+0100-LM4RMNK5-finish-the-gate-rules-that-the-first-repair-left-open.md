@@ -4,7 +4,7 @@ title: Finish the gate rules that the first repair left open
 column: ai_review
 status: tasked
 created: 2026-12-23T14:05:28+0100
-updated: 2026-12-25T05:10:47+0100
+updated: 2026-12-25T09:01:05+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T14:05:28+0100
 priority: 1
-implementation-commits: [0b59f72, f3c516a]
+implementation-commits: [0b59f72, f3c516a, a6f6ed4]
 ---
 
 # Finish the gate rules that the first repair left open
@@ -44,3 +44,4 @@ Other than designed: a comment that starts its line may still run over blank lin
 Compared with the gate before it on 7,077 study documents: 3 differ, each by one quoted placeholder that is now redacted. No other text is lost, and 21 passages are withheld as before.
 f3c516a: 0b59f72 kept a comment behind a tag such as <div>, or behind another comment on its line, as text, although a reader of the page does not see it. Both are left out now. The 12.5 s above are for a made-up text of 4,000 repeats.
 Known and left: a code block of tildes under a line of text no longer than the tildes, such as 'SQL:' above '~~~~', is taken for a title. Its last fence then opens a block, and comments behind it stay as text. Attacks behind it are still withheld.
+a6f6ed4 corrects the note above on tildes: behind 'SQL:' and '~~~~' an attack between two such blocks was only labelled, not withheld. Tildes that can be read in two ways count as code only where both readings agree. A comment in <pre>, <script> or <style> is left out, and each comment sign whose text stays is reported and labelled: 39 of 7,077 study documents. A comment that starts its line and holds a heading or a code block still stays as text, now with that label.
