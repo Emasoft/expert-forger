@@ -16,5 +16,5 @@ First public release.
 
 ### What was tried, and what was not
 
-- Two complete forges of a small expert on SQLite performance, about 24,500 tokens of source text. No forge of a whole book has been measured.
+- One forge ran from start to audit: a small expert on SQLite performance, from about 24,500 tokens of source text. No forge of a whole book has been tried.
 - See `Limits` in the README for what the checks cannot see.
