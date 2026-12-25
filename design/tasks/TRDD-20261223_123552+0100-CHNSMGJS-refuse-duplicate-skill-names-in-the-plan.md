@@ -1,10 +1,10 @@
 ---
 trdd-id: CHNSMGJS
 title: Refuse duplicate skill names in the plan
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:35:52+0100
-updated: 2026-12-23T12:35:52+0100
+updated: 2026-12-25T10:23:52+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:35:52+0100
 priority: 2
+implementation-commits: [299ce91]
 ---
 
 # Refuse duplicate skill names in the plan
@@ -30,10 +31,16 @@ Both skills `tune-vacuum` with no prior output -> exit 0; one SKILL.md lists onl
 reject duplicates.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:35:52+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T10:22:17+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-25T10:23:52+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+299ce91. The plan is refused before anything is written.

@@ -4,7 +4,7 @@ title: List the missing official validator as a gap
 column: ai_review
 status: tasked
 created: 2026-12-23T12:35:34+0100
-updated: 2026-12-25T09:42:56+0100
+updated: 2026-12-25T10:22:00+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:35:34+0100
 priority: 2
-implementation-commits: [b41e012]
+implementation-commits: [b41e012, 6781495]
 ---
 
 # List the missing official validator as a gap
@@ -44,3 +44,4 @@ log the official validator as its own check.
 ## Result
 
 b41e012. With PATH=/usr/bin:/bin the audit named only the scanner before and names both now. The official validator is a check of its own in the log, in CHECK and in the last line of 'scan'. A finished run from before asks for check-plugin once more, because this result was never recorded.
+6781495: for a plugin named as '.' the message of the validator lost every dot, because the path was cut out of it by its text.

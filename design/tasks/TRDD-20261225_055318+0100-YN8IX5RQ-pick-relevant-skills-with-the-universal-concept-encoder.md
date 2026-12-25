@@ -4,7 +4,7 @@ title: Pick relevant skills with the universal concept encoder
 column: ai_review
 status: tasked
 created: 2026-12-25T05:53:18+0100
-updated: 2026-12-25T09:42:24+0100
+updated: 2026-12-25T10:21:50+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-25T05:53:18+0100
-implementation-commits: [280bd67, 8fe72a7]
+implementation-commits: [280bd67, 8fe72a7, 1804435]
 ---
 
 # Pick relevant skills with the universal concept encoder
@@ -50,10 +50,13 @@ USER, 2026-12-25, later (verbatim): "for now only scan the skills under ~/.claud
 ## Result
 
 280bd67. Three commands: setup-concepts (1.5 GB, on the user's word), index-skills (once, resumable), discover-local. On this machine 10,508 skills lie under ~/.claude without the trash, 7,977 of them different. Encoding took 82 minutes at a load of about 150 and was done by a script with the same code before index-skills existed; index-skills itself has encoded 147. A later search takes 75 to 82 seconds at that load, most of it for walking the folders.
-Eight questions, the ten best of each way, judged by the main agent from mixed lists of names and descriptions: vectors of the model 54 of 80 fitting, words 35, concept tags alone 35, vectors plus tags 45 to 54, vectors plus words 55, the prompt for search questions 56. So the vectors decide and the tags give the reason. One reader, eight questions, no skill opened: the lead over the words is large, the differences among the best ways are noise.
+Eight questions, the ten best of each way, judged by the main agent from mixed lists of names and descriptions: vectors of the model 54 of 80 fitting, words 35, concept tags alone 35, vectors plus tags 40 to 54 (five weights; the messages of 280bd67 and 8fe72a7 leave out the lowest), vectors plus words 55, the prompt for search questions 56. So the vectors decide and the tags give the reason. One reader, eight questions, no skill opened: the lead over the words is large, the differences among the best ways are noise.
 Weak points: no label among the 62,311 concepts names Rust or SwiftUI, and the one for GitHub ('GitHub and its code-hosting service') did not fire for the question on GitHub Actions, so there the reason shown is vague. (Looked up on 2026-12-25; the message of 280bd67 says that there is none for GitHub Actions, which was a guess.) Only name and description are encoded, so a skill with a poor description is judged by that. No setup was tried on Linux or Windows, nor without uv.
 uce-fast was read (runtime.py and head.py whole), not installed. Taken from it: the ONNX graph in float32 on the CPU. Not taken: its smaller head, which saves 144 MB on disk and no time, and reading in sentences, which its own test found less precise. The text scanner of the commit hook found that an environment variable could have named another runtime to start; the variable is gone.
 The aim 'a second search takes seconds' was missed, and the main agent reworded it before it told the user. A call takes 72 to 82 seconds at a load of 115 to 150, about 10 of processor time; nearly all goes into reading 85,000 folders. 8fe72a7 answers all topics of the map in one call instead: eight questions took 72 seconds together.
 The order comes from EmbeddingGemma-2, the text model inside UCE. The concept head of UCE only gives the reasons, and without it the order would be the same. The user was asked on 2026-12-25 whether the tags shall have a say in the order; no answer yet.
 The comparison leans towards the model: the main agent wrote the questions and judged them from the names and the first 115 characters of the descriptions, which is what the model reads, while the search by words also counts the body. In the same lists 25 of 30 skills with a score from 0.82 fitted, and 14 of 80 below 0.76. A topic without its field misleads the model: 'vacuum and bloat' was read as household and health.
 Changed beside it: discover-local ranks agents and commands with --agents only, and ~/.codex/skills, ~/.agents/skills and the .claude of a project with --root only. Before, all of these were searched.
+1804435: without --limit eight questions get 5 skills each and a whole map 3 each. The 72 seconds above were measured with 5. A map of 20 topics gave 61 lines (12 KB) in 129 seconds at a load of about 200.
+Topics without a skill were tried afterwards: nine such topics had a best score of 0.68 to 0.75, eight with many skills 0.79 to 0.91, and the output now says so below 0.76. PostgreSQL replication (0.77) and autovacuum (0.81) show the middle: skills about the field, none about the topic. That no skill is about a topic was taken from its name and description only.
+--everywhere was run once for real: 'sqlite' took 136 seconds, and lokii brought 72 skills from outside and 29 of a name already listed.
