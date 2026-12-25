@@ -276,7 +276,7 @@ Commands that orchestrate multiple plugin scripts:
 ```markdown
 ---
 description: Complete build and test workflow
-allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/build.sh), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/validate.sh), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/test.sh)
+allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/build.sh), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/validate.sh), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/test.sh), Bash(true)
 ---
 
 Build: !`bash ${CLAUDE_PLUGIN_ROOT}/scripts/build.sh`
@@ -525,7 +525,7 @@ Validate command execution results:
 ```markdown
 ---
 description: Build and validate output
-allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/build.sh:*), Bash(test:*), Bash(ls:*), Bash(echo:*)
+allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/build.sh:*), Bash(test:*), Bash(ls:*), Bash(echo:*), Bash(true)
 ---
 
 Build: !`bash ${CLAUDE_PLUGIN_ROOT}/scripts/build.sh 2>&1 || echo "BUILD_FAILED"`

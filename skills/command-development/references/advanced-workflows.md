@@ -642,7 +642,7 @@ If any step fails, resume with:
 ---
 description: Initialize deployment
 argument-hint: [environment]
-allowed-tools: Write, Bash(git:*)
+allowed-tools: Write, Bash(git:*), Bash(date:*)
 ---
 
 # Initialize Deployment to $0

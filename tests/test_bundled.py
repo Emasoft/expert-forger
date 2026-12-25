@@ -31,6 +31,22 @@ class Examples(unittest.TestCase):
                 self.assertEqual([t for t in as_list(line) if (validate.EVERY_COMMAND.match(t) or re.search(r"/\*\)$", t) and "scripts" in t) and "❌" not in line], [], path)
         self.assertGreater(seen, 20)
 
+    def test_an_example_approves_each_command_that_it_injects(self):
+        """An injected command never asks, so one without a grant ends the whole example (TRDD-66E08367)."""
+        seen = 0
+        for path in [*ROOT.glob("skills/**/*.md"), *ROOT.glob("commands/*.md")]:
+            text = path.read_text().replace("<PLUGIN_ROOT>", "${CLAUDE_PLUGIN_ROOT}")
+            for head, body in re.findall(r"(?ms)^---\n(.*?)\n---\n(.*?)(?=^```+\s*$|\Z)", text):
+                line = re.search(r"(?m)^allowed-tools:(.*)$", head)
+                grants = re.findall(r"Bash\((.*?)\)(?=\s*[,\]\"']|\s*$)", line[1]) if line else []
+                for run in re.findall(r"(?:!|BANG)`([^`\n]+)`", body) if line else []:
+                    for part in re.split(r"\s*(?:\|\||&&|\||;)\s*", re.sub(r"\s*\d?>\S*", "", run)):
+                        seen += 1
+                        if part.split()[0] in ("ls", "cat", "echo", "head", "tail", "grep", "find", "wc") or part == "command here":  # Claude Code runs commands that only read without asking
+                            continue
+                        self.assertTrue(any(part == g or g.endswith(":*") and f"{part} ".startswith(g[:-2] + " ") for g in grants), f"{path}: {part} is not in {grants}")
+        self.assertGreater(seen, 40)
+
     @staticmethod
     def blocks(text):
         """(language, text) of each fenced block, without the indent of a list."""
