@@ -40,9 +40,10 @@ def third_party(root):
 
 
 class Report:
-    def __init__(self, root):
+    def __init__(self, root, own):
+        """`own`: this is the forger. Of any other plugin a NOTICE file is a claim, and it could hide what is wrong there."""
         self.root, self.errors, self.warnings, self.notes = root, [], [], []
-        self.foreign = third_party(root)
+        self.foreign = third_party(root) if own else set()
 
     def rel(self, path):
         return str(Path(path).relative_to(self.root))
@@ -254,9 +255,9 @@ def names_folder(text, folder):
 def validate(root, strict=False, run_official=True):
     """Return (report, ok). Without `run_official` the caller asks the official validator by itself, and the report does not speak of it."""
     here, root, given = Path(__file__).parents[2], Path(root).resolve(), str(Path(root).absolute())
-    rep = Report(root)
     called = Path(sys.argv[0]).absolute()
     forger = {str(here.absolute()), str(here.resolve()), *([str(called.parents[1])] if called.name == "expert-forge" else [])}  # with and without links in the path
+    rep = Report(root, str(root) in forger)
     # Skills are filled in on loading, so an author may copy a finished path. The forger's own notes may name its folder.
     local = set() if str(root) in forger else forger | {str(root), given}
     if not (root / ".claude-plugin/plugin.json").exists():

@@ -1961,6 +1961,15 @@ class Platform(ForgeCase):
                                 "Show $0 with the Bash tool, as `git show` does. Not so: `git show $0`"})
         self.assertTrue(ok, text)
 
+    def test_a_plugin_cannot_turn_its_own_findings_into_notes(self):
+        """A NOTICE file that names a skill as bundled did that for any plugin, and a strict check passed (TRDD-R3O3QTOX)."""
+        long = "---\nname: do-it\ndescription: Do the thing.\n---\n" + "Do it.\n" * (validate.MAX_LINES + 1)
+        for files in ({}, {"third_party/x/NOTICE": "Bundled: skills/do-it, taken over as it is.\n"}):
+            text, ok = self.plugin({"skills/do-it/SKILL.md": long, **files})
+            self.assertFalse(ok, text)
+            self.assertIn("notes on bundled parts 0", text)
+        self.assertNotIn("notes on bundled parts 0", validate.validate(ROOT, run_official=False)[0], "the forger itself bundles parts of plugin-dev")
+
     def test_a_work_folder_is_skipped_only_at_the_top(self):
         for name, seen in (("forge/run/notes.md", False), ("reports_dev/notes.md", False), ("skills/forge/SKILL.md", True), ("skills/do-it/assets_dev/notes.md", True)):
             with self.subTest(name):
