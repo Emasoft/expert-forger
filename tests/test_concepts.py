@@ -71,19 +71,20 @@ class Search(ForgeCase):
             self.skill(f"skills/{name}", name, f"Keep databases of kind {name} fast by looking at their plans.")
         asked = {}
 
-        def work(texts, query=None, top=25):
-            asked.update(texts=texts, query=query, top=top)
-            keys = sorted(texts, key=texts.get)
-            return {"query": ["Databases"], "known": 3, "hits": [{"key": keys[1], "score": 0.91, "near": [keys[0]], "concepts": ["Databases"], "about": []}, {"key": keys[2], "score": 0.4, "near": [], "concepts": [], "about": ["Speed", "Plans", "Other"]}]}
+        def work(texts, queries=(), top=25):
+            asked.update(texts=texts, queries=queries, top=top)
+            one, three, two = sorted(texts, key=texts.get)
+            first = {"key": three, "score": 0.91, "near": [one], "concepts": ["Databases"], "about": []}
+            return [{"query": ["Databases"], "hits": [first]}, {"query": [], "hits": [{"key": two, "score": 0.4, "near": [], "concepts": [], "about": ["Speed", "Plans", "Other"]}, {**first, "near": []}]}]
 
         with mock.patch.object(concepts, "work", side_effect=work):
             out = sources.discover_local(["fast databases", "plans"], None, 7).split("\n")
-        self.assertEqual((asked["query"], asked["top"], len(asked["texts"])), ("fast databases, plans", 7, 3))
+        self.assertEqual((asked["queries"], asked["top"], len(asked["texts"])), (["fast databases", "plans"], 7, 3), "one call for all questions")
         self.assertIn("three: Keep databases of kind three fast by looking at their plans.", asked["texts"].values())
-        self.assertEqual([line.split("\t")[0] for line in out[1:3]], ["0.91", "0.40"])
-        self.assertIn("/skills/three\tDatabases\tKeep databases of kind three", out[1])
-        self.assertIn("/skills/two\tSpeed, Plans\t", out[2], "without a shared concept it says what the skill is about")
-        self.assertEqual(out[3:], ["# the query is about: Databases", "# the best 2 of 3 different skills; 1 other versions of these left out; raise --limit for more"])
+        self.assertEqual((out[1], out[3]), ("# fast databases: about Databases", "# plans: about no concept that the model knows"))
+        self.assertRegex(out[2], r"^0\.91\t.*/skills/three\tDatabases\tKeep databases of kind three")
+        self.assertRegex(out[4], r"^0\.40\t.*/skills/two\tSpeed, Plans\t", "without a shared concept it says what the skill is about")
+        self.assertEqual(out[5:], ["# listed above, and fit here too: three", "# 2 of 3 different skills, the best 7 for each question; 1 other versions of these left out; raise --limit for more"])
 
     def test_many_new_skills_are_encoded_on_request_only(self):
         self.ready()
@@ -92,6 +93,8 @@ class Search(ForgeCase):
         with mock.patch.object(concepts, "AT_ONCE", 2), mock.patch.object(concepts, "work") as work:
             out = sources.discover_local(["databases"], None, 5)
             self.assertIn("4 of 4 skills are not encoded yet. Run expert-forge index-skills once", out)
+            self.assertNotIn("taken together", out)
+            self.assertIn("all questions were taken together", sources.discover_local(["databases", "plans"], None, 5))
             self.assertIn("/skills/s0\t", out, "until then the words have to do")
             self.assertFalse(work.called)
             self.assertIn("4 different skills, 4 of them encoded now", sources.index_skills(None, False))
@@ -178,7 +181,7 @@ class Setup(ForgeCase):
             write_text(folder / url.rsplit("/", 1)[1], "concept_id,label,category\n1,Tennis,semantic\n0,Speed,semantic\n")
 
         for answer, fine in ((["Tennis"], False), ([concepts.CONCEPT], True)):
-            with self.subTest(answer), mock.patch.object(concepts, "make_runtime"), mock.patch.object(concepts, "fetch", side_effect=fetch), mock.patch.object(concepts, "work", return_value={"query": answer}):
+            with self.subTest(answer), mock.patch.object(concepts, "make_runtime"), mock.patch.object(concepts, "fetch", side_effect=fetch), mock.patch.object(concepts, "work", return_value=[{"query": answer}]):
                 if fine:
                     self.assertTrue(concepts.setup(True)[1])
                 else:
@@ -194,11 +197,12 @@ class Model(ForgeCase):
         texts = {concepts.key(t): t for t in ("tune-pg: Fix slow queries in PostgreSQL with indexes and EXPLAIN.", "tune-pg-2: Fix slow queries in PostgreSQL with indexes and EXPLAIN!", "bread: Bake bread with a slow rise and good flour.",
                                               "a11y: Make web pages work with screen readers and the keyboard.")}
         with mock.patch.object(concepts, "home", return_value=REAL), mock.patch.object(concepts, "cache", return_value=self.tmp / "cache"):
-            answer = concepts.work(texts, "speed up a relational database", 3)
+            answer, bread = concepts.work(texts, ["speed up a relational database", "how do I make a loaf"], 3)
             self.assertEqual(concepts.encoded(), set(texts))
             before = sorted(p.stat().st_mtime_ns for p in (self.tmp / "cache").glob("*.npz"))
-            again = concepts.work(texts, "help blind people use a site", 3)
+            again, = concepts.work(texts, ["help blind people use a site"], 3)
         self.assertIn("PostgreSQL", texts[answer["hits"][0]["key"]])
+        self.assertIn("bread", texts[bread["hits"][0]["key"]], "each question has an answer of its own")
         self.assertEqual(len(answer["hits"][0]["near"]), 1, "another version of the same skill is no second hit")
         self.assertTrue(answer["hits"][0]["concepts"], answer)
         self.assertIn("a11y", texts[again["hits"][0]["key"]], "no word of the query stands in it")

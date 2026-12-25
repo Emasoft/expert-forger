@@ -390,7 +390,7 @@ def local_items(roots):
 
 BEYOND = 10  # skills from outside the usual folders that are shown, also when the usual ones fill the list
 MEASURED = 2000  # files and folders that are counted for the size of a skill: one can lie in a folder with the whole of somebody's downloads
-ANSWER_LIMIT = 500  # files in one answer of lokii 0.2.5, whatever --limit says; it does not tell that there are more
+ANSWER_LIMIT = 5000  # files in one answer of lokii on 2026-12-25, whatever --limit says; it does not tell that there are more
 NOT_HERE = 0x40000000  # SF_DATALESS: the file lies in a cloud, and reading it would fetch it
 
 
@@ -411,6 +411,7 @@ def elsewhere(words, usual):
     exe, found, cut, silent = shutil.which("lokii"), {}, [], []
     if not exe:
         return [], ["# only the usual folders were searched (lokii is not installed); name others with --root"]
+    made = functools.lru_cache(None)(generated)  # thousands of files share their upper folders
     for n, word in enumerate(words):
         try:  # all in lower case: one capital, and lokii looks at the case of every letter
             r = subprocess.run([exe, "search", "--json", "--online-only", "--match-path", "--limit", str(ANSWER_LIMIT), "--", f"{word} skill.md"], capture_output=True, text=True, timeout=20)
@@ -424,7 +425,7 @@ def elsewhere(words, usual):
         for f in files:  # the index can be behind the disk, and it matches loosely
             if f.name == "SKILL.md" and all(w in str(f).lower() for w in word.split()) and not any(f.is_relative_to(u) for u in usual) and readable(f):
                 found[f] = None
-    skills = [("skill", f.parent, f) for f in found if not any(map(put_away, f.parts)) and not any(p.name not in OUTPUT_DIRS and generated(p) for p in f.parents)]
+    skills = [("skill", f.parent, f) for f in found if not any(map(put_away, f.parts)) and not any(p.name not in OUTPUT_DIRS and made(p) for p in f.parents)]
     notes = [f"# lokii shows only the first {ANSWER_LIMIT} files for: {', '.join(cut)}; a rarer word finds the rest"] if cut else []
     if silent:
         notes.append(f"# lokii gave no answer for: {', '.join(silent)}; is its app running? Without it, name other folders with --root")
@@ -478,22 +479,29 @@ def index_skills(extra_roots, agents):
 
 
 def by_concepts(terms, roots, agents, limit):
-    """Rank skills by what they are about. Returns the lines, or a note why the words have to do."""
+    """Rank skills by what they are about, for each question by itself. Returns the lines, or a note why the words have to do."""
     if not concepts.ready():
         return None, "# ranked by the words of the query only: a skill that uses other words is missing. The concept search finds it; expert-forge setup-concepts says what it needs"
     found = told_skills(roots, agents)
     fresh = found.keys() - concepts.encoded()
     if len(fresh) > concepts.AT_ONCE:
         return None, f"# ranked by the words of the query only: {len(fresh)} of {len(found)} skills are not encoded yet. Run expert-forge index-skills once, in the background, then search again"
-    answer = concepts.work({k: row[4] for k, row in found.items()}, ", ".join(terms), limit)
-    look, lines, twins = functools.lru_cache(None)(licence_file), ["score\tkind\ttokens\tlicence\tpath\tconcepts\tdescription"], 0
-    for hit in answer["hits"]:
-        kind, path, _, desc, _ = found[hit["key"]]
-        size = measured(path) if path.is_dir() else str(tokens(path.read_text(encoding="utf-8", errors="replace")))
-        lines.append("\t".join([f"{hit['score']:.2f}", kind, size, detect(path, look), str(path), ", ".join(hit["concepts"][:3] or hit["about"][:2]), desc[:160]]))
-        twins += len(hit["near"])
-    lines.append(f"# the query is about: {', '.join(answer['query']) or 'no concept that the model knows; the order rests on likeness alone'}")
-    lines.append(f"# the best {len(answer['hits'])} of {len(found)} different skills" + (f"; {twins} other versions of these left out" if twins else "") + "; raise --limit for more")
+    answers = concepts.work({k: row[4] for k, row in found.items()}, terms, limit)
+    look, lines, twins, listed = functools.lru_cache(None)(licence_file), ["score\tkind\ttokens\tlicence\tpath\tconcepts\tdescription"], set(), {}
+    for question, answer in zip(terms, answers):
+        lines.append(f"# {question}: about {', '.join(answer['query']) or 'no concept that the model knows'}")
+        above = []
+        for hit in answer["hits"]:
+            kind, path, name, desc, _ = found[hit["key"]]
+            twins.update(hit["near"])
+            if listed.setdefault(hit["key"], question) != question:
+                above.append(name)
+                continue
+            size = measured(path) if path.is_dir() else str(tokens(path.read_text(encoding="utf-8", errors="replace")))
+            lines.append("\t".join([f"{hit['score']:.2f}", kind, size, detect(path, look), str(path), ", ".join(hit["concepts"][:3] or hit["about"][:2]), desc[:160]]))
+        lines += [f"# listed above, and fit here too: {', '.join(above)}"] * bool(above)
+    twins -= listed.keys()
+    lines.append(f"# {len(listed)} of {len(found)} different skills, the best {limit} for each question" + (f"; {len(twins)} other versions of these left out" if twins else "") + "; raise --limit for more")
     return lines, None
 
 
@@ -505,7 +513,7 @@ def discover_local(terms, extra_roots, limit, agents=False, everywhere=False):
     if ranked and not everywhere:
         return "\n".join(ranked)
     more, notes = elsewhere(words, [Path(r).expanduser().resolve() for r in usual]) if everywhere else ([], [])
-    notes += [why] if why else []
+    notes += [why + ("; and all questions were taken together" if len(terms) > 1 else "")] if why else []
     for rows, (kind, path, doc) in itertools.chain(((near, item) for item in local_items(usual)), ((beyond, item) for item in more)):  # of two copies the first counts
         if kind != "skill" and not agents:
             continue

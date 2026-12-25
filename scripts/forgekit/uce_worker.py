@@ -1,7 +1,7 @@
 """Runs in the environment that `expert-forge setup-concepts` makes, never in the Python of the forger: it needs numpy, onnxruntime and tokenizers.
 
-Reads one JSON object from standard input: {"home": folder of the model, "cache": folder of the results, "texts": {key: text}, "query": text or null, "top": number}.
-Encodes each text once and keeps the result under its key, then ranks the texts against the query. Writes one JSON object.
+Reads one JSON object from standard input: {"home": folder of the model, "cache": folder of the results, "texts": {key: text}, "queries": [text], "top": number}.
+Encodes each text once and keeps the result under its key, then ranks the texts against each query. Writes a JSON list with one answer for each.
 """
 import glob
 import json
@@ -83,19 +83,24 @@ def encode(cache, texts, model):
         print(f"encoded {done} of {len(todo)}, about {spent / done * (len(todo) - done) / 60:.0f} minutes left", file=sys.stderr, flush=True)
 
 
-def rank(home, cache, keys, query, top, model):
+def rank(home, cache, keys, queries, top, model):
+    """One answer for each query. To start the model takes longer than a query, so ask all at once."""
     known = load(cache)
     keys = [k for k in keys if k in known]
-    q = model.embed([query])
-    asked, weight = (x[0] for x in model.concepts(q))
     with open(os.path.join(home, "labels.json"), encoding="utf-8") as f:
         labels = json.load(f)
+    vectors = np.stack([known[k][0] for k in keys]).astype(np.float32) if keys else None
+    if keys:
+        vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+    ids = np.stack([known[k][1] for k in keys]) if keys else None
+    return [answer(model.embed([q]), keys, vectors, ids, labels, top, model) for q in queries]
+
+
+def answer(q, keys, vectors, ids, labels, top, model):
+    asked, weight = (x[0] for x in model.concepts(q))
     asked = {int(c): float(w) for c, w in zip(asked, weight) if c >= 0 and labels[c][1] == "semantic"}
     if not keys:
-        return {"query": [labels[c][0] for c in asked], "hits": [], "known": 0}
-    vectors = np.stack([known[k][0] for k in keys]).astype(np.float32)
-    vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
-    ids = np.stack([known[k][1] for k in keys])
+        return {"query": [labels[c][0] for c in asked], "hits": []}
     # The concepts that few skills have say most about a field, so they are named first. They give the reason and not the order: in a trial with
     # eight questions the likeness of the vectors alone put 54 fitting skills among 80, concepts alone 35, and a mixture 45 to 54 (TRDD-YN8IX5RQ).
     worth = {c: w * float(np.log((1 + len(keys)) / (1 + (ids == c).any(axis=1).sum()))) for c, w in asked.items()}
@@ -112,7 +117,7 @@ def rank(home, cache, keys, query, top, model):
         hits.append({"key": keys[n], "score": round(float(score[n]), 4), "near": [],
                      "concepts": [labels[c][0] for c in sorted(worth, key=worth.get, reverse=True) if c in ids[n]],
                      "about": [labels[c][0] for c in ids[n] if c >= 0 and labels[c][1] == "semantic"][:6]})
-    return {"query": [labels[c][0] for c in sorted(worth, key=worth.get, reverse=True)], "hits": hits, "known": len(keys)}
+    return {"query": [labels[c][0] for c in sorted(worth, key=worth.get, reverse=True)], "hits": hits}
 
 
 def main():
@@ -120,7 +125,7 @@ def main():
     home, cache, texts = job["home"], job["cache"], job["texts"]
     model, known = Encoder(home), load(cache)
     encode(cache, {k: t for k, t in texts.items() if k not in known}, model)
-    print(json.dumps(rank(home, cache, list(texts), job["query"], job["top"], model) if job.get("query") else {}))
+    print(json.dumps(rank(home, cache, list(texts), job["queries"], job["top"], model) if job["queries"] else []))
 
 
 if __name__ == "__main__":

@@ -31,7 +31,7 @@ def build():
         ("--examine", {"metavar": "PLUGIN", "help": "examine this finished plugin, which was not forged here, instead of forging one"}))
     cmd("setup-concepts", "fetch the model that ranks skills by what they are about, or say what it needs", ("--yes", {"action": "store_true", "help": "the user agrees to the download"}))
     cmd("index-skills", "encode the installed skills for the concept search, once each", ("--root", {"action": "append"}), ("--agents", {"action": "store_true", "help": "agents and commands too"}))
-    cmd("discover-local", "rank the skills under ~/.claude by what they are about", ("terms", {"nargs": "+", "help": "the field, its tools and tasks, in plain words"}), ("--root", {"action": "append", "help": "search this folder instead"}),
+    cmd("discover-local", "rank the skills under ~/.claude by what they are about", ("terms", {"nargs": "+", "metavar": "QUESTION", "help": "what the expert must know, one phrase in quotes for each topic, with the name of the field in it; all in one call, because most of the time goes into reading the folders"}), ("--root", {"action": "append", "help": "search this folder instead"}),
         ("--limit", {"type": int, "default": 25}), ("--agents", {"action": "store_true", "help": "agents and commands too"}), ("--everywhere", {"action": "store_true", "help": "also skills elsewhere on the disk with a word of the query in their path (needs lokii)"}))
     cmd("discover-github", "search GitHub repositories and SKILL.md files", ("terms", {"nargs": "+"}), ("--limit", {"type": int, "default": 15}))
     cmd("add", "add a file, folder or URL", ("target", {}), meta=True)

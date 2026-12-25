@@ -105,7 +105,7 @@ def setup(yes):
     size = sum(n for _, n, _ in todo) + RUNTIME
     if not yes:
         return (f"The concept search needs {size / 10 ** 9:.1f} GB, once: the model klpeng/uce-gemma with its text model (Apache-2.0, from huggingface.co) and numpy, onnxruntime and tokenizers (from pypi.org). "
-                f"They go to {place}. Nothing is compiled, each file is checked by its hash, and no skill leaves this machine. Nothing was downloaded yet: ask the user, then run expert-forge setup-concepts --yes"), False
+                f"They go to {place}. Nothing is compiled, each of these files is checked by its hash, and no skill leaves this machine. Where uv finds no Python 3.13, it fetches one too. Nothing was downloaded yet: ask the user, then run expert-forge setup-concepts --yes"), False
     place.mkdir(parents=True, exist_ok=True)
     room = shutil.disk_usage(place).free
     if room < 2 * size:
@@ -116,15 +116,15 @@ def setup(yes):
         fetch(url, n, digest, place)
     with open(place / "labels.csv", encoding="utf-8", newline="") as f:
         write_json(place / "labels.json", [[row["label"], row["category"]] for row in sorted(csv.DictReader(f), key=lambda row: int(row["concept_id"]))])
-    if CONCEPT not in work({}, SENTENCE, 1).get("query", []):
+    if CONCEPT not in work({}, [SENTENCE], 1)[0]["query"]:
         raise ForgeError("UNAVAILABLE: the model does not give the published result on this machine, so it is not used")
     write_json(place / "ready.json", {"files": {url.rsplit("/", 1)[1]: digest for url, _, digest in FILES}})
     return f"the concept search is set up in {place}; next: expert-forge index-skills, which encodes the installed skills once", True
 
 
-def work(texts, query=None, top=25):
-    """Ask the worker, which runs in its own environment. Its progress goes to standard error."""
-    job = {"home": str(home()), "cache": str(cache()), "texts": texts, "query": query, "top": top}
+def work(texts, queries=(), top=25):
+    """Encode what is new and return one answer for each query. The worker runs in its own environment, and its progress goes to standard error."""
+    job = {"home": str(home()), "cache": str(cache()), "texts": texts, "queries": list(queries), "top": top}
     r = subprocess.run([str(python_of(home() / "env")), "-I", "-B", str(HERE / "uce_worker.py")], input=json.dumps(job), stdout=subprocess.PIPE, text=True, encoding="utf-8")
     if r.returncode:
         raise ForgeError(f"the concept search stopped with code {r.returncode}; its last words stand above")
