@@ -1,10 +1,10 @@
 ---
 trdd-id: R3O3QTOX
 title: Close the smaller gaps of the plugin scan
-column: ai_review
+column: dev
 status: tasked
 created: 2026-12-23T12:55:58+0100
-updated: 2026-12-25T13:19:38+0100
+updated: 2026-12-25T13:26:31+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -33,7 +33,7 @@ CONFIRMED. Smaller validator gaps
 honour NOTICE only for the forger own tree; skip only workspace folders; scan all text files; catch AttributeError.
 
 ## Acceptance
-- [x] The reproduction above gives the right result
+- [ ] The reproduction above gives the right result
 - [x] A regression test fails without the fix and passes with it
 - [x] README, skills and agent files say what the code now does
 
@@ -44,6 +44,7 @@ honour NOTICE only for the forger own tree; skip only workspace folders; scan al
 - 2026-12-25T12:47:50+0100 — column → ai_review by main-agent@expert-forger.
 - 2026-12-25T12:54:16+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T13:19:38+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T13:26:31+0100 — column → dev by main-agent@expert-forger.
 
 ## Result
 
@@ -54,3 +55,4 @@ Found in review of 7eb98db on 2026-12-25. 1: in a checkout a file is skipped if 
 2003e43: in a checkout git itself says what it ignores and does not track, and only that is skipped, with its names in the report (20 at most, then a count). So a tracked file is always searched, all patterns count, and a tracked work folder is searched. If git gives no answer, everything is searched and the report says so. Found on the way: git would have started a program named in the settings of the checkout (core.fsmonitor) during the scan; that is switched off, and the test fails without it.
 713e101: UTF-16 text without a byte order mark is read, and files that are no text are counted by their ending in the report. Compared again on 77 installed plugins (time ran out for the others, plugins over 700 files left out): 10 passed under the code of before, the same 10 pass now. In the first comparison of 110 it was 14 and 14.
 Limits: only the first 20 MB of a text are searched (a warning says so); the content of PDFs, pictures and archives is not searched (named, no warning); a folder forge with a run in it is skipped even if git tracks it (named). The state of a plugin still leaves out a top folder called forge.
+Found in review of 713e101 on 2026-12-25: one zero byte in the first 8,192 bytes of a SKILL.md, script or JSON file makes the search for secrets skip that file without a warning; the code before read such files. UTF-16 without a mark is read only if the text is mostly English or the like. The guard against core.worktree was not shown to matter. The settings of a checkout come only with a folder that was handed over with its .git inside: git clone does not copy them.
