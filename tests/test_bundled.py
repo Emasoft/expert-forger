@@ -36,16 +36,17 @@ class Examples(unittest.TestCase):
         seen = 0
         for path in [*ROOT.glob("skills/**/*.md"), *ROOT.glob("commands/*.md")]:
             text = path.read_text().replace("<PLUGIN_ROOT>", "${CLAUDE_PLUGIN_ROOT}")
-            for head, body in re.findall(r"(?ms)^---\n(.*?)\n---\n(.*?)(?=^```+\s*$|\Z)", text):
-                line = re.search(r"(?m)^allowed-tools:(.*)$", head)
+            whole = re.findall(r"(?ms)\A---\n(.*?)\n---\n(.*)", re.sub(r"(?ms)^[ \t]*(```+).*?^[ \t]*\1[ \t]*$", "", text))  # the guide itself, and each example with a head of its own
+            for head, body in [*whole, *re.findall(r"(?ms)(?:^[ \t]*```+\w*|<< 'EOF')\n[ \t]*---\n(.*?)\n[ \t]*---\n(.*?)(?=^[ \t]*```+[ \t]*$|^EOF$)", text)]:
+                line = re.search(r"(?m)^[ \t]*allowed-tools:(.*)$", head)
                 grants = re.findall(r"Bash\((.*?)\)(?=\s*[,\]\"']|\s*$)", line[1]) if line else []
-                for run in re.findall(r"(?:!|BANG)`([^`\n]+)`", body) if line else []:
+                for run in re.findall(r"(?:!|BANG)`([^`\n]+)`", body):
                     for part in re.split(r"\s*(?:\|\||&&|\||;)\s*", re.sub(r"\s*\d?>\S*", "", run)):
                         seen += 1
-                        if part.split()[0] in ("ls", "cat", "echo", "head", "tail", "grep", "find", "wc") or part == "command here":  # Claude Code runs commands that only read without asking
+                        if part.split()[0] in ("ls", "cat", "echo", "head", "tail", "grep", "find", "wc") or part in ("command", "command here") or re.match(r"git (status|diff|log|branch|show|rev-parse)\b", part):  # the documented commands that only read, inside the project
                             continue
                         self.assertTrue(any(part == g or g.endswith(":*") and f"{part} ".startswith(g[:-2] + " ") for g in grants), f"{path}: {part} is not in {grants}")
-        self.assertGreater(seen, 40)
+        self.assertGreater(seen, 40, seen)
 
     @staticmethod
     def blocks(text):

@@ -341,7 +341,7 @@ Include specific file locations and suggested changes for each item.
 ---
 description: Build for specific environment with validation
 argument-hint: [environment]
-allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/build.sh" *), Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/validate-build.sh" *), Bash(test:*), Bash(echo:*), Bash(ls:*)
+allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/build.sh" *), Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/validate-build.sh" *), Bash(test:*), Bash(echo:*), Bash(ls:*), Bash(true)
 ---
 
 Environment: $0. It is valid only if it is exactly one of dev, staging and prod.

@@ -149,6 +149,7 @@ Based on analysis, recommend:
 ```markdown
 ---
 description: Deployment command with inline docs
+allowed-tools: Bash(npm test)
 ---
 
 # Deploy to $0
@@ -354,6 +355,7 @@ fi
 ```markdown
 ---
 description: Command with recovery guidance
+allowed-tools: Bash(risky-operation.sh)
 ---
 
 # Operation Command

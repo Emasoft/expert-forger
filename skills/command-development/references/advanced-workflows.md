@@ -553,6 +553,7 @@ If the tests fail:
 ```markdown
 ---
 description: Deployment with rollback
+allowed-tools: Bash(current-version.sh)
 ---
 
 # Deploy with Rollback

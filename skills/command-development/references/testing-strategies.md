@@ -274,7 +274,7 @@ EOF
 # 2. Echo output appears
 # 3. No errors in debug logs
 
-# Test with disallowed command (should fail or be blocked)
+# Test with a command that nobody approved. ls needs no approval inside the project, but / lies outside it.
 cat > .claude/commands/test-forbidden.md << 'EOF'
 ---
 description: Test forbidden command
@@ -285,7 +285,7 @@ Trying forbidden: !`ls -la /`
 EOF
 
 > /test-forbidden
-# Verify: Permission denied or appropriate error
+# Verify: the command stops with "Shell command permission check failed for pattern ...". In auto mode Claude is told to run it instead.
 ```
 
 ### Level 7: Integration Testing
