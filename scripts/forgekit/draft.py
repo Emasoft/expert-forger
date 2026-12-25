@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from .core import (ALONE, ANSWER, NAME, NUMBER, RUN, ForgeError, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, runs, short_hash, terms, weight, write_json, write_text)
 from .digest import CITE, IDENTIFIER, firm_ids, in_corpus, open_questions, paragraphs, standing, unconfirmed, unfounded_numbers, versions_of
+from .licence import exceptions
 from .state import made
 
 TODO = "TODO-FORGE"
@@ -470,8 +471,7 @@ def sources_table(ws):
             if r.get("commit") and r["commit"][:8] not in origin:
                 origin += f" at {r['commit'][:12]}"
             use = "quoted with attribution" if r["reuse"] == "verbatim" else "facts in new words"
-            if r.get("parts"):
-                use += "; in new words only: " + ", ".join(sorted(r["parts"]))
+            use += exceptions(r.get("parts", {}), licences=False)
             rows.append(f"| {' | '.join(str(x or '-').replace('|', '/') for x in (r['title'], r['kind'], r['version'], r['date'], r['license'], use, origin))} |")
     return "\n".join(rows) + "\n"
 

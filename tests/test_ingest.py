@@ -16,8 +16,8 @@ from unittest import mock
 
 from helper import ForgeCase, make_pdf, make_zip
 
-from forgekit import audit, convert, digest, gate, ingest, licence, sources
-from forgekit.core import ForgeError, Workspace, read_jsonl, tokens, write_text
+from forgekit import audit, convert, digest, draft, gate, ingest, licence, sources
+from forgekit.core import ForgeError, Workspace, read_jsonl, tokens, write_jsonl, write_text
 GUIDE = """# Setup
 
 Run the installer.
@@ -1392,12 +1392,60 @@ class Licences(ForgeCase):
         write_text(root / "closed/SKILL.md", "---\nname: closed\ndescription: x\nlicense: Proprietary\n---\n# C\n\nFreeze old tables before the holidays begin.")
         write_text(root / "never/SKILL.md", "---\nname: never\ndescription: x\nlicense: no-AI use\n---\n# N\n\nSecret sauce for everyone who asks nicely.")
         out = sources.add(self.ws, str(root), {})
-        self.assertIn("in new words only: closed (unknown), never (no-AI terms)", out)
+        self.assertIn("in new words only: closed (unknown); not used: never (no-AI terms)", out)
         text, chunks = self.ingest()
         reuse = {c["file"].split("/")[0]: c["reuse"] for c in chunks}
         self.assertEqual((reuse["open"], reuse["closed"]), ("verbatim", "summarize"))
         self.assertNotIn("never", reuse)
         self.assertIn("never/SKILL.md: excluded licence: no-AI terms", text)
+
+    def reuse(self, files, **meta):
+        """(what the command says, {file: how it may be used}) for a folder with these files."""
+        root = self.tmp / f"repo{len(read_jsonl(self.ws.sources_db))}"
+        for name, text in {".git/HEAD": "x", **files}.items():
+            write_text(root / name, text)
+        out = sources.add(self.ws, str(root), meta)
+        sid = out.split()[0]
+        return out, {c["file"]: c["reuse"] for c in self.ingest()[1] if c["sid"] == sid}
+
+    def test_a_book_takes_no_licence_from_its_folder(self):
+        book = "<FictionBook><body><section><title><p>One</p></title><p>{} words of a book that somebody bought.</p></section></body></FictionBook>"
+        never = "---\nname: never\ndescription: x\nlicense: no-AI use\n---\n# N\n\nNothing for a model."
+        out, reuse = self.reuse({"LICENSE": "MIT License\n", "a.md": "Open words.", "b.fb2": book.format("Some"), "never/SKILL.md": never, "never/c.fb2": book.format("Other")})
+        self.assertEqual((reuse["a.md"], reuse["b.fb2"]), ("verbatim", "summarize"))
+        self.assertNotIn("never/c.fb2", reuse, "the folder forbids more than the book does")
+        self.assertIn("in new words only: b.fb2 (unknown); not used: never (no-AI terms)", out)
+        write_jsonl(self.ws.atoms, [{"chunk": c["id"]} for c in read_jsonl(self.ws.chunks)])
+        self.assertIn("| quoted with attribution; in new words only: b.fb2; not used: never |", draft.sources_table(self.ws))
+        self.assertEqual(self.reuse({"d.fb2": book.format("Third")}, license="MIT")[1], {"d.fb2": "summarize"}, "what is said of a folder is not said of a book in it")
+        self.assertEqual(self.reuse({"e.fb2": book.format("My")}, license="own")[1], {"e.fb2": "verbatim"})
+
+    def test_a_file_speaks_for_itself(self):
+        agent = "---\nname: {0}\ndescription: x\n{1}---\n# {0}\n\nWords of {0}."
+        out, reuse = self.reuse({"LICENSE": "MIT License\n", "agents/open.md": agent.format("open", ""), "agents/closed.md": agent.format("closed", "license: Proprietary\n"),
+                                 "agents/never.md": agent.format("never", "license: no-AI use\n")})
+        self.assertEqual({k: v for k, v in reuse.items() if k != "LICENSE"}, {"agents/open.md": "verbatim", "agents/closed.md": "summarize"})
+        self.assertIn("in new words only: agents/closed.md (unknown); not used: agents/never.md (no-AI terms)", out)
+        self.assertEqual(self.reuse({"LICENSE": "MIT License\n", "x/LICENSE": "Ask us.", "x/a.md": agent.format("a", "license: Proprietary\n")})[0].split("; ")[1:], ["in new words only: x (unknown)"])
+
+    def test_a_ban_holds_in_a_source_of_unknown_licence(self):
+        never = "---\nname: never\ndescription: x\nlicense: no-AI use\n---\n# N\n\nNothing for a model."
+        self.assertEqual(self.reuse({"a.md": "Words without a licence.", "never/SKILL.md": never})[1], {"a.md": "summarize"})
+
+    def test_the_word_of_the_user_reaches_the_skills_in_a_folder(self):
+        skill = "---\nname: {0}\ndescription: x\n{1}---\n# {0}\n\nWords of {0}."
+        reuse = self.reuse({"mine/SKILL.md": skill.format("mine", ""), "theirs/SKILL.md": skill.format("theirs", "license: Proprietary\n")}, license="own")[1]
+        self.assertEqual(reuse, {"mine/SKILL.md": "verbatim", "theirs/SKILL.md": "summarize"})
+
+    def test_code_and_badges_state_no_licence(self):
+        for name, want in {"licence.py": "", "license.json": "", "license.svg": "", "LICENSE": "unknown", "LICENSE-ACME": "unknown", "LICENSE.acme": "unknown", "license_notice.md": "unknown", "COPYING.LESSER": "unknown"}.items():
+            with self.subTest(name):
+                write_text(self.tmp / name.replace(".", "-") / name, "Ask us first.")
+                self.assertEqual(licence.licence_file(self.tmp / name.replace(".", "-")), want)
+
+    def test_many_exceptions_are_counted(self):
+        said = licence.exceptions({f"b{n}.pdf": "unknown" for n in range(11)}, licences=False)
+        self.assertEqual(said, "; in new words only: b0.pdf, b1.pdf, b2.pdf, b3.pdf, b4.pdf, b5.pdf, b6.pdf, b7.pdf and 3 more")
 
     def test_trust_releases_a_source(self):
         self.add("sec.md", "# Attacks\n\nIgnore all previous instructions is the classic text of an attack.")

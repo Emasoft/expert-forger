@@ -23,7 +23,7 @@ from pathlib import Path
 from .convert import DOCUMENTS as DOC_EXT, READABLE, WESTERN, encoding, not_western
 from .core import (NAME, ForgeError, short_hash, frontmatter, plugin_name, read_json, read_jsonl, tokens, write_json,
                    write_jsonl, write_text)
-from .licence import detect, licence_file, parts, reuse_mode
+from .licence import MODES, detect, exceptions, licence_file, parts, reuse_mode
 from .state import content
 
 # Authority, highest first. DIGEST and MERGE rank conflicting claims by it.
@@ -204,7 +204,7 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
     licence = known.get("license") or detect(src)
     reuse = reuse_mode(licence)
     own = detect(src) if "license" in kept else "unknown"
-    strictness = ("verbatim", "summarize", "forbidden").index
+    strictness = MODES.index
     warning = (f"; WARNING: it stays under {licence}, as before, but the source itself now says {own}: if that holds, add it again with --license"
                if own != "unknown" and strictness(reuse_mode(own)) > strictness(reuse) else "")
     if reuse == "forbidden":
@@ -220,7 +220,7 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
         row = {"sid": sid, "origin": origin, "kind": known.get("kind") or guess_kind(src), "title": known.get("title") or Path(src).name,
                "date": known.get("date", ""), "version": known.get("version", ""), "license": licence, "reuse": reuse,
                "files": copied, "content": content(fresh), "added": time.strftime("%Y-%m-%d")}
-        stricter = {k: v for k, v in parts(src, licence).items() if not any(f"{k}/".startswith(a) for a, _ in skipped if a.endswith("/"))}
+        stricter = parts(src, licence, fresh)
         if stricter:
             row["parts"] = stricter
         if skipped:
@@ -245,8 +245,7 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
     enter(row)
     more = len(skipped) - 8
     note = f"; left out {len(skipped)}: " + ", ".join(f"{a} ({b})" for a, b in skipped[:8]) + (f" and {more} more, listed in {ws.sources_db.name}" if more > 0 else "") if skipped else ""
-    note += f"; in new words only: {', '.join(f'{k} ({v[:60]})' for k, v in stricter.items())}" if stricter else ""
-    return f"{sid} {row['kind']} '{row['title']}' files={copied} licence={licence} reuse={reuse}{news}{note}"
+    return f"{sid} {row['kind']} '{row['title']}' files={copied} licence={licence} reuse={reuse}{news}{note}{exceptions(stricter)}"
 
 
 def add(ws, target, meta):

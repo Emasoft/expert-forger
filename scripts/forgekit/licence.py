@@ -3,6 +3,7 @@ import os
 import re
 from pathlib import Path
 
+from .convert import CODE
 from .core import frontmatter
 
 # Whole names after normalisation. A word inside a sentence ("not public domain", "MIT. Note to the reader: ...") never matches.
@@ -22,6 +23,8 @@ TEXTS = [("unknown", r"proprietary|commons clause|do not (copy|distribute)|may n
          ("AGPL-3.0", r"GNU AFFERO"), ("LGPL-3.0", r"GNU LESSER"), ("GPL-3.0", r"GNU GENERAL PUBLIC"), ("MPL-2.0", r"Mozilla Public License"),
          ("Unlicense", r"This is free and unencumbered"), ("BSD-3-Clause", r"Redistribution and use in source and binary forms"), ("ISC", r"\bISC License")]
 BOUGHT = {".pdf", ".epub", ".docx", ".doc", ".pptx", ".ppt", ".odt", ".mobi", ".azw3", ".fb2"}  # a book does not take the licence of its folder
+MODES = ("verbatim", "summarize", "forbidden")  # from free to strict
+IMAGES = {".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico"}
 
 
 def recognise(name):
@@ -57,11 +60,16 @@ def words_of(f):
         return ""
 
 
+def is_licence(name):
+    """Whether a file of this name states a licence. LICENSE-MIT and LICENSE_NOTICE.md do; licence.py and the badge license.svg do not."""
+    return bool(re.match(r"[Ll][Ii][Cc][Ee][Nn][SsCc][Ee]|COPYING", name)) and Path(name).suffix.lower() not in {*CODE, *IMAGES}
+
+
 def licence_file(folder):
     """The licence of a LICENSE file directly in this folder: its name, "unknown" if nobody can tell, "" without a file."""
     try:
         with os.scandir(folder) as names:  # once: a folder can hold 300,000 of them
-            files = sorted(Path(n.path) for n in names if re.match(r"[Ll][Ii][Cc][Ee][Nn][SsCc][Ee]|COPYING", n.name))
+            files = sorted(Path(n.path) for n in names if is_licence(n.name))
     except OSError:  # it is gone, or may not be read
         return ""
     for f in files:
@@ -69,6 +77,26 @@ def licence_file(folder):
             head = words_of(f)[:3000]
             return next((name for name, pat in TEXTS if re.search(pat, head, re.I)), "unknown")
     return ""
+
+
+def stated(own, look=licence_file):
+    """The licence that a Markdown file names in its own header; "" if it names none."""
+    if own.suffix.lower() != ".md" or not own.is_file():
+        return ""
+    if not os.access(own, os.R_OK):  # it may say that it is closed, whatever stands around it
+        return "unknown"
+    field = frontmatter(words_of(own))[0].get("license", "")
+    if not field:
+        return ""
+    mode, known = reuse_mode(field), [k for choice in names(field) for k in choice]
+    if mode == "forbidden":
+        return "no-AI terms"
+    # Names of ours, never the words of the source: they are printed and published.
+    if mode == "verbatim":
+        return " / ".join(k for k in known if k)
+    if any(known):
+        return next((k for k in known if k and k not in QUOTABLE), "unknown")
+    return "unknown" if re.search(TEXTS[0][1] + "|all rights reserved", field, re.I) else look(own.parent) or "unknown"
 
 
 def detect(path, look=licence_file):
@@ -80,20 +108,9 @@ def detect(path, look=licence_file):
     path = Path(path)
     own = path / "SKILL.md" if path.is_dir() else path
     folder = path if path.is_dir() else path.parent
-    if own.is_file() and own.suffix.lower() == ".md":
-        if not os.access(own, os.R_OK):  # it may say that it is closed, whatever stands around it
-            return "unknown"
-        field = frontmatter(words_of(own))[0].get("license", "")
-        if field:
-            mode, known = reuse_mode(field), [k for choice in names(field) for k in choice]
-            if mode == "forbidden":
-                return "no-AI terms"
-            # Names of ours, never the words of the source: they are printed and published.
-            if mode == "verbatim":
-                return " / ".join(k for k in known if k)
-            if any(known):
-                return next((k for k in known if k and k not in QUOTABLE), "unknown")
-            return "unknown" if re.search(TEXTS[0][1] + "|all rights reserved", field, re.I) else look(folder) or "unknown"
+    said = stated(own, look)
+    if said:
+        return said
     if own.suffix.lower() in BOUGHT:
         return "unknown"
     for up in [folder, *list(folder.resolve().parents)[:8]]:
@@ -107,12 +124,40 @@ def detect(path, look=licence_file):
     return "unknown"
 
 
-def parts(root, licence):
-    """Folders below `root` with a stricter licence than the source as a whole: {folder: licence}."""
-    out = {}
-    if reuse_mode(licence) == "verbatim" and Path(root).is_dir():
-        for folder in sorted({p.parent for name in ("SKILL.md", "[Ll][Ii][Cc][Ee][Nn][SsCc][Ee]*", "COPYING*") for p in Path(root).rglob(name)} - {Path(root)}):
-            said = detect(folder) if (folder / "SKILL.md").exists() else licence_file(folder)
-            if said and reuse_mode(said) != "verbatim":
-                out[str(folder.relative_to(root))] = said
-    return out
+def parts(root, licence, copy):
+    """What allows less than the source as a whole: {folder or file: licence}. Only what is in the copy counts.
+
+    A folder speaks through its SKILL.md or its LICENSE file, a Markdown file through its own header. A book takes no licence from around it, unless all of the source is the user's own.
+    What a folder already covers is not named again.
+    """
+    root, copy, out, own = Path(root), Path(copy), {}, recognise(licence) == "own"
+
+    def strict(lic):
+        return MODES.index(reuse_mode(lic))
+
+    for folder, dirs, files in os.walk(root):
+        here = Path(folder)
+        rel = here.relative_to(root)
+        dirs[:] = sorted(d for d in dirs if (copy / rel / d).is_dir())
+        said = [] if here == root else [(rel, stated(here / "SKILL.md") or licence_file(here))]
+        said += [(rel / f, "unknown" if Path(f).suffix.lower() in BOUGHT and not own else stated(here / f)) for f in files if f != "SKILL.md" and (copy / rel / f).is_file()]
+        for part, lic in said:
+            if lic and strict(lic) > max(strict(x) for x in [licence, *(out[str(p)] for p in part.parents if str(p) in out)]):
+                out[str(part)] = lic
+    return dict(sorted(out.items()))
+
+
+def rule_for(rel, source):
+    """(how one file of a source may be used, the licence that says so): the strictest of what the source, the folders on the way and the file say."""
+    said = [(source["reuse"], source.get("license", "")), *((reuse_mode(lic), lic) for part, lic in source.get("parts", {}).items() if rel == part or rel.startswith(part + "/"))]
+    return max(said, key=lambda s: MODES.index(s[0]))
+
+
+def exceptions(parts, licences=True):
+    """The stricter parts of a source in words, at most eight names of each kind."""
+    out = []
+    for mode, words in (("summarize", "in new words only"), ("forbidden", "not used")):
+        found = [f"{p} ({lic[:60]})" if licences else p for p, lic in parts.items() if reuse_mode(lic) == mode]
+        if found:
+            out.append(f"; {words}: {', '.join(found[:8])}" + (f" and {len(found) - 8} more" if len(found) > 8 else ""))
+    return "".join(out)

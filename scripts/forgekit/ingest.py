@@ -7,7 +7,7 @@ from pathlib import Path
 from .convert import Unreadable, convert
 from .core import ForgeError, append_jsonl, short_hash, norm, read_jsonl, runs, tokens, write_jsonl
 from .gate import clean
-from .licence import reuse_mode
+from .licence import rule_for
 from .state import stamp
 
 FENCE = re.compile(r"[ \t]*(`{3,}(?=[^`\n]*(?:\n|\Z))|~{3,})")  # a backtick behind the mark means code inside a line
@@ -217,10 +217,9 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
             rel = str(f.relative_to(base))
             entry = {"sid": s["sid"], "file": rel, "status": "read", "tokens": 0, "notes": []}
             report.append(entry)
-            stricter = [lic for part, lic in sorted(s.get("parts", {}).items()) if rel.startswith(part + "/")]
-            reuse = reuse_mode(stricter[-1]) if stricter else s["reuse"]  # the longest folder comes last
+            reuse, why = rule_for(rel, s)
             if reuse == "forbidden":
-                entry.update(status="excluded", notes=[f"licence: {stricter[-1]}"])
+                entry.update(status="excluded", notes=[f"licence: {why}"])
                 continue
             try:
                 text, entry["notes"] = convert(f, lang, ocr, ws.sources / ".ocr")
