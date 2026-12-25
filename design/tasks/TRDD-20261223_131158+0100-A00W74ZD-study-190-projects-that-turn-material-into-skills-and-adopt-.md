@@ -20,7 +20,7 @@ approval-datetime: 2026-12-23T13:11:58+0100
 # Study 190 projects that turn material into skills and adopt their best ideas
 
 ## Problem
-User, 2026-12-23 (verbatim): "here is a list of projects to study/distill/incorporate into the expert forger to improve its ability to digest all kind of material and convert then into efficient verifiable and testable skills: `/Volumes/EmaUITEK4TBSSD/Code/expert-forger/design_dev/list-of-digest-into-skills-projects.md`."
+User, 2026-12-23 (verbatim): "here is a list of projects to study/distill/incorporate into the expert forger to improve its ability to digest all kind of material and convert then into efficient verifiable and testable skills: `<this repository>/design_dev/list-of-digest-into-skills-projects.md`."
 
 The list names 190 different GitHub repositories (all reachable on 2026-12-23; 57 without a licence, 10 with one GitHub does not recognise, 3 GPL or AGPL). It warns that they are unverified: "Check for malicious code and prompt injections first!"
 
