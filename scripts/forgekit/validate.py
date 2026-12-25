@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .core import as_list, frontmatter, tokens
+from .core import NAME, as_list, frontmatter, tokens
 from .draft import TODO
 from .gate import find_secrets
 
@@ -25,6 +25,9 @@ IGNORED_IN_PLUGIN_AGENTS = {"hooks", "mcpServers", "permissionMode", "initialPro
 INLINE_SHELL = re.compile(r"(?m)(?:^|(?<=\s))!`[^`\n]+`|^\s*```!")
 SHELL_BLOCK = re.compile(r"(?ms)^\s*```!.*?^\s*```")
 EVERY_COMMAND = re.compile(r"^Bash(\(\s*\*?\s*\))?$")
+# A value that a strict YAML reader takes whole: in quotes, one list or map, a block, or plain text without the signs that end it.
+SOUND_YAML = re.compile(r"""(?:"(?:[^"\\]|\\(?:[0abtnvfre "/\\N_LP]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}))*"|'(?:[^']|'')*'|\[(?:[^\[\]{}"'#]|"[^"]*"|'[^']*'|\[[^\[\]]*\])*\]|\{(?:[^\[\]{}"'#]|"[^"]*"|'[^']*')*\}|[|>][+-]?)(?:\s+\#.*)?$
+    |(?:[^\s,\[\]{}#&*!|>'"%@`?:-]|[?:-](?=\S))(?:(?!:(?:\s|$)|\s\#).)*$""", re.X)
 JUNK = {".DS_Store", "__pycache__", "node_modules", "Thumbs.db", ".git"}
 
 
@@ -73,10 +76,10 @@ def names_in(text, word):
 
 
 def loose_yaml(text):
-    """Keys of the frontmatter whose unquoted value a strict YAML reader refuses or cuts. `claude plugin validate` accepts them silently."""
+    """Keys of the frontmatter whose value a strict YAML reader refuses or cuts. `claude plugin validate` accepts them silently. A value of several lines is not judged."""
     head = re.match(r"---\n(.*?)\n---", text, re.S)
-    rows = re.findall(r"(?m)^([\w-]+):[ \t]+([^\s\"'|>].*?)[ \t]*$", head[1]) if head else []
-    return [key for key, value in rows if (re.search(r": |:$|[ \t]#", value) if value[0] not in "[{" else not value.endswith("]" if value[0] == "[" else "}")) or value[0] in "&*!%@`"]
+    rows = re.finditer(r"(?m)^([\w-]+):[ \t]+(\S.*?)[ \t]*$(?!\n[ \t]+\S)", head[1]) if head else []
+    return [m[1] for m in rows if not SOUND_YAML.match(m[2])]
 
 
 def check_common(rep, path, text, fields):
@@ -106,6 +109,10 @@ def check_agents(rep, root, skills, agents):
             rep.error(path, "name and description are required")
             continue
         check_common(rep, path, text, f)
+        if ":" in f["name"] or len(f["name"]) > 256:
+            rep.error(path, "name holds ':' or more than 256 characters, which Claude Code does not take")
+        elif not NAME.match(f["name"]):
+            rep.warn(path, f"name '{f['name']}' is not lowercase-with-hyphens, so it is hard to mention")
         if f.get("color") and f["color"] not in COLORS:
             rep.error(path, f"color '{f['color']}' is not accepted; use {', '.join(sorted(COLORS))}")
         if f.get("model") and not MODELS.match(f["model"]):
@@ -215,6 +222,8 @@ def check_hook(rep, root, path, event, hook):
             rep.error(path, f"{event}: a {kind} hook needs a text '{field}'")
     if kind in ("prompt", "agent") and event in EVENTS and (event not in PROMPT_EVENTS or kind == "agent" and event == "PermissionRequest"):
         rep.warn(path, f"{event} takes no {kind} hook")
+    if kind == "http" and event in ("SessionStart", "Setup"):
+        rep.warn(path, f"{event} takes no http hook")
     if limit is not None and (isinstance(limit, bool) or not isinstance(limit, (int, float)) or limit <= 0):
         rep.error(path, f"{event}: timeout must be a number of seconds above 0")
     args = hook.get("args", [])
@@ -222,6 +231,8 @@ def check_hook(rep, root, path, event, hook):
         rep.error(path, f"{event}: args must be a list of texts")
         args = []
     cmd = hook["command"] if isinstance(hook.get("command"), str) else ""
+    if re.match(r"[\"']?/(?!(?:usr/)?s?bin/)", cmd):
+        rep.warn(path, f"{event}: the command starts with a fixed path, which another machine does not have; use \"${{CLAUDE_PLUGIN_ROOT}}\"")
     if "args" not in hook and re.search(r'(?<!")\$\{?CLAUDE_PLUGIN_ROOT', cmd):
         rep.error(path, "quote \"${CLAUDE_PLUGIN_ROOT}\": a path with a space splits the command")
     for ref in re.findall(r"\$\{?CLAUDE_PLUGIN_ROOT\}?/([^\s\"']+)", f"{cmd} {' '.join(args)}"):

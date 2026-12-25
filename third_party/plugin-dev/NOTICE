@@ -34,5 +34,6 @@ MODIFICATIONS:
     keyed on the whole tool input and the check itself, and gives no decision; the database example hands the input
     over as a variable. skills/command-development: no example pastes an argument into a shell command that runs on
     loading, and `allowed-tools` names the commands instead of approving all of them. The scripts
-    validate-hook-schema.sh and validate-agent.sh are gone: they passed files that Claude Code does not load. The
-    guides and agents/plugin-validator.md name `claude plugin validate` and this plugin's own validator instead.
+    validate-hook-schema.sh and validate-agent.sh are gone, also where an older entry names them. The first passed hook
+    files that Claude Code does not load; the second passed frontmatter that a strict YAML reader refuses. The guides
+    and agents/plugin-validator.md name `claude plugin validate` and this plugin's own validator instead.

@@ -1722,7 +1722,9 @@ class Platform(ForgeCase):
 
     def test_silent_defects_fail(self):
         helper = {"agents/b.md": "---\nname: b\ndescription: Use for b.\n---\n" + "You are b. " * 20}
-        for files, why in ((self.agent("color: magenta\n"), "magenta"), (self.agent("tools: Read, Grep\n"), "no Skill"),
+        named = lambda name: {"agents/b.md": f"---\nname: {name}\ndescription: Use for b.\n---\n" + "You are b. " * 20}  # noqa: E731
+        for files, why in ((self.agent("color: magenta\n"), "magenta"), (named("a:b"), "name holds ':'"), (named("b" * 257), "more than 256 characters"), (named("My_Agent"), "hard to mention"),
+                           (self.agent("tools: Read, Grep\n"), "no Skill"),
                            ({**self.agent("tools: Read, Skill\n", "Start the agent `b` for the rest."), **helper}, "no Agent tool"),
                            ({"commands/c.md": "---\ndescription: x\n---\nScan $1 now"}, "0-based"),
                            ({"commands/c.md": "---\ndescription: x\n---\nState: !`git status`"}, "runs a shell command"),
@@ -1744,11 +1746,14 @@ class Platform(ForgeCase):
 
     def test_frontmatter_that_only_a_lenient_reader_takes_is_named(self):
         """validate-agent.sh passed it, and `claude plugin validate` does too (TRDD-FTLWU9ZY)."""
-        for value, bad in (("Use this: for that", True), ("Use it #1", True), ("Use it for", False), ("[a thing", True), ("*all* of it", True), ("Use it at 10:30, C# too", False), ('"Use this: for that"', False), ("'Use: that'", False), ("Ends so:", True)):
+        for value, bad in (("Use this: for that", True), ("Use it #1", True), ("Use it for", False), ("[a thing", True), ("*all* of it", True), ("Use it at 10:30, C# too", False), ('"Use this: for that"', False), ("'Use: that'", False), ("Ends so:", True),
+                           ('"Use "this" now"', True), ("'it's'", True), ('"a \\d b"', True), ('"it is \\"so\\""', False), ("[a] [b]", True), ("[a, 'b']", False), ("- a", True), ("-a", False)):
             with self.subTest(value):
                 text = self.plugin({"agents/a.md": f"---\nname: a\ndescription: {value}\ntools: [Read, Skill]\n---\nYou are an expert. " + "Work with care. " * 8})[0]
                 self.assertEqual("refuses or cuts the value of 'description'" in text, bad)
                 self.assertNotIn("the value of 'tools'", text)
+        text = self.plugin({"agents/a.md": "---\nname: a\ndescription: \"Use this: for that,\n  and for more\"\ntools:\n  - Read\n  - Skill\n---\nYou are an expert. " + "Work with care. " * 8})[0]
+        self.assertNotIn("YAML", text)
 
     def test_a_hooks_file_that_loads_in_part_or_not_at_all_fails(self):
         """The shell validators of the guides said "All checks passed" to most of these (TRDD-FTLWU9ZY)."""
@@ -1758,6 +1763,7 @@ class Platform(ForgeCase):
                           (group('"x"'), "PreToolUse[0] needs a list 'hooks' of objects"), (group('{"type":"shell"}'), "unknown hook type shell"), (group('{"command":"ls"}'), "unknown hook type None"),
                           (group('{"type":"command"}'), "a command hook needs a text 'command'"), (group('{"type":"command","command":["ls"]}'), "needs a text 'command'"), (group('{"type":"mcp_tool","server":"x"}'), "needs a text 'tool'"),
                           (group('{"type":"command","command":"ls","timeout":"5"}'), "timeout must be a number"), (group('{"type":"command","command":"ls","timeout":0}'), "timeout must be a number"),
+                          (group('{"type":"command","command":"/Volumes/x/run.sh"}'), "PreToolUse: the command starts with a fixed path"), ('{"hooks":{"Setup":[{"hooks":[{"type":"http","url":"https://x.org"}]}]}}', "Setup takes no http hook"),
                           (group('{"type":"command","command":"ls","args":"x"}'), "args must be a list"), (group('{"type":"command","command":"\\"$CLAUDE_PLUGIN_ROOT/gone.sh\\""}'), "gone.sh does not exist"),
                           ('{"hooks":{"SessionStart":[{"hooks":[{"type":"prompt","prompt":"x"}]}]}}', "SessionStart takes no prompt hook"), ('{"hooks":{"PermissionRequest":[{"hooks":[{"type":"agent","prompt":"x"}]}]}}', "takes no agent hook")):
             with self.subTest(text):
@@ -1765,7 +1771,7 @@ class Platform(ForgeCase):
                 self.assertFalse(ok)
                 self.assertIn("hooks/hooks.json: ", said)
                 self.assertIn(why, said)
-        for text in ('{"modules":["./mod.js"]}', group('{"type":"command","command":"ls","timeout":7.5},{"type":"http","url":"https://x.org"},{"type":"prompt","prompt":"x"}'), '{"hooks":{}}',
+        for text in ('{"modules":["./mod.js"]}', group('{"type":"command","command":"/usr/bin/env true"},{"type":"command","command":"/bin/ls"}'), group('{"type":"command","command":"ls","timeout":7.5},{"type":"http","url":"https://x.org"},{"type":"prompt","prompt":"x"}'), '{"hooks":{}}',
                      group('{"type":"command","command":"python3","args":["${CLAUDE_PLUGIN_ROOT}/README.md"]}')):
             said, ok = self.plugin({"hooks/hooks.json": text})
             self.assertTrue(ok, text + said)
