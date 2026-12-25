@@ -433,7 +433,7 @@ class Formats(ForgeCase):
 
     @unittest.skipUnless(all(map(shutil.which, ("pdftotext", "pdftoppm", "tesseract"))), "needs poppler and tesseract")
     def test_a_stamped_scan_gives_its_text_and_not_the_stamp(self):
-        """OCR sees the stamp too: a page with less on it than the stamp kept the stamp, and a blank page counted as read (TRDD-TM12GDUC)."""
+        """OCR sees the stamp too: every page kept it in its text, and a page of two words counted as read because of the words of the stamp (TRDD-TM12GDUC)."""
         lines = ["Vacuum prevents the wraparound of transaction ids.", "Chapter 3", ""]
         make_pdf(self.tmp / "plain.pdf", ["\n" * 4 + line for line in lines], 200)
         subprocess.run(["pdftoppm", "-r", "100", "-jpeg", str(self.tmp / "plain.pdf"), str(self.tmp / "p")], check=True)
