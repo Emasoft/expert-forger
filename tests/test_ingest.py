@@ -440,13 +440,33 @@ class Formats(ForgeCase):
         make_pdf(self.tmp / "scan.pdf", [(f"Scanned with the Pocket Machine app\npage {n}", picture.read_bytes()) for n, picture in enumerate(sorted(self.tmp.glob("p-*.jpg")), 1)], 200)
         text, notes = convert.convert(self.tmp / "scan.pdf")  # with the real tesseract
         pages = text.split("\f")
+        self.assertEqual(pages[0].strip().split("\n")[0], "Scanned with the Pocket Machine app")
+        self.assertEqual(text.count("Pocket"), 1, "kept once, because nobody can be sure that it is a stamp")
+        self.assertIn("stands on most pages, so it was kept once only: Scanned with the Pocket Machine app; page 1", notes)
         for page, line in zip(pages, lines[:2]):
             self.assertIn(line, " ".join(page.split()))
-            self.assertNotIn("Pocket", page)
         self.assertEqual(pages[2].strip(), "", "the stamp alone is no text")
         self.assertIn("ocr:1 pages", notes)
         self.assertIn("empty:2 of 3 pages", notes, "two words and nothing at all")
         self.assertEqual(convert.unstamped("Scanned wlth the Pocket Machlne app\nChapter 3", {"Scanned with the Pocket Machine app"}), "Chapter 3")
+
+    @unittest.skipUnless(all(map(shutil.which, ("pdftotext", "pdftoppm", "tesseract"))), "needs poppler and tesseract")
+    def test_a_sentence_repeated_on_every_page_is_not_lost(self):
+        """An author's line on every page looks like the stamp of a scanner, and OCR finds both: it was left out everywhere (TRDD-LXNH2UGV)."""
+        make_pdf(self.tmp / "plain.pdf", [""], 200)
+        subprocess.run(["pdftoppm", "-r", "20", "-jpeg", str(self.tmp / "plain.pdf"), str(self.tmp / "p")], check=True)
+        picture, line = next(self.tmp.glob("p-*.jpg")).read_bytes(), "Never restart the server while the copy runs, on step {}."
+        slides = [f"{line.format(n)}\n{word} check" for n, word in enumerate(("Memory", "Disk", "Network", "Power"), 1)]
+        make_pdf(self.tmp / "slides.pdf", [(slide, picture) for slide in slides], 200)
+        with mock.patch.object(convert, "ocr_page", side_effect=lambda path, page, lang: slides[page - 1]):
+            text, notes = convert.convert(self.tmp / "slides.pdf")
+        self.assertEqual(text.count("Never restart the server"), 1)
+        for word in ("Memory", "Disk", "Network", "Power"):
+            self.assertIn(f"{word} check", text)
+        self.assertIn("stands on most pages, so it was kept once only: " + line.format(1), notes)
+        pages, whole = ["", "", "", "text"], ["Limit of the copy: 5 MB\nSheet 7", "Limit of the copy: 7 MB\nSheet 8", "Limit of the copy: 5 MB\nSheet 9", "text"]
+        self.assertEqual(convert.repeated_once(whole, pages, {"Limit of the copy: # MB", "Sheet #"}), ["Limit of the copy: 5 MB", "Limit of the copy: 7 MB", "Sheet 7"], "another number is another fact")
+        self.assertEqual(pages, ["Limit of the copy: 5 MB\nSheet 7\n", "Limit of the copy: 7 MB\n", "", "text"])
 
     @unittest.skipUnless(all(map(shutil.which, ("pdftotext", "pdftoppm", "tesseract"))), "needs poppler and tesseract")
     def test_a_short_page_keeps_its_text(self):

@@ -688,6 +688,29 @@ def unstamped(text, stamps):
     return "\n".join(line for line in text.split("\n") if not difflib.get_close_matches(unnumbered(line), stamps, 1, 0.8)) if stamps else text
 
 
+def repeated_once(whole, pages, stamps):
+    """Put each line that was taken for a stamp back where it stood first, unless some page still has it. Returns these lines.
+
+    Nobody can tell the name of a scanner from a short sentence that an author repeats on every page: once, it does no harm, and nothing is lost.
+    Lines that differ in a number are different lines ("Limit: 5 MB"), unless the number runs with the pages.
+    """
+    there, found = {line.strip() for p in pages for line in p.split("\n")}, {}
+    for i, p in enumerate(whole):
+        for line in p.split("\n"):
+            if unnumbered(line) in stamps and re.search(r"[^\W\d_]{2}", line):  # a page number alone says nothing
+                found.setdefault(unnumbered(line), []).append((i, line.strip()))
+    back = []
+    for places in found.values():
+        numbers = [[int(n) for n in re.findall(r"\d+", line)] for _, line in places]
+        runs = all(len({n[k] for n in numbers}) == 1 or len({n[k] - i for n, (i, _) in zip(numbers, places)}) == 1 for k in range(len(numbers[0])))
+        first = {}
+        for i, line in places:
+            first.setdefault(unnumbered(line) if runs else line, (i, line))
+        back += [] if runs and there & {line for _, line in places} else [(i, line) for i, line in first.values() if line not in there]
+    for i, line in reversed(back):
+        pages[i] = f"{line}\n{pages[i]}"
+    return [line for _, line in back]
+
 def pictured(path):
     """Whether a PDF holds pictures, or nobody can tell."""
     try:
@@ -971,12 +994,15 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
         flags.append(problem)
     elif thin and ocr and tools:
         texts, failed, untried, error = ocr_pages(path, thin, lang, cache)  # one page that the tools cannot draw or read must not cost the book
-        texts = {i: unstamped(t, stamps) for i, t in texts.items()}
+        whole, texts = [*pages], {i: unstamped(t, stamps) for i, t in texts.items()}
         read = [i for i in texts if solid(texts[i]) > solid(bare[i])]
         for i in read:
             bare[i] = texts[i]
-        for i in texts:  # OCR has seen these: what it did not find is not there, and a stamp alone is no text
+        for i in texts:  # OCR has seen these, so a stamp need not stand in for the text any more
             pages[i] = bare[i]
+        once = repeated_once(whole, pages, stamps)
+        if once:
+            flags.append(f"stands on most pages, so it was kept once only: {'; '.join(once[:3])}" + (f"; and {len(once) - 3} more" if len(once) > 3 else ""))
         if failed:
             problem = (f"OCR failed on page {', '.join(str(i + 1) for i in failed[:20])}{' and others' if len(failed) > 20 else ''} ({error})"
                        + (f"; gave up, {untried} more pages without text were not tried" if untried else "") + f". Ingest again when {'the machine is less busy' if error == 'no answer in time' else 'this is solved'}: pages that were read are kept")
