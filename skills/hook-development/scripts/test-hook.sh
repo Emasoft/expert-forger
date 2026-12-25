@@ -19,7 +19,6 @@ show_usage() {
   echo ""
   echo "Creates sample test input with:"
   echo "  $0 --create-sample <event-type>"
-  exit 0
 }
 
 # Create sample input
@@ -126,17 +125,18 @@ while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help)
       show_usage
+      exit 0
       ;;
     -v|--verbose)
       VERBOSE=true
       shift
       ;;
     -t|--timeout)
-      TIMEOUT="$2"
+      TIMEOUT="${2:?--timeout needs a number of seconds}"
       shift 2
       ;;
     --create-sample)
-      create_sample "$2"
+      create_sample "${2:?--create-sample needs an event type}"
       exit 0
       ;;
     *)
@@ -146,9 +146,9 @@ while [ $# -gt 0 ]; do
 done
 
 if [ $# -ne 2 ]; then
-  echo "Error: Missing required arguments"
-  echo ""
-  show_usage
+  echo "Error: Missing required arguments" >&2
+  show_usage >&2
+  exit 1
 fi
 
 HOOK_SCRIPT="$1"
@@ -160,9 +160,19 @@ if [ ! -f "$HOOK_SCRIPT" ]; then
   exit 1
 fi
 
+# A list, so that a path with a space stays one word; a bare name would be searched on PATH
+case "$HOOK_SCRIPT" in */*) ;; *) HOOK_SCRIPT="./$HOOK_SCRIPT" ;; esac
+RUN=("$HOOK_SCRIPT")
 if [ ! -x "$HOOK_SCRIPT" ]; then
   echo "⚠️  Warning: Hook script is not executable. Attempting to run with bash..."
-  HOOK_SCRIPT="bash $HOOK_SCRIPT"
+  RUN=(bash "$HOOK_SCRIPT")
+fi
+
+# macOS has no timeout command of its own
+if command -v timeout > /dev/null; then
+  RUN=(timeout "$TIMEOUT" "${RUN[@]}")
+else
+  echo "⚠️  Warning: no timeout command here, so the hook runs without a limit"
 fi
 
 if [ ! -f "$TEST_INPUT" ]; then
@@ -206,7 +216,7 @@ echo ""
 start_time=$(date +%s)
 
 set +e
-output=$(timeout "$TIMEOUT" bash -c "cat '$TEST_INPUT' | $HOOK_SCRIPT" 2>&1)
+output=$("${RUN[@]}" < "$TEST_INPUT" 2>&1)
 exit_code=$?
 set -e
 

@@ -49,9 +49,10 @@ Checks hook scripts for common issues and best practices violations.
 - `set -euo pipefail` usage
 - Stdin input reading
 - Proper error handling
-- Variable quoting (injection prevention)
+- Syntax (`bash -n`)
+- Variable quoting (injection prevention), when `shellcheck` is installed
 - Exit code usage
-- Hardcoded paths
+- Hardcoded paths of one machine
 - Long-running code detection
 - Error output to stderr
 - Input validation

@@ -198,7 +198,7 @@ Provide:
 ```markdown
 ---
 description: Deploy to specified environment
-argument-hint: [environment] [version]
+argument-hint: "[environment] [version]"
 allowed-tools: Bash(kubectl:*), Read
 ---
 
@@ -236,7 +236,7 @@ Proceed with deployment? (yes/no)
 ```markdown
 ---
 description: Compare two files
-argument-hint: [file1] [file2]
+argument-hint: "[file1] [file2]"
 ---
 
 Compare @$0 with @$1
@@ -449,7 +449,7 @@ Process $0...
 
 ```markdown
 ---
-argument-hint: [source] [target] [options]
+argument-hint: "[source] [target] [options]"
 ---
 
 Process $0 to $1 with $2...

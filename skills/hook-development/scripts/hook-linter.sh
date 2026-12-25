@@ -9,11 +9,12 @@ if [ $# -eq 0 ]; then
   echo "Usage: $0 <hook-script.sh> [hook-script2.sh ...]"
   echo ""
   echo "Checks hook scripts for:"
+  echo "  - Syntax, and with shellcheck installed unquoted variables"
   echo "  - Shebang presence"
   echo "  - set -euo pipefail usage"
   echo "  - Input reading from stdin"
   echo "  - Proper error handling"
-  echo "  - Variable quoting"
+
   echo "  - Exit code usage"
   echo "  - Hardcoded paths"
   echo "  - Timeout considerations"
@@ -46,6 +47,11 @@ check_script() {
     errors=$((errors+1))
   fi
 
+  if ! bash -n "$script" 2>/dev/null; then
+    echo "❌ Does not parse: bash -n $script"
+    errors=$((errors+1))
+  fi
+
   # Check 3: set -euo pipefail
   if ! grep -q "set -euo pipefail" "$script"; then
     echo "⚠️  Missing 'set -euo pipefail' (recommended for safety)"
@@ -64,15 +70,19 @@ check_script() {
     warnings=$((warnings+1))
   fi
 
-  # Check 6: Unquoted variables
-  if grep -E '\$[A-Za-z_][A-Za-z0-9_]*[^"]' "$script" | grep -v '#' | grep -q .; then
-    echo "⚠️  Potentially unquoted variables detected (injection risk)"
-    echo "   Always use double quotes: \"\$variable\" not \$variable"
-    warnings=$((warnings+1))
+  # Check 6: Unquoted variables. Only a parser of the shell can tell these: a pattern warned of every script
+  if command -v shellcheck > /dev/null; then
+    if ! shellcheck --include=SC2086,SC2046 --format=gcc "$script"; then
+      echo "⚠️  Unquoted variables or substitutions (injection risk)"
+      echo "   Always use double quotes: \"\$variable\" not \$variable"
+      warnings=$((warnings+1))
+    fi
+  else
+    echo "💡 Tip: Install shellcheck to find unquoted variables"
   fi
 
-  # Check 7: Hardcoded paths
-  if grep -E '^[^#]*/home/|^[^#]*/usr/|^[^#]*/opt/' "$script" | grep -q .; then
+  # Check 7: Hardcoded paths of one machine
+  if grep -E '^[^#]*(/home/|/Users/|/Volumes/)' "$script" | grep -q .; then
     echo "⚠️  Hardcoded absolute paths detected"
     echo "   Use \$CLAUDE_PROJECT_DIR or \$CLAUDE_PLUGIN_ROOT"
     warnings=$((warnings+1))

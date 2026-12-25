@@ -409,8 +409,7 @@ fi
 
 # Only now check settings file
 if [[ -f ".claude/my-plugin.local.md" ]]; then
-  # Parse settings
-  # ...
+  :  # parse the settings here
 fi
 ```
 

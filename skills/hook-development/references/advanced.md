@@ -129,11 +129,9 @@ if [ -f ".claude-hooks-config.json" ]; then
   strict_mode=$(jq -r '.strict_mode' .claude-hooks-config.json)
 
   if [ "$strict_mode" = "true" ]; then
-    # Apply strict validation
-    # ...
+    :  # apply strict validation here
   else
-    # Apply lenient validation
-    # ...
+    :  # apply lenient validation here
   fi
 fi
 ```

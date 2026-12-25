@@ -111,8 +111,7 @@ fi
 
 # Use configuration in hook logic
 if [[ "$STRICT_MODE" == "true" ]]; then
-  # Apply strict validation
-  # ...
+  :  # apply strict validation here
 fi
 ```
 
