@@ -861,9 +861,31 @@ def report(ws):
 
 
 def copy_plugin(home, target):
-    """What the expert may read: the plugin without its exam cases and repository, and without links, which can lead back to the keys."""
-    top = os.fspath(home)
-    shutil.copytree(top, target, ignore=lambda at, names: [n for n in names if n in (".git", "node_modules") or at == top and n == "evals" or os.path.islink(os.path.join(at, n))])
+    """What the expert may read: the plugin without its exam cases, its repository and every run of the forger, which holds keys. A link stays one while it leads to something of the copy; any other is left out."""
+    top, target = Path(home).resolve(), Path(target)
+
+    def closed(real):
+        if not real.is_relative_to(top):
+            return True
+        parts = real.relative_to(top).parts
+        # A run can lie anywhere in a checkout, with its arm folders beside it: those of this hand-out too, and copying them would never end.
+        return (parts[:1] in (("evals",), ("forge",)) or any(n in (".git", "node_modules") or ARM.fullmatch(n) for n in parts)
+                or any(all((d / n).exists() for n in sources.RUN) for d in [real, *real.parents][:len(parts)]))
+
+    def copy(folder, into):
+        into.mkdir(parents=True)
+        for p in folder.iterdir():
+            real = Path(os.path.realpath(p))  # unlike resolve(), no error on a link that leads to itself
+            if closed(real) or not real.exists():
+                continue
+            if p.is_symlink():  # relative, so it points into the copy; following it instead would not end where links form a loop
+                os.symlink(os.path.relpath(target / real.relative_to(top), into), into / p.name, target_is_directory=real.is_dir())
+            elif p.is_dir():
+                copy(p, into / p.name)
+            elif p.is_file():
+                shutil.copy2(p, into / p.name)
+
+    copy(top, target)
 
 def sheet(ws, harmless=None):
     """The questions alone, and a folder for each arm that holds nothing but what that arm may read. No key may lie in the plugin."""
@@ -873,6 +895,8 @@ def sheet(ws, harmless=None):
     safe_to_act_on(ws, harmless)
     if not output(ws).is_dir():  # the expert's folder would be empty, and it would answer as the baseline does
         raise ForgeError(f"there is no plugin in {output(ws)} to hand to the expert: run expert-forge assemble first")
+    if output(ws).resolve() == ws.root.resolve():
+        raise ForgeError("this run lies in the plugin folder itself, so the expert's copy would hold the keys: start the run in a folder of its own")
     folders = {letter: f"arm-{secrets.token_hex(4)}" for letter in "ab"}
     lock(ws, "subagents", output(ws), expert="a", baseline="b", folders=folders)
     for evals in ws.out.glob("*/evals"):
