@@ -59,13 +59,14 @@ if [[ ! -f "$SWARM_STATE_FILE" ]]; then
 fi
 
 # Parse frontmatter
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$SWARM_STATE_FILE")
+FRONTMATTER=$(awk '/^---$/{if (++n == 2) exit; next} n == 1' "$SWARM_STATE_FILE")
 
-# Extract configuration
-COORDINATOR_SESSION=$(echo "$FRONTMATTER" | sed -n 's/^coordinator_session: *//p' | sed 's/^"\(.*\)"$/\1/')
-AGENT_NAME=$(echo "$FRONTMATTER" | sed -n 's/^agent_name: *//p' | sed 's/^"\(.*\)"$/\1/')
-TASK_NUMBER=$(echo "$FRONTMATTER" | sed -n 's/^task_number: *//p' | sed 's/^"\(.*\)"$/\1/')
-PR_NUMBER=$(echo "$FRONTMATTER" | sed -n 's/^pr_number: *//p' | sed 's/^"\(.*\)"$/\1/')
+# Extract configuration. Quotes and a trailing comment belong to YAML, not to the value
+unyaml() { sed -e 's/[[:space:]]#.*$//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"; }
+COORDINATOR_SESSION=$(echo "$FRONTMATTER" | sed -n 's/^coordinator_session: *//p' | unyaml)
+AGENT_NAME=$(echo "$FRONTMATTER" | sed -n 's/^agent_name: *//p' | unyaml)
+TASK_NUMBER=$(echo "$FRONTMATTER" | sed -n 's/^task_number: *//p' | unyaml)
+PR_NUMBER=$(echo "$FRONTMATTER" | sed -n 's/^pr_number: *//p' | unyaml)
 ENABLED=$(echo "$FRONTMATTER" | sed -n 's/^enabled: *//p')
 
 # Check if enabled
@@ -73,11 +74,20 @@ if [[ "$ENABLED" != "true" ]]; then
   exit 0
 fi
 
+# The notification is typed into another session and sent with Enter, and anyone who can write the project can write the file
+SAFE_TEXT='^[[:alnum:]._ /-]*$'
+if ! [[ "$COORDINATOR_SESSION" =~ ^[A-Za-z0-9_-]+$ && "$AGENT_NAME" =~ $SAFE_TEXT && "$TASK_NUMBER" =~ $SAFE_TEXT && "$PR_NUMBER" =~ $SAFE_TEXT ]]; then
+  # stderr of a hook that exits 0 goes to the debug log only; systemMessage reaches the user
+  echo '{"systemMessage": "multi-agent-swarm: unsafe value in .claude/multi-agent-swarm.local.md, no notification sent"}'
+  exit 0
+fi
+
 # Send notification to coordinator
 NOTIFICATION="🤖 Agent ${AGENT_NAME} (Task ${TASK_NUMBER}, PR #${PR_NUMBER}) is idle."
 
 if tmux has-session -t "$COORDINATOR_SESSION" 2>/dev/null; then
-  tmux send-keys -t "$COORDINATOR_SESSION" "$NOTIFICATION" Enter
+  # -l types the text as text, never as key names
+  tmux send-keys -t "$COORDINATOR_SESSION" -l "$NOTIFICATION"
   sleep 0.5
   tmux send-keys -t "$COORDINATOR_SESSION" Enter
 fi
@@ -86,10 +96,11 @@ exit 0
 ```
 
 **Key patterns:**
-1. **Quick exit** (line 7-9): Returns immediately if file doesn't exist
-2. **Field extraction** (lines 11-17): Parses each frontmatter field
-3. **Enabled check** (lines 19-21): Respects enabled flag
-4. **Action based on settings** (lines 23-29): Uses coordinator_session to send notification
+1. **Quick exit**: Returns immediately if file doesn't exist
+2. **Field extraction**: Parses each frontmatter field
+3. **Enabled check**: Respects enabled flag
+4. **Checked values**: Only plain names and numbers are typed into the other session
+5. **Action based on settings**: Uses coordinator_session to send notification
 
 ### Creation
 
@@ -166,7 +177,7 @@ if [[ ! -f "$RALPH_STATE_FILE" ]]; then
 fi
 
 # Parse frontmatter
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$RALPH_STATE_FILE")
+FRONTMATTER=$(awk '/^---$/{if (++n == 2) exit; next} n == 1' "$RALPH_STATE_FILE")
 
 # Extract configuration
 ITERATION=$(echo "$FRONTMATTER" | sed -n 's/^iteration: *//p')
@@ -199,7 +210,7 @@ fi
 NEXT_ITERATION=$((ITERATION + 1))
 
 # Extract prompt from markdown body
-PROMPT_TEXT=$(awk '/^---$/{i++; next} i>=2' "$RALPH_STATE_FILE")
+PROMPT_TEXT=$(awk 'n >= 2; /^---$/{n++}' "$RALPH_STATE_FILE")
 
 # Update iteration counter
 TEMP_FILE="${RALPH_STATE_FILE}.tmp.$$"
@@ -377,11 +388,12 @@ MAX=${MAX:-10}
 ### ❌ Ignoring Edge Cases
 
 ```bash
-# BAD: Assumes exactly 2 --- markers
+# BAD: the range starts again at a `---` in the body, and body lines count as settings
 sed -n '/^---$/,/^---$/{ /^---$/d; p; }'
 
-# GOOD: Handles --- in body
-awk '/^---$/{i++; next} i>=2'  # For body
+# GOOD: stops at the second marker
+awk '/^---$/{if (++n == 2) exit; next} n == 1'  # Frontmatter
+awk 'n >= 2; /^---$/{n++}'                        # Body
 ```
 
 ## Conclusion

@@ -1,7 +1,6 @@
 ---
 name: hook-development
 description: This skill should be used when the user asks to "create a hook", "add a PreToolUse/PostToolUse/Stop hook", "validate tool use", "implement prompt-based hooks", "use ${CLAUDE_PLUGIN_ROOT}", "set up event-driven automation", "block dangerous commands", or mentions hook events (PreToolUse, PostToolUse, Stop, SubagentStop, SessionStart, SessionEnd, UserPromptSubmit, PreCompact, Notification). Provides comprehensive guidance for creating and implementing Claude Code plugin hooks with focus on advanced prompt-based hooks API.
-version: 0.1.0
 ---
 
 # Hook Development for Claude Code Plugins
@@ -68,6 +67,10 @@ Execute bash commands for deterministic checks:
 - `agent`: a subagent with tools (Read, Grep, Glob) verifies the `prompt` before deciding (experimental)
 
 Command hooks also accept `async: true` (run in the background, cannot block) and, with `http` hooks, `onFailure: "block"`. Tool events accept `if` (one permission rule, such as `"Bash(git *)"`).
+
+- `args`: a list. `command` is then run directly, without a shell, and each element is one argument, so a path with spaces needs no quotes.
+- `asyncRewake: true`: runs in the background and wakes Claude when the hook exits 2. `shell`: `"bash"` or `"powershell"` (ignored with `args`).
+- `statusMessage`: the spinner text while the hook runs. `once: true` removes a hook after its first successful run, and only counts in skill frontmatter.
 
 ## Hook Configuration Formats
 
@@ -146,7 +149,8 @@ Execute before any tool runs. Use to approve, deny, or modify tool calls.
       "hooks": [
         {
           "type": "prompt",
-          "prompt": "Validate file write safety. Check: system paths, credentials, path traversal, sensitive content. Respond {\"ok\": true} to allow, or {\"ok\": false, \"reason\": \"...\"} to deny. $ARGUMENTS"
+          "prompt": "Validate file write safety. Check: system paths, credentials, path traversal, sensitive content. Respond {\"ok\": true} to allow, or {\"ok\": false, \"reason\": \"...\"} to deny. $ARGUMENTS",
+          "continueOnBlock": true
         }
       ]
     }
@@ -222,6 +226,8 @@ Execute when main agent considers stopping. Use to validate completeness.
   "systemMessage": "Warning shown to the user"
 }
 ```
+
+After Stop hooks have continued the turn 8 times in a row without a tool call, Claude Code ends it anyway (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` raises the limit). A command hook that blocks should let the stop pass when `stop_hook_active` is true.
 
 ### SubagentStop
 
@@ -367,7 +373,8 @@ In plugins, define hooks in `hooks/hooks.json`:
         "hooks": [
           {
             "type": "prompt",
-            "prompt": "Validate file write safety. $ARGUMENTS"
+            "prompt": "Validate file write safety. $ARGUMENTS",
+            "continueOnBlock": true
           }
         ]
       }
@@ -523,7 +530,7 @@ All matching hooks run **in parallel**, here all three:
       "hooks": [
         {"type": "command", "command": "check1.sh"},
         {"type": "command", "command": "check2.sh"},
-        {"type": "prompt", "prompt": "Validate..."}
+        {"type": "prompt", "prompt": "Validate...", "continueOnBlock": true}
       ]
     }
   ]
@@ -655,7 +662,7 @@ echo "$output" | jq .
 | PreCompact | Before compact | Preserve context |
 | Notification | User notified | Logging, reactions |
 
-Other events: Setup, UserPromptExpansion, PermissionRequest, PermissionDenied, PostToolUseFailure, PostToolBatch, MessageDisplay, SubagentStart, TaskCreated, TaskCompleted, StopFailure, TeammateIdle, InstructionsLoaded, ConfigChange, CwdChanged, DirectoryAdded, FileChanged, WorktreeCreate, WorktreeRemove, PostCompact, PreModelSwitch, PostModelSwitch, Elicitation, ElicitationResult.
+Other events: Setup, Interrupt, PreSkillShellCommand, UserPromptExpansion, PermissionRequest, PermissionDenied, PostToolUseFailure, PostToolBatch, MessageDisplay, SubagentStart, TaskCreated, TaskCompleted, StopFailure, TeammateIdle, InstructionsLoaded, ConfigChange, CwdChanged, DirectoryAdded, FileChanged, WorktreeCreate, WorktreeRemove, PostCompact, PreModelSwitch, PostModelSwitch, Elicitation, ElicitationResult.
 
 ### Best Practices
 

@@ -1,6 +1,13 @@
 {
-  "_comment": "Example HTTP MCP server configuration for REST APIs",
+  "_comment": "Example HTTP MCP server configuration: GitHub with a personal access token, and REST APIs",
   "mcpServers": {
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${GITHUB_PAT}"
+      }
+    },
     "rest-api": {
       "type": "http",
       "url": "https://api.example.com/mcp",

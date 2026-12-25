@@ -1,7 +1,6 @@
 ---
 name: agent-development
 description: This skill should be used when the user asks to "create an agent", "add an agent", "write a subagent", "agent frontmatter", "when to use description", "agent examples", "agent tools", "agent colors", "autonomous agent", or needs guidance on agent structure, system prompts, triggering conditions, or agent development best practices for Claude Code plugins.
-version: 0.1.0
 ---
 
 # Agent Development for Claude Code Plugins
@@ -13,7 +12,7 @@ Agents are autonomous subprocesses that handle complex, multi-step tasks indepen
 **Key concepts:**
 - Agents are FOR autonomous work, commands are FOR user-initiated actions
 - Markdown file format with YAML frontmatter
-- Triggering via description field with examples
+- Triggering via the description field, one line of prose
 - System prompt defines agent behavior
 - Model and color customization
 
@@ -24,7 +23,7 @@ Agents are autonomous subprocesses that handle complex, multi-step tasks indepen
 ```markdown
 ---
 name: agent-identifier
-description: Use this agent when [triggering conditions]. Typical triggers include [scenario 1 in prose], [scenario 2 in prose], and [scenario 3 in prose]. See "When to invoke" in the agent body for worked scenarios.
+description: "Use this agent when [triggering conditions]. Typical triggers include [scenario 1 in prose], [scenario 2 in prose], and [scenario 3 in prose]. See 'When to invoke' in the agent body for worked scenarios."
 model: inherit
 color: blue
 tools: ["Read", "Write", "Grep"]
@@ -83,9 +82,11 @@ Defines when Claude should trigger this agent. **This is the most critical field
 3. A pointer to a "When to invoke" section in the agent body for the detailed worked scenarios
 
 **Format:**
+```yaml
+description: "Use this agent when [conditions]. Typical triggers include [scenario 1 in prose], [scenario 2 in prose], and [scenario 3 in prose]. See 'When to invoke' in the agent body for worked scenarios."
 ```
-Use this agent when [conditions]. Typical triggers include [scenario 1 in prose], [scenario 2 in prose], and [scenario 3 in prose]. See "When to invoke" in the agent body for worked scenarios.
-```
+
+Keep it on one line, in double quotes, with no double quote inside it: write quoted words in single quotes. Unquoted text with `: ` in it is not valid YAML, and an agent whose frontmatter does not parse is skipped, or in a plugin loads under its file name without its fields.
 
 **Best practices:**
 - Name 2-4 trigger scenarios in the prose summary
@@ -192,7 +193,6 @@ Handle these situations:
 - Define output format
 - Include quality standards
 - Address edge cases
-- Keep under 10,000 characters
 
 ❌ **DON'T:**
 - Write in first person ("I am...", "I will...")
@@ -206,39 +206,15 @@ Handle these situations:
 
 ### Method 1: AI-Assisted Generation
 
-Use this prompt pattern (extracted from Claude Code):
-
-```
-Create an agent configuration based on this request: "[YOUR DESCRIPTION]"
-
-Requirements:
-1. Extract core intent and responsibilities
-2. Design expert persona for the domain
-3. Create comprehensive system prompt with:
-   - Clear behavioral boundaries
-   - Specific methodologies
-   - Edge case handling
-   - Output format
-   - A "When to invoke" section listing 2-4 trigger scenarios as prose bullets
-4. Create identifier (lowercase, hyphens, 3-50 chars)
-5. Write description with triggering conditions and a short prose summary of trigger scenarios
-
-Return JSON with:
-{
-  "identifier": "agent-name",
-  "whenToUse": "Use this agent when... Typical triggers include [...]. See \"When to invoke\" in the agent body.",
-  "systemPrompt": "You are..."
-}
-```
-
-Then convert to agent file format with frontmatter.
-
-See `examples/agent-creation-prompt.md` for complete template.
+Start the `agent-creator` agent with the request. It writes `agents/<identifier>.md`. A good request says:
+- what the agent does, as specifically as possible ("reviews pull requests for type safety in TypeScript", not "helps with code")
+- when it starts, also unasked ("after code is written")
+- what the project uses, and what the result looks like
 
 ### Method 2: Manual Creation
 
 1. Choose agent identifier (3-50 chars, lowercase, hyphens)
-2. Write description with examples
+2. Write the description as one line of prose, in double quotes
 3. Select model (usually `inherit`)
 4. Choose color for visual identification
 5. Define tools (if restricting access)
@@ -262,15 +238,11 @@ See `examples/agent-creation-prompt.md` for complete template.
 
 ### Description Validation
 
-**Length:** 10-5,000 characters
-**Must include:** Triggering conditions and examples
-**Best:** 200-1,000 characters with 2-4 examples
+**Must include:** Triggering conditions, as one line of prose in double quotes. No `<example>` blocks: scenarios go in the body
 
 ### System Prompt Validation
 
-**Length:** 20-10,000 characters
-**Best:** 500-3,000 characters
-**Structure:** Clear responsibilities, process, output format
+**Structure:** Clear responsibilities, process, output format. There is no minimum length, and every token is paid on each run
 
 ## Agent Organization
 
@@ -298,8 +270,8 @@ Plugin agents are namespaced automatically:
 
 Create test scenarios to verify agent triggers correctly:
 
-1. Write agent with specific triggering examples
-2. Use similar phrasing to examples in test
+1. Write agent with specific trigger scenarios
+2. Use similar phrasing to the scenarios in test
 3. Check Claude loads the agent
 4. Verify agent provides expected functionality
 
@@ -320,7 +292,7 @@ Ensure system prompt is complete:
 ```markdown
 ---
 name: simple-agent
-description: Use this agent when [condition]. Typical triggers include [trigger 1] and [trigger 2]. See "When to invoke" in the agent body.
+description: "Use this agent when [condition]. Typical triggers include [trigger 1] and [trigger 2]. See 'When to invoke' in the agent body."
 model: inherit
 color: blue
 ---
@@ -349,7 +321,7 @@ Output: [What to provide]
 | color | No | Color name | blue |
 | tools | No | Comma-separated string or YAML list | ["Read", "Grep"] |
 
-Other optional fields: `disallowedTools`, `permissionMode`, `maxTurns`, `skills`, `mcpServers`, `hooks`, `memory`, `background`, `effort`, `isolation`, `initialPrompt`, `omitClaudeMd`, `experimental`. Plugin agents ignore `hooks`, `mcpServers`, `permissionMode` and `initialPrompt`.
+Other optional fields: `disallowedTools`, `permissionMode`, `maxTurns`, `skills`, `mcpServers`, `hooks`, `memory`, `background`, `effort`, `isolation`, `initialPrompt`, `omitClaudeMd`, `experimental`. Plugin agents ignore `hooks`, `mcpServers`, `permissionMode` and `initialPrompt`. A subagent that runs in the background, which is the default, keeps only part of the built-in tools (its MCP tools stay), and no subagent except a fork has AskUserQuestion, even when `tools` lists it.
 
 ### Best Practices
 
@@ -377,14 +349,12 @@ Other optional fields: `disallowedTools`, `permissionMode`, `maxTurns`, `skills`
 For detailed guidance, consult:
 
 - **`references/system-prompt-design.md`** - Complete system prompt patterns
-- **`references/triggering-examples.md`** - Example formats and best practices
-- **`references/agent-creation-system-prompt.md`** - The exact prompt from Claude Code
+- **`references/triggering-examples.md`** - Trigger description formats and best practices
 
 ### Example Files
 
 Working examples in `examples/`:
 
-- **`agent-creation-prompt.md`** - AI-assisted agent generation template
 - **`complete-agent-examples.md`** - Full agent examples for different use cases
 
 ### Validation
@@ -405,4 +375,4 @@ To create an agent for a plugin:
 8. Test triggering with real scenarios
 9. Document agent in plugin README
 
-Focus on clear triggering conditions and comprehensive system prompts for autonomous operation.
+Focus on clear triggering conditions and a system prompt that says only what changes what the agent does.

@@ -1,7 +1,6 @@
 ---
 name: mcp-integration
 description: This skill should be used when the user asks to "add MCP server", "integrate MCP", "configure MCP in plugin", "use .mcp.json", "set up Model Context Protocol", "connect external service", mentions "${CLAUDE_PLUGIN_ROOT} with MCP", or discusses MCP server types (SSE, stdio, HTTP, WebSocket). Provides comprehensive guidance for integrating Model Context Protocol servers into Claude Code plugins for external tool and service integration.
-version: 0.1.0
 ---
 
 # MCP Integration for Claude Code Plugins
@@ -125,6 +124,8 @@ Execute local MCP servers as child processes. Best for local tools and custom se
 
 The recommended transport for remote MCP servers, with OAuth or header authentication. `"type": "streamable-http"` is an accepted alias.
 
+An entry with a `url` and no `type` is read as a stdio server: Claude Code skips it with an error. A `timeout` on a server entry, in milliseconds (at least 1000), caps each tool call of that server.
+
 **Configuration:**
 ```json
 {
@@ -197,7 +198,7 @@ All MCP configurations support environment variable substitution:
 
 When MCP servers provide tools, they're automatically prefixed:
 
-**Format:** `mcp__plugin_<plugin-name>_<server-name>__<tool-name>`
+**Format:** `mcp__plugin_<plugin-name>_<server-name>__<tool-name>`. In it, every character outside `A-Z a-z 0-9 _ -` becomes `_`.
 
 **Example:**
 - Plugin: `asana`

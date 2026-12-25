@@ -30,13 +30,13 @@ It's useful for prompts, documentation, or additional context.
 FILE=".claude/my-plugin.local.md"
 
 # Extract everything between --- markers (excluding the markers themselves)
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
+FRONTMATTER=$(awk '/^---$/{if (++n == 2) exit; next} n == 1' "$FILE")
 ```
 
 **How it works:**
-- `sed -n` - Suppress automatic printing
-- `/^---$/,/^---$/` - Range from first `---` to second `---`
-- `{ /^---$/d; p; }` - Delete the `---` lines, print everything else
+- `/^---$/` - Matches a marker line and counts it in `n`
+- `++n == 2` - Stops reading at the second marker, so a `---` in the body starts no second block
+- `n == 1` - Prints the lines between the two markers
 
 ### Extract Individual Fields
 
@@ -108,21 +108,20 @@ FILE=".claude/my-plugin.local.md"
 
 # Extract everything after the closing ---
 # Counts --- markers: first is opening, second is closing, everything after is body
-BODY=$(awk '/^---$/{i++; next} i>=2' "$FILE")
+BODY=$(awk 'n >= 2; /^---$/{n++}' "$FILE")
 ```
 
 **How it works:**
-- `/^---$/` - Match `---` lines
-- `{i++; next}` - Increment counter and skip the `---` line
-- `i>=2` - Print all lines after second `---`
+- `n >= 2` - Prints a line once two markers have gone by
+- `/^---$/{n++}` - Counts the markers after the line was judged, so the second one is not printed
 
-**Handles edge case:** If `---` appears in the markdown body, it still works because we only count the first two `---` at the start.
+A `---` in the body is printed like any other line.
 
 ### Use Body as Prompt
 
 ```bash
 # Extract body
-PROMPT=$(awk '/^---$/{i++; next} i>=2' "$RALPH_STATE_FILE")
+PROMPT=$(awk 'n >= 2; /^---$/{n++}' "$RALPH_STATE_FILE")
 
 # Feed back to Claude
 echo '{"decision": "block", "reason": "'"$PROMPT"'"}' | jq .
@@ -131,7 +130,7 @@ echo '{"decision": "block", "reason": "'"$PROMPT"'"}' | jq .
 **Important:** Use `jq -n --arg` for safer JSON construction with user content:
 
 ```bash
-PROMPT=$(awk '/^---$/{i++; next} i>=2' "$FILE")
+PROMPT=$(awk 'n >= 2; /^---$/{n++}' "$FILE")
 
 # Safe JSON construction
 jq -n --arg prompt "$PROMPT" '{
@@ -319,7 +318,7 @@ VALUE=$(echo "$FRONTMATTER" | sed -n 's/^field: *//p' | sed 's/^"\(.*\)"$/\1/' |
 
 ### --- in Markdown Body
 
-If the markdown body contains `---`, the parsing still works because we only match the first two:
+If the markdown body contains `---`, only the first two markers count:
 
 ```markdown
 ---
@@ -334,7 +333,7 @@ Here's a separator:
 More content after the separator.
 ```
 
-The `awk '/^---$/{i++; next} i>=2'` pattern handles this correctly.
+The frontmatter command stops at the second marker, and the body command prints every later `---`.
 
 ### Empty Values
 
@@ -383,7 +382,7 @@ If reading settings multiple times:
 
 ```bash
 # Parse once
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
+FRONTMATTER=$(awk '/^---$/{if (++n == 2) exit; next} n == 1' "$FILE")
 
 # Extract multiple fields from cached frontmatter
 FIELD1=$(echo "$FRONTMATTER" | sed -n 's/^field1: *//p')
@@ -426,7 +425,7 @@ FILE=".claude/my-plugin.local.md"
 if [[ -f "$FILE" ]]; then
   echo "Settings file found" >&2
 
-  FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
+  FRONTMATTER=$(awk '/^---$/{if (++n == 2) exit; next} n == 1' "$FILE")
   echo "Frontmatter:" >&2
   echo "$FRONTMATTER" >&2
 
@@ -458,7 +457,7 @@ For complex YAML, consider using `yq`:
 # Install: brew install yq
 
 # Parse YAML properly
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
+FRONTMATTER=$(awk '/^---$/{if (++n == 2) exit; next} n == 1' "$FILE")
 
 # Extract fields with yq
 ENABLED=$(echo "$FRONTMATTER" | yq '.enabled')
@@ -500,7 +499,7 @@ if [[ ! -f "$SETTINGS_FILE" ]]; then
   MAX_SIZE=1000000
 else
   # Parse frontmatter
-  FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$SETTINGS_FILE")
+  FRONTMATTER=$(awk '/^---$/{if (++n == 2) exit; next} n == 1' "$SETTINGS_FILE")
 
   # Extract fields with defaults
   ENABLED=$(echo "$FRONTMATTER" | sed -n 's/^enabled: *//p')

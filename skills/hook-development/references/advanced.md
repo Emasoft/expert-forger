@@ -22,7 +22,8 @@ Combine command and prompt hooks for layered validation:
         {
           "type": "prompt",
           "prompt": "Deep analysis of bash command: $ARGUMENTS",
-          "timeout": 15
+          "timeout": 15,
+          "continueOnBlock": true
         }
       ]
     }
@@ -30,7 +31,7 @@ Combine command and prompt hooks for layered validation:
 }
 ```
 
-**Use case:** Fast deterministic checks followed by intelligent analysis
+**Use case:** A deterministic block for the obvious cases, beside a judgment of everything
 
 **Example quick-check.sh:**
 ```bash
@@ -38,16 +39,17 @@ Combine command and prompt hooks for layered validation:
 input=$(cat)
 command=$(echo "$input" | jq -r '.tool_input.command')
 
-# Immediate approval for safe commands
-if [[ "$command" =~ ^(ls|pwd|echo|date|whoami)$ ]]; then
-  exit 0
+# Block what needs no judgment
+if [[ "$command" == *"rm -rf"* ]]; then
+  echo "Blocked: rm -rf" >&2
+  exit 2
 fi
 
-# Let prompt hook handle complex cases
+# No objection
 exit 0
 ```
 
-The command hook quickly approves obviously safe commands, while the prompt hook analyzes everything else.
+Both hooks run at the same time, so the command hook cannot spare the prompt hook a call. Each can block on its own.
 
 ## Conditional Hook Execution
 
@@ -216,7 +218,8 @@ Since hooks run in parallel, design them to be independent:
         {
           "type": "prompt",
           "prompt": "Check content safety",
-          "timeout": 10
+          "timeout": 10,
+          "continueOnBlock": true
         }
       ]
     }
@@ -258,7 +261,12 @@ fi
 **Stop - Verify based on tracking:**
 ```bash
 #!/bin/bash
-session_id=$(cat | jq -r '.session_id')
+input=$(cat)
+# Claude is already continuing because of a Stop hook: blocking again would loop
+if [ "$(echo "$input" | jq -r '.stop_hook_active')" = "true" ]; then
+  exit 0
+fi
+session_id=$(echo "$input" | jq -r '.session_id')
 test_count=$(cat "/tmp/test-count-$session_id" 2>/dev/null || echo "0")
 
 if [ "$test_count" -eq 0 ]; then

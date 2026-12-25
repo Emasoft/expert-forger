@@ -1,0 +1,157 @@
+"""The bundled authoring guides for agents, skills and plugin layout say what is true: forged plugins copy them."""
+import re
+import textwrap
+import unittest
+
+from helper import ROOT
+
+from forgekit import validate
+from forgekit.core import frontmatter
+
+AGENTS = [ROOT / "agents" / f"{n}.md" for n in ("agent-creator", "plugin-validator", "skill-reviewer")]
+SKILLS = [ROOT / "skills" / n for n in ("agent-development", "skill-development", "plugin-structure")]
+
+
+def read(name):
+    return (ROOT / name).read_text(encoding="utf-8")
+
+
+class AgentTemplate(unittest.TestCase):
+    def test_the_template_is_strict_yaml_with_a_prose_description(self):
+        """Unquoted text with 'user:' lines is no YAML, and the agent then loads without its tool limit (TRDD-LUATYOWB)."""
+        block = textwrap.dedent(re.search(r"(?ms)^ *```markdown\n(.*?)^ *```$", read("agents/agent-creator.md"))[1])
+        value = re.search(r"(?m)^description: (.*)$", block)[1]
+        self.assertRegex(value, r'^"Use this agent when [^"]*"$')
+        self.assertNotIn("<example>", value)
+        self.assertEqual(validate.loose_yaml(block), [])
+        self.assertIn("## When to invoke", block)
+
+
+class OneDescriptionRule(unittest.TestCase):
+    def test_no_bundled_agent_carries_an_example_in_its_description(self):
+        for path in AGENTS:
+            self.assertNotIn("<example>", frontmatter(path.read_text(encoding="utf-8"))[0]["description"], path)
+
+    def test_no_guide_asks_for_examples_in_a_description(self):
+        """The guides asked for flat prose in one place and for <example> blocks in another (TRDD-CRLBX6TB)."""
+        for path in [*AGENTS, *ROOT.glob("skills/agent-development/**/*.md")]:
+            self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?i)description[^\n]{0,30}(with|includes|has)\b[^\n]{0,40}(examples|<example>)|conditions and examples|characters with 2-4 examples", path)
+
+
+class QuotedDescription(unittest.TestCase):
+    def test_a_filled_in_agent_template_stays_yaml(self):
+        """The templates showed the description unquoted, so a scenario with ": " in it broke the frontmatter (TRDD-LUATYOWB, TRDD-CRLBX6TB)."""
+        values = [v for path in ROOT.glob("skills/agent-development/**/*.md") for v in re.findall(r"(?m)^description: (.*)$", frontmatter(path.read_text(encoding="utf-8"))[1])]
+        for name in ("SKILL.md", "examples/standard-plugin.md"):
+            values += re.findall(r"(?m)^name: (?:code-reviewer|test-generator)\ndescription: (.*)$", read("skills/plugin-structure/" + name))
+        self.assertGreater(len(values), 10)
+        for value in values:
+            filled = re.sub(r"\[[^\]]*\]", "a new PR: review it", value)
+            self.assertEqual(validate.loose_yaml(f"---\ndescription: {filled}\n---"), [], value)
+            self.assertRegex(value, r'^"[^"]*"$')
+        for name in ("SKILL.md", "references/triggering-examples.md"):
+            self.assertIn("no double quote inside it", read("skills/agent-development/" + name), name)
+
+
+class NoLengthToReach(unittest.TestCase):
+    def test_no_guide_sets_a_length_to_reach(self):
+        """A minimum or a "best" size asks for padding, and every token of a guide is paid on each load (TRDD-YU20NGCN)."""
+        files = [*AGENTS, *(p for skill in SKILLS for p in skill.rglob("*.md"))]
+        for path in files:
+            text = path.read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"(?i)\b\d{2,}[\d,]*\+?k? words|\dk words|total words|word count\]|\b\d{2,}[\d,]*-\d[\d,]* characters|under \d+,\d{3} characters|>20 chars", path)
+            if path in AGENTS or path.name == "SKILL.md":
+                self.assertNotRegex(text, r"(?i)comprehensive (system prompt|instructions)|is comprehensive|\*\*Architect Comprehensive", path)
+
+
+class StaleSkillCreator(unittest.TestCase):
+    def test_the_old_copy_is_gone_and_the_skill_points_to_its_own_reference(self):
+        """The copy of the original text called every field required and most of it repeated SKILL.md (TRDD-3I67UFTC)."""
+        self.assertEqual([p for p in ROOT.glob("skills/**/*.md") if p.name == "skill-creator-original.md" or "skill-creator-original" in p.read_text(encoding="utf-8")], [])
+        outside = re.sub(r"(?ms)^\s*(`{3,}).*?^\s*\1`*\s*$", "", read("skills/skill-development/SKILL.md"))
+        self.assertIn("references/mistakes-and-layouts.md", outside)
+
+
+class SkillReviewer(unittest.TestCase):
+    def test_it_accepts_the_description_form_of_forged_skills(self):
+        """The reviewer runs on forged skills and asked to rewrite the form that forge-draft demands (TRDD-0RFWWBXK)."""
+        text = read("agents/skill-reviewer.md")
+        self.assertIn("`Use for`", text)
+        self.assertNotRegex(text, r"\*\*Third Person\*\*|must be imperative")
+
+
+class NoVersionInSkills(unittest.TestCase):
+    def test_no_skill_or_skill_template_of_these_guides_has_a_version_field(self):
+        """`version` is no skill field: Claude Code ignores it, and an upload to claude.ai refuses it (TRDD-AUT3TQ0O)."""
+        for skill in SKILLS:
+            for path in skill.rglob("*.md"):
+                self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?m)^[ \t]*version:|Update version in SKILL", path)
+
+
+class PluginValidator(unittest.TestCase):
+    def test_a_version_that_is_not_semver_is_only_a_warning(self):
+        """Claude Code takes any string, and the manifest reference says so (TRDD-NGDNGMDW)."""
+        line = re.search(r"(?m)^ *- `version`:.*$", read("agents/plugin-validator.md"))[0]
+        self.assertIn("warn only", line)
+
+
+class ConnectedAgents(unittest.TestCase):
+    def test_the_validator_runs_the_validator_of_this_plugin(self):
+        """Without the step it could not find the checks it was told to use (TRDD-8NBVK6ZT)."""
+        text = read("agents/plugin-validator.md")
+        self.assertIn('"${CLAUDE_PLUGIN_ROOT}/scripts/expert-forge"', text)
+        self.assertIn("expert-forge validate <path> --strict", text)
+        self.assertIn("Bash", frontmatter(text)[0]["tools"])
+
+    def test_the_agent_guide_starts_the_agent_creator(self):
+        """Nothing named the agent, so no guide led to it (TRDD-8NBVK6ZT)."""
+        self.assertIn("`agent-creator` agent", read("skills/agent-development/SKILL.md"))
+
+
+class NoRedundantFiles(unittest.TestCase):
+    def test_the_copies_are_gone_and_nothing_names_them(self):
+        """Two files repeated the agent-creator agent, and a README repeated its own skill (TRDD-YJGRWWLG)."""
+        gone = ("skills/agent-development/references/agent-creation-system-prompt.md", "skills/agent-development/examples/agent-creation-prompt.md", "skills/plugin-structure/README.md")
+        self.assertEqual([name for name in gone if (ROOT / name).exists()], [])
+        for path in ROOT.glob("skills/**/*.md"):
+            self.assertNotRegex(path.read_text(encoding="utf-8"), r"agent-creation-(system-)?prompt", path)
+
+    def test_the_layout_examples_hold_no_invented_tools_or_general_advice(self):
+        layout = "skills/plugin-structure/"
+        self.assertNotRegex(read(layout + "examples/advanced-plugin.md"), r"\btools\.\w+\(|## Kubernetes|## Scaling Considerations")
+        self.assertNotIn("# Comprehensive Style Guide", read(layout + "examples/standard-plugin.md"))
+        self.assertNotIn("## Best Practices", read(layout + "references/component-patterns.md"))
+
+
+class EveryFileIsNamed(unittest.TestCase):
+    def test_each_kept_file_is_named_and_each_skill_keeps_the_size_rule(self):
+        """A file that its SKILL.md does not name is hardly ever read (TRDD-2EQBB34Q)."""
+        for skill in SKILLS:
+            text = (skill / "SKILL.md").read_text(encoding="utf-8")
+            body = frontmatter(text)[1]
+            self.assertLess(len(text.splitlines()), validate.MAX_LINES, skill)
+            for path in [p for sub in ("references", "examples", "scripts", "assets") for p in skill.glob(f"{sub}/*")]:
+                self.assertIn(path.name, body, skill)
+
+
+class Notice(unittest.TestCase):
+    def test_the_file_list_of_the_notice_fits_these_guides(self):
+        """The licence asks to say which files were changed, and two sentences said less than was done (TRDD-SBF85U0K)."""
+        notice = read("third_party/plugin-dev/NOTICE")
+        self.assertNotIn("otherwise unchanged", notice)
+        listed, kind = {}, None
+        for line in notice.partition("\nFILES")[2].splitlines():
+            if m := re.match(r"  (Removed|Added|Unchanged|Modified):", line):
+                kind = m[1]
+            elif line.startswith("    "):
+                head, sep, rest = line.strip().partition(": ")
+                listed.setdefault(kind, set()).update([f"{head}/{n}" for n in rest.split(", ")] if sep else head.split(", "))
+        mine = {p.relative_to(ROOT).as_posix() for p in [*AGENTS, *(p for skill in SKILLS for p in skill.rglob("*"))] if p.is_file() and not p.name.startswith(".")}
+        kept = set().union(*(listed.get(k, set()) for k in ("Added", "Unchanged", "Modified")))
+        prefixes = tuple(p.relative_to(ROOT).as_posix() for p in (*AGENTS, *SKILLS))
+        self.assertEqual({n for n in kept if n.startswith(prefixes)}, mine)
+        self.assertEqual([n for n in listed["Removed"] if (ROOT / n).exists()], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

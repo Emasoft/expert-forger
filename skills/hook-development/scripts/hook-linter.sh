@@ -8,7 +8,7 @@ set -euo pipefail
 if [ $# -eq 0 ]; then
   echo "Usage: $0 <hook-script.sh> [hook-script2.sh ...]"
   echo ""
-  echo "Checks hook scripts for:"
+  echo "Checks shell hook scripts (others are skipped) for:"
   echo "  - Syntax, and with shellcheck installed unquoted variables"
   echo "  - Shebang presence"
   echo "  - set -euo pipefail usage"
@@ -34,6 +34,14 @@ check_script() {
     return 1
   fi
 
+  # Every check is about shell, so a hook in another language would only get false warnings
+  local first_line shell='(^|[/[:space:]])(ba|da|k|z)?sh([[:space:]]|$)'
+  first_line=$(head -n 1 "$script")
+  if [[ "$script" =~ \.(py|js|mjs|cjs|ts|rb|ps1)$ ]] || [[ "$first_line" == '#!'* && ! "$first_line" =~ $shell ]]; then
+    echo "⏭️  Skipped: not a shell script"
+    return 0
+  fi
+
   # Check 1: Executable
   if [ ! -x "$script" ]; then
     echo "⚠️  Not executable (chmod +x $script)"
@@ -41,7 +49,6 @@ check_script() {
   fi
 
   # Check 2: Shebang
-  first_line=$(head -1 "$script")
   if [[ ! "$first_line" =~ ^#!/ ]]; then
     echo "❌ Missing shebang (#!/bin/bash)"
     errors=$((errors+1))

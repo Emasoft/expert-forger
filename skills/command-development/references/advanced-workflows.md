@@ -80,45 +80,25 @@ Creating deployment tracking file...
 Current branch: !`git branch --show-current`
 Latest commit: !`git log -1 --format=%H`
 
-Deployment state saved to `.claude/deployment-state.local.md`:
+Write `.claude/deployment-state.local.md` with the frontmatter `initialized: true`, `branch`,
+`commit`, `timestamp` and `status: initialized`, taking branch and commit from the lines above.
 
-\`\`\`markdown
----
-initialized: true
-branch: $(git branch --show-current)
-commit: $(git log -1 --format=%H)
-timestamp: $(date -u +%Y-%m-%dT%H:%M:%SZ)
-status: initialized
----
-
-# Deployment Tracking
-
-Branch: $(git branch --show-current)
-Started: $(date)
-
-Next steps:
-1. Run tests: /deploy-test
-2. Build: /deploy-build
-3. Deploy: /deploy-execute
-\`\`\`
-
-State saved. Run `/deploy-test` to continue.
+Then tell the user to run `/deploy-test`, followed by `/deploy-build` and `/deploy-execute`.
 ```
 
 **Next command** (`/deploy-test`):
 ```markdown
 ---
 description: Run deployment tests
-allowed-tools: Read, Bash(npm:*)
+allowed-tools: Read, Edit, Bash(npm:*)
 ---
 
-Reading deployment state from `.claude/deployment-state.local.md`...
+State: @.claude/deployment-state.local.md
 
-Running tests: !`npm test`
+Run `npm test` with the Bash tool (an inline command that fails would abort the whole command).
 
-Updating state to 'tested'...
-
-Tests complete. Run `/deploy-build` to continue.
+Only if the tests pass, set `status: tested` in the state file with the Edit tool and tell the user
+to run `/deploy-build`. Otherwise report the failures and leave the state as it is.
 ```
 
 **Pattern benefits:**
@@ -243,41 +223,6 @@ Would you like me to:
 3. Create GitHub issues for each
 ```
 
-### Parallel Execution Pattern
-
-Commands that coordinate multiple simultaneous operations:
-
-```markdown
----
-description: Run comprehensive validation
-allowed-tools: Bash(npm run validate:*), Read
----
-
-# Comprehensive Validation
-
-Running validations in parallel...
-
-Starting:
-- Code quality checks
-- Security scanning
-- Dependency audit
-- Performance profiling
-
-This will take 2-3 minutes. I'll monitor all processes
-and report when complete.
-
-[Poll each process and report progress]
-
-All validations complete. Summary:
-- Quality: PASS (0 issues)
-- Security: WARN (2 minor issues)
-- Dependencies: PASS
-- Performance: PASS (baseline met)
-
-Details:
-[Collated results from all checks]
-```
-
 ## Workflow State Management
 
 ### Using .local.md Files
@@ -374,16 +319,14 @@ allowed-tools: Write
 
 # Mark Feature Complete
 
-Writing completion marker...
-
-Creating: .claude/feature-complete.flag
+Create `.claude/feature-complete.flag` with the Write tool.
 
 This signals other commands that feature is ready for:
 - Integration testing (/integration-test will auto-detect)
 - Documentation generation (/docs-generate will include)
 - Release notes (/release-notes will add)
 
-Feature marked complete.
+Then say that the feature is marked complete.
 ```
 
 **Other commands check for flag:**
@@ -394,13 +337,7 @@ description: Generate release notes
 allowed-tools: Read, Bash(git:*)
 ---
 
-Checking for completed features...
-
-if [ -f .claude/feature-complete.flag ]; then
-  Feature ready for release notes
-fi
-
-[Include in release notes]
+If `.claude/feature-complete.flag` exists, the feature is ready: include it in the release notes.
 ```
 
 ### Workflow Locking
@@ -415,22 +352,10 @@ allowed-tools: Read, Write
 
 # Start Deployment
 
-Checking for active deployments...
+If `.claude/deployment.lock` exists, a deployment is already running: say when it started, as
+written in the file, name `/deployment-abort`, and stop.
 
-if [ -f .claude/deployment.lock ]; then
-  ERROR: Deployment already in progress
-  Started: [timestamp from lock file]
-
-  Cannot start concurrent deployment.
-  Wait for completion or run /deployment-abort
-
-  Exit.
-fi
-
-Creating deployment lock...
-
-Deployment started. Lock created.
-[Proceed with deployment]
+Otherwise create that file with the current time, then deploy.
 ```
 
 **Lock cleanup:**
@@ -443,10 +368,7 @@ allowed-tools: Bash(rm .claude/deployment.lock)
 
 Deployment complete.
 
-Removing deployment lock...
-rm .claude/deployment.lock
-
-Ready for next deployment.
+Remove the lock with the Bash tool: `rm .claude/deployment.lock`
 ```
 
 ## Advanced Argument Handling
@@ -479,16 +401,8 @@ argument-hint: [environment]
 
 Environment: $0
 
-Validating environment...
-
-valid_envs="dev staging production"
-if ! echo "$valid_envs" | grep -w "$0" > /dev/null; then
-  ERROR: Invalid environment '$0'
-  Valid options: dev, staging, production
-  Exit.
-fi
-
-Environment validated. Proceeding...
+Go on only if the environment is exactly dev, staging or production. Otherwise deploy nothing and
+name the three.
 ```
 
 ### Argument Transformation
@@ -506,14 +420,7 @@ Expanding shorthand:
 - s/stg → staging
 - p/prod → production
 
-case "$0" in
-  d|dev) ENV="development";;
-  s|stg) ENV="staging";;
-  p|prod) ENV="production";;
-  *) ENV="$0";;
-esac
-
-Deploying to: $ENV
+Say which full name you understood, then deploy to it. For anything else, ask.
 ```
 
 ## Error Handling in Workflows
@@ -563,7 +470,7 @@ Previous version: !`current-version.sh`
 
 Deploying new version...
 
-Run `deploy.sh` with the Bash tool.
+Run `deploy.sh` with the Bash tool. Say that the deployment is complete only if it succeeds.
 
 If it fails:
   DEPLOYMENT FAILED
@@ -571,10 +478,8 @@ If it fails:
   Initiating automatic rollback...
   Run `rollback.sh` with the Bash tool.
 
-  Rolled back to previous version.
+  Rolled back to previous version (say so only if `rollback.sh` succeeded).
   Check logs for failure details.
-
-Deployment complete.
 ```
 
 ### Checkpoint Recovery
@@ -587,16 +492,16 @@ description: Workflow with checkpoints
 # Multi-Stage Deployment
 
 ## Checkpoint 1: Validation
-Run `validate.sh` with the Bash tool. Only if it succeeds:
-echo "checkpoint:validation" >> .claude/deployment-checkpoints.log
+Run `validate.sh` with the Bash tool. Only if it succeeds, add the line `checkpoint:validation` to
+`.claude/deployment-checkpoints.log`.
 
 ## Checkpoint 2: Build
-Run `build.sh` with the Bash tool. Only if it succeeds:
-echo "checkpoint:build" >> .claude/deployment-checkpoints.log
+Run `build.sh` with the Bash tool. Only if it succeeds, add the line `checkpoint:build` to the same
+file.
 
 ## Checkpoint 3: Deploy
-Run `deploy.sh` with the Bash tool. Only if it succeeds:
-echo "checkpoint:deploy" >> .claude/deployment-checkpoints.log
+Run `deploy.sh` with the Bash tool. Only if it succeeds, add the line `checkpoint:deploy` to the
+same file.
 
 If any step fails, resume with:
 /deployment-resume [last-successful-checkpoint]
@@ -648,22 +553,15 @@ allowed-tools: Write, Bash(git:*), Bash(date:*)
 
 # Initialize Deployment to $0
 
-Creating workflow state...
+Branch: !`git branch --show-current`
+Commit: !`git rev-parse HEAD`
+Time: !`date -u +%Y-%m-%dT%H:%M:%SZ`
 
-\`\`\`yaml
----
-workflow: deployment
-environment: $0
-branch: !`git branch --show-current`
-commit: !`git rev-parse HEAD`
-stage: initialized
-timestamp: !`date -u +%Y-%m-%dT%H:%M:%SZ`
----
-\`\`\`
+Write `.claude/deployment-state.local.md` with the frontmatter `workflow: deployment`,
+`environment: $0`, `stage: initialized`, and `branch`, `commit` and `timestamp` taken from the lines
+above.
 
-Written to .claude/deployment-state.local.md
-
-Next: Run /deployment-validate
+Then tell the user to run `/deployment-validate`.
 ```
 
 ### Validation Command
@@ -671,19 +569,20 @@ Next: Run /deployment-validate
 ```markdown
 ---
 description: Validate deployment
-allowed-tools: Read, Bash(git branch --show-current), Bash(npm test), Bash(npm run build)
+allowed-tools: Read, Edit, Bash(git branch --show-current), Bash(npm test), Bash(npm run build)
 ---
 
 Reading state: @.claude/deployment-state.local.md
 
-Running validation...
-- Branch check: PASS
-- Tests: PASS
-- Build: PASS
+Run these with the Bash tool, one after another, and report each result as PASS or FAIL from what
+the command did:
 
-Updating state to 'validated'...
+1. Branch check: `git branch --show-current` gives the branch named in the state
+2. Tests: `npm test`
+3. Build: `npm run build`
 
-Next: Run /deployment-execute
+Only if all three pass, set `stage: validated` in the state file and tell the user to run
+`/deployment-execute`. Otherwise stop at the first failure and leave the state as it is.
 ```
 
 ### Execution Command
@@ -700,10 +599,8 @@ Executing deployment to [environment]...
 
 Run `deploy.sh` with that environment, using the Bash tool.
 
-Deployment complete.
-Updating state to 'completed'...
-
-Cleanup: /deployment-cleanup
+Only if it succeeds, set `stage: completed` in the state file with the Write tool, say that the
+deployment is complete and name `/deployment-cleanup`. Otherwise report the error.
 ```
 
 ### Cleanup Command
@@ -714,10 +611,9 @@ description: Clean up deployment
 allowed-tools: Bash(rm .claude/deployment-state.local.md)
 ---
 
-Removing deployment state...
-rm .claude/deployment-state.local.md
+Remove the state with the Bash tool: `rm .claude/deployment-state.local.md`
 
-Deployment workflow complete.
+Then say that the deployment workflow is complete.
 ```
 
 This complete workflow demonstrates state management, sequential execution, error handling, and clean separation of concerns across multiple commands.

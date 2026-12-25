@@ -86,7 +86,7 @@ echo "✓ Command file structure valid"
 COMMAND_FILE="$1"
 
 # Extract YAML frontmatter
-FRONTMATTER=$(sed -n '/^---$/,/^---$/p' "$COMMAND_FILE" | sed '1d;$d')
+FRONTMATTER=$(awk '/^---$/{if (++n == 2) exit; next} n == 1' "$COMMAND_FILE")
 
 if [ -z "$FRONTMATTER" ]; then
   echo "No frontmatter to validate"

@@ -1,7 +1,6 @@
 ---
 name: plugin-structure
 description: This skill should be used when the user asks to "create a plugin", "scaffold a plugin", "understand plugin structure", "organize plugin components", "set up plugin.json", "use ${CLAUDE_PLUGIN_ROOT}", "add commands/agents/skills/hooks", "configure auto-discovery", or needs guidance on plugin directory layout, manifest configuration, component organization, file naming conventions, or Claude Code plugin architecture best practices.
-version: 0.1.0
 ---
 
 # Plugin Structure for Claude Code
@@ -162,7 +161,7 @@ agents/
 ```markdown
 ---
 name: code-reviewer
-description: Agent role and when to use it
+description: "Agent role and when to use it"
 tools: Read, Grep, Glob
 ---
 
@@ -490,6 +489,10 @@ my-plugin/
 - Document potential conflicts in plugin README
 - No command prefixes are needed
 
----
+## Additional Resources
 
-For detailed examples and advanced patterns, see files in `references/` and `examples/` directories.
+- `references/manifest-reference.md`: every `plugin.json` field, path rules, validation errors
+- `references/component-patterns.md`: layouts for commands, agents, skills, hooks and scripts as a plugin grows
+- `examples/minimal-plugin.md`: one command and a manifest
+- `examples/standard-plugin.md`: commands, agents, skills and hooks working together
+- `examples/advanced-plugin.md`: subfolders, three MCP servers and hooks on several events

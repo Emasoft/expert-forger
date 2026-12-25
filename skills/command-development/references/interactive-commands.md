@@ -12,6 +12,8 @@ Some commands need user input that doesn't work well with simple arguments. For 
 
 For these cases, use the **AskUserQuestion tool** within command execution rather than relying on command arguments.
 
+A subagent has no `AskUserQuestion`, even when its `tools` list names it (a fork of the conversation is the exception). Ask in the command itself and hand the answers to the agents it starts.
+
 ## When to Use AskUserQuestion
 
 ### Use AskUserQuestion When:

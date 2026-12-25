@@ -14,7 +14,7 @@ if [[ ! -f "$SETTINGS_FILE" ]]; then
 fi
 
 # Parse YAML frontmatter (everything between --- markers)
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$SETTINGS_FILE")
+FRONTMATTER=$(awk '/^---$/{if (++n == 2) exit; next} n == 1' "$SETTINGS_FILE")
 
 # Extract configuration fields
 ENABLED=$(echo "$FRONTMATTER" | sed -n 's/^enabled: *//p' | sed 's/^"\(.*\)"$/\1/')

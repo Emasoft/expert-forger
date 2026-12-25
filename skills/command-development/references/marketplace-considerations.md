@@ -15,53 +15,14 @@ Commands distributed through marketplaces need additional consideration beyond p
 ```markdown
 ---
 description: Cross-platform command
-allowed-tools: Bash(uname:*)
 ---
 
-# Platform-Aware Command
-
-Detecting platform...
-
-case "$(uname)" in
-  Darwin*)  PLATFORM="macOS" ;;
-  Linux*)   PLATFORM="Linux" ;;
-  MINGW*|MSYS*|CYGWIN*) PLATFORM="Windows" ;;
-  *)        PLATFORM="Unknown" ;;
-esac
-
-Platform: $PLATFORM
-
-<!-- Adjust behavior based on platform -->
-if [ "$PLATFORM" = "Windows" ]; then
-  # Windows-specific handling
-  PATH_SEP="\\"
-  NULL_DEVICE="NUL"
-else
-  # Unix-like handling
-  PATH_SEP="/"
-  NULL_DEVICE="/dev/null"
-fi
-
-[Platform-appropriate implementation...]
+Copy the report to the clipboard with the Bash tool, using the clipboard program of this
+platform. If there is none, print the report instead.
 ```
 
-**Avoid platform-specific commands:**
-
-```markdown
-<!-- BAD: macOS-specific -->
-!`pbcopy < file.txt`
-
-<!-- GOOD: Platform detection -->
-if command -v pbcopy > /dev/null; then
-  pbcopy < file.txt
-elif command -v xclip > /dev/null; then
-  xclip -selection clipboard < file.txt
-elif command -v clip.exe > /dev/null; then
-  cat file.txt | clip.exe
-else
-  echo "Clipboard not available on this platform"
-fi
-```
+Shell lines that stand in the body of a command are text to Claude: nothing runs them. Say
+what should happen and let Claude pick the command for the platform it is on.
 
 ### Minimal Dependencies
 
@@ -70,42 +31,16 @@ fi
 ```markdown
 ---
 description: Dependency-aware command
-allowed-tools: Bash(command -v:*)
 ---
 
 # Check Dependencies
 
-Required tools:
-- git
-- jq
-- node
+This command needs git, jq and node. Check each with `command -v` using the Bash tool.
+If one is missing, stop, name it and say where to get it:
 
-Checking availability...
-
-MISSING_DEPS=""
-
-for tool in git jq node; do
-  if ! command -v $tool > /dev/null; then
-    MISSING_DEPS="$MISSING_DEPS $tool"
-  fi
-done
-
-if [ -n "$MISSING_DEPS" ]; then
-  ❌ ERROR: Missing required dependencies:$MISSING_DEPS
-
-  INSTALLATION:
-  - git: https://git-scm.com/downloads
-  - jq: https://stedolan.github.io/jq/download/
-  - node: https://nodejs.org/
-
-  Install missing tools and try again.
-
-  Exit.
-fi
-
-✓ All dependencies available
-
-[Continue with command...]
+- git: https://git-scm.com/downloads
+- jq: https://jqlang.org/download/
+- node: https://nodejs.org/
 ```
 
 **Document optional dependencies:**
@@ -136,30 +71,9 @@ description: Feature-aware command
 
 # Feature Detection
 
-Detecting available features...
+Check with the Bash tool whether `gh` and `docker` are installed.
 
-FEATURES=""
-
-if command -v gh > /dev/null; then
-  FEATURES="$FEATURES github"
-fi
-
-if command -v docker > /dev/null; then
-  FEATURES="$FEATURES docker"
-fi
-
-Available features: $FEATURES
-
-if echo "$FEATURES" | grep -q "github"; then
-  # Full functionality with GitHub integration
-  echo "✓ GitHub integration available"
-else
-  # Reduced functionality without GitHub
-  echo "⚠ Limited functionality: GitHub CLI not installed"
-  echo "  Install 'gh' for full features"
-fi
-
-[Adapt behavior based on available features...]
+Without `gh`, do the local part only and say that installing it adds the GitHub features.
 ```
 
 ## User Experience for Unknown Users
@@ -176,28 +90,8 @@ allowed-tools: Read, Write
 
 # First Run Check
 
-if [ ! -f ".claude/command-initialized" ]; then
-  **Welcome to Command Name!**
-
-  This appears to be your first time using this command.
-
-  WHAT THIS COMMAND DOES:
-  [Brief explanation of purpose and benefits]
-
-  QUICK START:
-  1. Basic usage: /command [arg]
-  2. For help: /command help
-  3. Examples: /command examples
-
-  SETUP:
-  No additional setup required. You're ready to go!
-
-  ✓ Initialization complete
-
-  [Create initialization marker]
-
-  Ready to proceed with your request...
-fi
+If `.claude/command-initialized` does not exist, this is the first run: explain in a few lines
+what the command does and how to call it, then create that file.
 
 [Normal command execution...]
 ```
@@ -236,30 +130,9 @@ description: Forgiving command
 
 Argument: "$0"
 
-<!-- Check for common typos -->
-if [ "$0" = "hlep" ] || [ "$0" = "hepl" ]; then
-  Did you mean: help?
-
-  Showing help instead...
-  [Display help]
-
-  Exit.
-fi
-
-<!-- Suggest similar commands if not found -->
-if [ "$0" != "valid-option1" ] && [ "$0" != "valid-option2" ]; then
-  ❌ Unknown option: $0
-
-  Did you mean:
-  - valid-option1 (most similar)
-  - valid-option2
-
-  For all options: /command help
-
-  Exit.
-fi
-
-[Command continues...]
+The known options are `valid-option1` and `valid-option2`. If the argument is neither of them,
+do not guess: name the closest one and ask whether it was meant. For `help`, or a typo of it,
+show the help.
 ```
 
 **Helpful diagnostics:**
@@ -267,28 +140,21 @@ fi
 ```markdown
 ---
 description: Diagnostic command
+allowed-tools: Bash(uname -sm)
 ---
 
 # Operation Failed
 
 The operation could not complete.
 
-**Diagnostic Information:**
+Platform: !`uname -sm`
 
-Environment:
-- Platform: $(uname)
-- Shell: $SHELL
-- Working directory: $(pwd)
-- Command: /command $@
+Check with your tools, and report what you find:
+- Is this a git repository?
+- Can the working directory be written to?
+- Does `config.yml` exist?
 
-Checking common issues:
-- Git repository: $(git rev-parse --git-dir 2>&1)
-- Write permissions: $(test -w . && echo "OK" || echo "DENIED")
-- Required files: $(test -f config.yml && echo "Found" || echo "Missing")
-
-This information helps debug the issue.
-
-For support, include the above diagnostics.
+Ask the user to include these findings in a support request.
 ```
 
 ## Distribution Best Practices
@@ -353,26 +219,10 @@ allowed-tools: Read
 
 # Load User Configuration
 
-Default configuration:
-- verbose: false
-- color: true
-- max_results: 10
+Defaults: verbose false, color true, max_results 10.
 
-Checking for user config: .claude/plugin-name.local.md
-
-if [ -f ".claude/plugin-name.local.md" ]; then
-  # Parse YAML frontmatter for settings
-  VERBOSE=$(grep "^verbose:" .claude/plugin-name.local.md | cut -d: -f2 | tr -d ' ')
-  COLOR=$(grep "^color:" .claude/plugin-name.local.md | cut -d: -f2 | tr -d ' ')
-  MAX_RESULTS=$(grep "^max_results:" .claude/plugin-name.local.md | cut -d: -f2 | tr -d ' ')
-
-  echo "✓ Using user configuration"
-else
-  echo "Using default configuration"
-  echo "Create .claude/plugin-name.local.md to customize"
-fi
-
-[Use configuration in command...]
+If `.claude/plugin-name.local.md` exists, read it: values in its frontmatter replace the defaults.
+Otherwise say that this file can be created to change them.
 ```
 
 **Sensible defaults:**
@@ -384,24 +234,11 @@ description: Command with smart defaults
 
 # Smart Defaults
 
-Configuration:
-- Format: ${FORMAT:-json}  # Defaults to json
-- Output: ${OUTPUT:-stdout}  # Defaults to stdout
-- Verbose: ${VERBOSE:-false}  # Defaults to false
+Arguments: $ARGUMENTS
 
-These defaults work for 80% of use cases.
-
-Override with arguments:
-  /command --format yaml --output file.txt --verbose
-
-Or set in .claude/plugin-name.local.md:
-\`\`\`yaml
----
-format: yaml
-output: custom.txt
-verbose: true
----
-\`\`\`
+Defaults: format json, output to the chat, not verbose. The arguments override them, for example
+`/command --format yaml --output file.txt --verbose`, and so does the frontmatter of
+`.claude/plugin-name.local.md`.
 ```
 
 ### Version Compatibility
@@ -428,24 +265,9 @@ VERSION HISTORY:
 
 # Version Check
 
-Command version: 2.1.0
-Plugin version: [detect from plugin.json]
-
-if [  "$PLUGIN_VERSION" < "2.0.0" ]; then
-  ❌ ERROR: Incompatible plugin version
-
-  This command requires plugin version >= 2.0.0
-  Current version: $PLUGIN_VERSION
-
-  Update plugin:
-    /plugin update plugin-name
-
-  Exit.
-fi
-
-✓ Version compatible
-
-[Command continues...]
+Read `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`. If its version is below 2.0.0, stop:
+say which version is installed, that 2.0.0 or later is needed, and how to update
+(`/plugin update plugin-name`).
 ```
 
 **Deprecation warnings:**
@@ -457,24 +279,10 @@ description: Command with deprecation warnings
 
 # Deprecation Check
 
-if [ "$0" = "--old-flag" ]; then
-  ⚠️  DEPRECATION WARNING
+Arguments: $ARGUMENTS
 
-  The --old-flag option is deprecated as of v2.0.0
-  It will be removed in v3.0.0 (est. June 2025)
-
-  Use instead: --new-flag
-
-  Example:
-    Old: /command --old-flag value
-    New: /command --new-flag value
-
-  See migration guide: /command migrate
-
-  Continuing with deprecated behavior for now...
-fi
-
-[Handle both old and new flags during deprecation period...]
+If they contain `--old-flag`, warn that it is deprecated since v2.0.0 and goes away in v3.0.0,
+name `--new-flag` as the replacement, and then do what the old flag did.
 ```
 
 ## Marketplace Presentation
@@ -664,28 +472,10 @@ description: Idempotent command
 
 # Safe Repeated Execution
 
-Checking if operation already completed...
+If `.claude/operation-completed.flag` exists, the operation was done already: show its content,
+say that removing the file allows a second run, and stop.
 
-if [ -f ".claude/operation-completed.flag" ]; then
-  ℹ️  Operation already completed
-
-  Completed at: $(cat .claude/operation-completed.flag)
-
-  To re-run:
-  1. Remove flag: rm .claude/operation-completed.flag
-  2. Run command again
-
-  Otherwise, no action needed.
-
-  Exit.
-fi
-
-Performing operation...
-
-[Safe, repeatable operation...]
-
-Marking complete...
-echo "$(date)" > .claude/operation-completed.flag
+Otherwise perform the operation, then write the date into that file.
 ```
 
 **Atomic operations:**
@@ -697,29 +487,8 @@ description: Atomic command
 
 # Atomic Operation
 
-This operation is atomic - either fully succeeds or fully fails.
-
-Creating temporary workspace...
-TEMP_DIR=$(mktemp -d)
-
-Performing changes in isolated environment...
-[Make changes in $TEMP_DIR]
-
-if [ $? -eq 0 ]; then
-  ✓ Changes validated
-
-  Applying changes atomically...
-  mv $TEMP_DIR/* ./target/
-
-  ✓ Operation complete
-else
-  ❌ Changes failed validation
-
-  Rolling back...
-  rm -rf $TEMP_DIR
-
-  No changes applied. Safe to retry.
-fi
+Make the changes in a new temporary folder and check them there. Only if the check passes, move
+them into `./target/`. Otherwise change nothing in `./target/` and say what failed.
 ```
 
 ## Testing for Distribution
@@ -852,26 +621,9 @@ description: Update-aware command
 # Check for Updates
 
 Current version: 2.1.0
-Latest version: [check if available]
 
-if [ "$CURRENT_VERSION" != "$LATEST_VERSION" ]; then
-  📢 UPDATE AVAILABLE
-
-  New version: $LATEST_VERSION
-  Current: $CURRENT_VERSION
-
-  What's new:
-  - Feature improvements
-  - Bug fixes
-  - Performance enhancements
-
-  Update with:
-    /plugin update plugin-name
-
-  Release notes: https://releases.example.com/v$LATEST_VERSION
-fi
-
-[Command continues...]
+If the release page of this plugin names a later version, say what is new and how to update
+(`/plugin update plugin-name`), then go on.
 ```
 
 ## Best Practices Summary

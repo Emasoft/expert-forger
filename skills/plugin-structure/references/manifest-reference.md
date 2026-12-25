@@ -63,7 +63,6 @@ Semantic versioning guidelines:
 #### description
 
 **Type**: String
-**Length**: 50-200 characters recommended
 **Example**: `"Automates code review workflows with style checks and automated feedback"`
 
 Brief explanation of plugin purpose and functionality.
@@ -72,7 +71,6 @@ Brief explanation of plugin purpose and functionality.
 - Focus on what the plugin does, not how
 - Use active voice
 - Mention key features or benefits
-- Keep under 200 characters for marketplace display
 
 **Examples**:
 - ✅ "Generates comprehensive test suites from code analysis and coverage reports"

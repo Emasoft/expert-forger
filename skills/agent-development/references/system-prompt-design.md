@@ -335,38 +335,9 @@ Provide a report.
 [Specific fixes with examples]
 ```
 
-## Length Guidelines
+## Length
 
-### Minimum Viable Agent
-
-**~500 words minimum:**
-- Role description
-- 3 core responsibilities
-- 5-step process
-- Output format
-
-### Standard Agent
-
-**~1,000-2,000 words:**
-- Detailed role and expertise
-- 5-8 responsibilities
-- 8-12 process steps
-- Quality standards
-- Output format
-- 3-5 edge cases
-
-### Comprehensive Agent
-
-**~2,000-5,000 words:**
-- Complete role with background
-- Comprehensive responsibilities
-- Detailed multi-phase process
-- Extensive quality standards
-- Multiple output formats
-- Many edge cases
-- Examples within system prompt
-
-**Avoid > 10,000 words:** Too long, diminishing returns.
+There is no minimum. Every token of the prompt is paid on each run of the agent, so write only what changes what it does, and move knowledge into skills or reference files. `expert-forge validate` fails a prompt under 100 characters as nearly empty and warns above about 8,000 tokens.
 
 ## Testing System Prompts
 

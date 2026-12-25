@@ -174,8 +174,7 @@ Claude Code handles OAuth flow:
 ### Use Cases
 
 **Official Services:**
-- GitHub: `https://mcp.github.com/sse`
-- Other hosted MCP servers
+- Hosted MCP servers that offer only SSE
 
 **Custom Hosted Servers:**
 Deploy your own MCP server and expose via HTTPS + SSE.
@@ -274,6 +273,7 @@ Connect to MCP servers over HTTP (streamable HTTP, `"type": "streamable-http"` i
 
 ### Use Cases
 
+- GitHub: `https://api.githubcopilot.com/mcp/`, with a personal access token in the `Authorization` header
 - REST API backends
 - Internal services
 - Microservices
@@ -285,7 +285,7 @@ Connect to MCP servers over HTTP (streamable HTTP, `"type": "streamable-http"` i
 2. **Store tokens in environment variables**
 3. **Implement retry logic for transient failures**
 4. **Handle rate limiting**
-5. **Set appropriate timeouts**
+5. **Set appropriate timeouts**: a `timeout` on the server entry, in milliseconds
 
 ### Troubleshooting
 
@@ -296,7 +296,7 @@ Connect to MCP servers over HTTP (streamable HTTP, `"type": "streamable-http"` i
 - 500: Check server logs
 
 **Timeout issues:**
-- Increase timeout if needed
+- Raise the server's `timeout` (milliseconds); for a server that is slow to start, set the `MCP_TIMEOUT` variable
 - Check server performance
 - Optimize tool implementations
 
