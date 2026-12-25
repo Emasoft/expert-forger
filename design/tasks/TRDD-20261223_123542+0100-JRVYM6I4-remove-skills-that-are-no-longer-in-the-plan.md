@@ -1,10 +1,10 @@
 ---
 trdd-id: JRVYM6I4
 title: Remove skills that are no longer in the plan
-column: ai_review
+column: dev
 status: tasked
 created: 2026-12-23T12:35:42+0100
-updated: 2026-12-25T11:49:34+0100
+updated: 2026-12-25T11:59:59+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -32,7 +32,7 @@ Consequence: stale knowledge ships and can be routed to.
 delete unedited files listed in assembled.json but no longer generated; warn on edited ones.
 
 ## Acceptance
-- [x] The reproduction above gives the right result
+- [ ] The reproduction above gives the right result
 - [x] A regression test fails without the fix and passes with it
 - [x] README, skills and agent files say what the code now does
 
@@ -43,6 +43,7 @@ delete unedited files listed in assembled.json but no longer generated; warn on 
 - 2026-12-25T10:23:40+0100 — column → ai_review by main-agent@expert-forger.
 - 2026-12-25T11:14:01+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T11:49:34+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T11:59:59+0100 — column → dev by main-agent@expert-forger.
 
 ## Result
 
@@ -50,3 +51,4 @@ delete unedited files listed in assembled.json but no longer generated; warn on 
 OPEN DEFECT, found in review on 2026-12-25: leave_out() deletes out/skills/X/SKILL.md that is as assemble wrote it even when draft/skills/X/SKILL.md is missing. That file is then the only copy of the finished text, and the message says that the text is still in the draft folder. Until it is fixed, nobody may change the plan of a run without draft/.
 Fixed in 8b8916d on 2026-12-25; the warning above no longer holds. Two ways to lose a finished text were reproduced: a changed plan deleted it, and with an unchanged plan assemble rendered a new, empty draft over it (older than this card and worse). Such a file now counts as somebody's work, is named at every run and is never replaced or deleted, also with --force. Three tests, two of which fail on the old code; the third guards against keeping a skeleton that nobody wrote in.
 Commit 299ce91 (CHNSMGJS) already holds two tests of this card, which fail on that commit and pass from 154c6de on. The commits were split without running the whole test file for each part.
+Three gaps found in review of 8b8916d on 2026-12-25. 1: once the new draft has no open parts, assemble --force writes over the finished file whose draft was lost. 2: lost draft, one assemble (which makes an empty draft), then the skill leaves the plan: the file is named only with the advice to delete it. 3: 'What was written for a skill is still in draft/' is still printed for a skill whose draft is gone. Until they are closed: keep a copy of out/, and do not change the plan or use --force on a run with lost drafts.
