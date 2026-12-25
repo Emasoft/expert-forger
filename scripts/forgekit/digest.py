@@ -335,6 +335,7 @@ NOT = re.compile(r"\b(?:not|no|never|none|nor|neither|without|cannot)\b|n't\b", 
 # Kinds of strong words. One of a kind stands for the others: "every" for "all", "required" for "must".
 STRONG = [re.compile(rf"\b(?:{words})\b", re.I) for words in (
     "always|every|all|any|each|whole|entire", "never|cannot|impossible", "must|requires?|required|necessary|needs?", "only|unless|except|just", "guarantee[ds]?|ensures?")]
+RATE = re.compile(r"\b(?:often|frequently|regularly|rarely|seldom|hourly|daily|weekly|monthly)\b", re.I)
 HEDGED = re.compile(r"\b(?:can|could|may|might|usually|often|typically|generally|sometimes|normally|likely|recommended|should|consider|example)\b", re.I)
 
 
@@ -1171,6 +1172,19 @@ def high_drops(ws, atoms):
 DROP = re.compile(r"^(duplicate|overruled|obsolete|off[ -]topic|trivial|doubtful)\b(?:\s*(?:of|by|in version|:))?\s*(.*)$", re.I | re.S)
 DENSE = 4  # least words for each statement where a passage cites three or more: 5.8 was the lowest of 110 honest passages
 USED = 0.15  # least share of a statement's words in the passage that cites it: 0.20 was the lowest of 659 honest ones in two trials
+OPENS, LABEL = 12, 6  # most words of a line with ":" and of a bold one that may stand unmarked above a block: 29 of 32 lead-ins of the trials, and the other three made claims
+
+
+def own_claim(line, known):
+    """What an unmarked line says and the text it belongs to does not. Nobody compares such a line with a statement, so it may name what follows, but claim nothing.
+
+    A bold label must share a word with its block. "Choose one fix:" need not, and headings such as "What goes wrong" cannot.
+    """
+    out = [f"'{kind.search(line).group()}'" for kind in (NOT, RATE, *STRONG) if kind.search(line) and not kind.search(known)]
+    mine = {w[:5] for w in content_words(line)}
+    if line.endswith("**") and len(mine) > 2 and not mine & {w[:5] for w in content_words(known)}:
+        out.append("none of its words")
+    return out
 
 
 def drop_problem(aid, reason, here, cited, firm):
@@ -1249,11 +1263,14 @@ def check_merge(ws, save=True):
             body = CITE.sub("", para).strip()
             if not ids:
                 rest = re.sub(r"(?m)^#{1,6} .*$", "", body).strip()
-                opens = length(rest) <= 25 and (rest.endswith(":") or re.fullmatch(r"\*\*[^*\n]+\*\*", rest))
+                opens = rest.endswith(":") and length(rest) <= OPENS or re.fullmatch(r"\*\*[^*\n]+\*\*", rest) and length(rest) <= LABEL
                 if lead or rest and not opens:
                     problems.append(f"uncited paragraph: '{' '.join((lead or rest).split()[:8])}...'")
                 lead = rest if opens else ""  # "Choose one fix:" or a bold label belongs to the block below it
                 continue
+            claim = own_claim(lead, "\n".join([body, *(f"{atoms[i]['text']}\n{atoms[i]['quote']}" for i in ids & atoms.keys())]))
+            if claim:
+                problems.append(f"'{lead}' has no mark, and the block below it does not say {', '.join(claim)}: mark the line, or make it a plain label")
             body, lead = f"{lead}\n{body}", ""
             unknown = ids - atoms.keys()
             if unknown:
@@ -1276,6 +1293,8 @@ def check_merge(ws, save=True):
         extra = unfounded_numbers(heads, left, cited)
         if extra:
             problems.append(f"numbers without evidence {', '.join(extra)} in a heading")
+        said_here = "\n".join(f"{atoms[i]['text']}\n{atoms[i]['quote']}" for i in cited & atoms.keys())
+        problems += [f"the heading '{head}' claims more than the statements of this file: none has {', '.join(claim)}" for head in heads.split("\n") for claim in [own_claim(head, said_here)] if claim and "not covered" not in head.lower()]
         if re.search(r"(?im)^#{1,6} .*not covered", text):
             problems.append(f"write open questions in {topic}.questions.tsv, not in a section: assemble adds the list")
         problems += question_problems(ws, topic, cited)

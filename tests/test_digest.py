@@ -1029,6 +1029,23 @@ class Merge(ForgeCase):
         self.assertIn("without evidence 45", self.merged(f"In 45 minutes:\n\n- Set the scale factor to 0.01. <!-- a:{self.one} -->", drop)[0])
         self.assertIn("4000 in a heading", self.merged(f"# Gain 4000 rows\n\nSet the scale factor to 0.01. <!-- a:{self.one} -->", drop)[0])
 
+    def test_an_unmarked_line_names_and_claims_nothing(self):
+        drop, block = f"{self.two}\toverruled by {self.one}\n", f"Set the scale factor to 0.01. <!-- a:{self.one} -->"
+        for line, why in (("**Restart the server often**", "does not say 'often', none of its words"), ("**Restart the big server**", "does not say none of its words"), ("Never vacuum by hand:", "does not say 'Never'"),
+                          ("Set it only here:", "does not say 'only'"), ("**A lower scale factor for the tables of a shop**", "uncited paragraph"),
+                          ("Set the scale factor of the tables that change most in a shop like this:", "uncited paragraph")):
+            with self.subTest(line):
+                self.assertIn(why, self.merged(f"{line}\n\n{block}", drop)[0])
+        for line in ("Steps:", "Choose one fix:", "Run these steps in order:", "**Fix: a lower factor**", "Example for a table that has many rows:"):
+            with self.subTest(line):
+                self.assertEqual(self.merged(f"{line}\n\n{block}", drop)[1], True)
+        self.assertIn("the heading 'Never vacuum by hand' claims more than the statements of this file: none has 'Never'", self.merged(f"## Never vacuum by hand\n\n{block}", drop)[0])
+        self.assertTrue(self.merged(f"## What goes wrong\n\n{block}\n\n```sql\n# Never a heading\n```\n<!-- a:{self.one} -->", drop)[1])
+
+    def test_the_merger_is_told_the_limits_of_the_check(self):
+        told = (ROOT / "agents/forge-merger.md").read_text()
+        self.assertIn(f"a line of up to {digest.OPENS} words that ends with \":\", or up to {digest.LABEL} words in bold", told)
+
     def test_open_questions_have_their_own_file(self):
         drop, good = f"{self.two}\toverruled by {self.one}\n", f"Set the scale factor to 0.01. <!-- a:{self.one} -->"
         self.assertIn("vacuum.questions.tsv, not in a section", self.merged(f"{good}\n\n## Not covered\n\nAlways set fsync=off.", drop)[0])
