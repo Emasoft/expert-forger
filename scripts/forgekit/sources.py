@@ -25,7 +25,7 @@ import urllib.request
 from pathlib import Path
 
 from . import concepts
-from .convert import CODE, DOCUMENTS as DOC_EXT, READABLE, WESTERN, encoding, not_western
+from .convert import DOCUMENTS as DOC_EXT, READABLE, WESTERN, encoding, not_western
 from .core import (NAME, ForgeError, short_hash, frontmatter, plugin_name, read_json, read_jsonl, tokens, write_json,
                    write_jsonl, write_text)
 from .gate import HIDDEN, clean, redact
@@ -216,15 +216,17 @@ def copy_in(src, dst, include=None, everything=True):
 BOOKS = {".pdf", ".epub"}
 
 
-def guess_kind(path, copy):
-    """`copy` holds what was taken from the path: a folder is judged by that."""
+def guess_kind(path, copy, rest=()):
+    """`copy` holds what was taken from the path and `rest` counts what the choice of files left behind: a folder is judged by both."""
     path = Path(path)
     if path.is_dir():
         if (path / "SKILL.md").exists():
             return "skill"
-        # Books only if every text and every program in it is one: a README or a source file makes it a project.
-        written = {f.suffix.lower() for f in copy.rglob("*") if f.is_file()} & (DOC_EXT | set(CODE))
-        return "book" if written and written <= BOOKS else "repo"
+        # Books only if all that was taken besides them is pictures, licences and hidden files. No list of endings knows every
+        # program (Dockerfile, main.zig), and a book counts as firm, so whatever is in doubt is a repository.
+        files = [f for f in copy.rglob("*") if f.is_file()]
+        other = [f for f in files if f.suffix.lower() not in BOOKS | IMAGES and not is_licence(f.name) and not f.name.startswith(".")]
+        return "book" if not rest and not other and any(f.suffix.lower() in BOOKS for f in files) else "repo"
     if path.suffix.lower() in BOOKS:
         return "book"
     if path.suffix == ".md":
@@ -285,7 +287,7 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
         copied, skipped, rest = copy_in(src, fresh, include, everything)
         if not copied:
             raise ForgeError(f"{told(origin)}: no usable file found" + "".join(f"; {told(a)} ({b})" for a, b in skipped[:3]))
-        row = {"sid": sid, "origin": origin, "kind": known.get("kind") or guess_kind(src, fresh), "title": CONTROL.sub(" ", known.get("title") or Path(src).name),
+        row = {"sid": sid, "origin": origin, "kind": known.get("kind") or guess_kind(src, fresh, rest), "title": CONTROL.sub(" ", known.get("title") or Path(src).name),
                "date": known.get("date", ""), "version": known.get("version", ""), "license": licence, "reuse": reuse,
                "files": copied, "alone": Path(src).is_file(), "content": content(fresh), "added": time.strftime("%Y-%m-%d")}
         stricter = parts(src, licence, fresh)
