@@ -6,6 +6,7 @@ import os
 import re
 import shlex
 import shutil
+import subprocess
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -2006,20 +2007,58 @@ class Platform(ForgeCase):
                 (self.tmp / "plug" / name).unlink()
         text, ok = self.plugin({"forge/run/brief.json": "{}", "forge/run/notes.md": self.KEY})
         self.assertTrue(ok, text)
-        self.assertIn("\nnot looked at, because work folders and files that git ignores do not ship: forge", text)
+        self.assertIn("\nnot looked at, because it holds a run of the forger: forge", text)
 
-    def test_a_file_that_git_ignores_is_named_and_not_searched(self):
-        """The .env of a developer never ships. Without git, a .gitignore keeps nothing back."""
-        files = {".gitignore": ".env\n", ".env": self.KEY, "skills/do-it/.env": self.KEY}
-        self.assertIn("possible secret", self.plugin(files)[0])
-        text, ok = self.plugin({**files, ".git/HEAD": "x"})
+    def git(self, *args):
+        """In a repository of its own: a hook that runs these tests sets variables that name another."""
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        subprocess.run(["git", "-C", str(self.tmp / "plug"), "-c", "core.hooksPath=/dev/null", *args], check=True, capture_output=True, env=env)
+
+    def test_git_says_what_does_not_ship(self):
+        """The bare names in .gitignore decided: a plugin could hide a file that it ships, and /.env or .env* spared nobody (TRDD-R3O3QTOX)."""
+        files = {".gitignore": "/.env\n.env.*\n*.log\nSKILL.md\nnotes.md\nkept_dev/\nmine_dev/\n", ".env": self.KEY, "skills/do-it/.env.local": self.KEY, "a.log": self.KEY, "mine_dev/deep/x.md": self.KEY}
+        hidden = {"skills/do-it/notes.md": self.KEY, "kept_dev/x.md": self.KEY}
+        self.assertIn(".env: line 1: possible secret", self.plugin(files)[0], "without git, a .gitignore keeps nothing back")
+        self.git("init", "-q")
+        self.git("add", "-f", "skills/do-it/SKILL.md")
+        text, ok = self.plugin(files)
         self.assertTrue(ok, text)
-        self.assertIn("do not ship: .env, skills/do-it/.env", text)
+        self.assertIn("\nnot looked at, because git ignores and does not track it: .env, a.log, mine_dev, skills/do-it/.env.local", text)
+        self.assertNotIn("skills/do-it/notes.md", self.plugin(files)[0])
+        self.assertTrue(self.plugin({**files, **hidden})[1], "nobody added these two yet")
+        self.git("add", "-f", *hidden)
+        text, ok = self.plugin(files)
+        for name in hidden:
+            self.assertIn(f"{name}: line 1: possible secret (aws-key)", text)
+        self.assertFalse(ok)
 
-    def test_a_work_folder_is_skipped_only_at_the_top(self):
-        write_text(self.tmp / "plug/.git/HEAD", "x")
-        for name, seen in (("forge/run/notes.md", False), ("reports_dev/notes.md", False), ("skills/forge/SKILL.md", True), ("skills/do-it/assets_dev/notes.md", True)):
+    def test_a_long_list_of_ignored_files_is_counted(self):
+        self.plugin({".gitignore": "*.log\n", **{f"n{i:02}.log": "x" for i in range(25)}})
+        self.git("init", "-q")
+        self.assertRegex(self.plugin({})[0], r"does not track it: n00\.log, .*, n19\.log and 5 more")
+
+    def test_a_checkout_runs_no_program_of_its_own(self):
+        """A repository can name programs that git starts, and can point git at another folder."""
+        self.plugin({".gitignore": "notes.md\n", "skills/do-it/notes.md": self.KEY, "decoy/skills/do-it/x.md": "x"})
+        self.git("init", "-q")
+        hook = self.tmp / "hook.sh"
+        write_text(hook, f"#!/bin/sh\ntouch {self.tmp}/started\n")
+        hook.chmod(0o755)
+        self.git("add", "-f", "skills/do-it/notes.md")
+        self.git("config", "core.fsmonitor", str(hook))
+        self.git("config", "core.worktree", str(self.tmp / "plug/decoy"))
+        self.assertIn("skills/do-it/notes.md: line 1: possible secret", self.plugin({})[0])
+        self.assertFalse((self.tmp / "started").exists())
+
+    def test_without_an_answer_of_git_everything_is_searched(self):
+        text, ok = self.plugin({".gitignore": ".env\n", ".env": self.KEY, ".git/HEAD": "broken"})
+        self.assertIn(".env: line 1: possible secret", text)
+        self.assertIn("\ngit gave no answer, so what it ignores was searched too", text)
+
+    def test_a_run_of_the_forger_is_skipped_only_at_the_top(self):
+        for name, seen in (("forge/run/notes.md", False), ("skills/forge/SKILL.md", True), ("skills/forge/run/notes.md", True), ("skills/do-it/assets_dev/notes.md", True)):
             with self.subTest(name):
+                write_text((self.tmp / "plug" / name).parent / "brief.json", "{}")
                 write_text(self.tmp / "plug" / name, "---\nname: forge\ndescription: Forge things. Use when things must be forged.\n---\nSee /" + f"Users/realname/x/ and {self.KEY}.\n")
                 text = self.plugin({})[0]
                 self.assertEqual(("holds a home-folder path" in text, "possible secret (aws-key)" in text, "not looked at" in text), (seen, seen, not seen))

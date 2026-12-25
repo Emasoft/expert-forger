@@ -1,4 +1,5 @@
 """Checks for defects that load without an error but break the plugin. The official validator covers the schema."""
+import os
 import re
 import shutil
 import subprocess
@@ -50,14 +51,31 @@ def text_of(path):
         return (head + f.read(max(0, SEARCHED - len(head)))).decode("utf-16" if wide else "utf-8", errors="replace"), not f.read(1)
 
 
-def work_folders(root):
-    """Names beside the parts of a plugin that do not ship. Further down such a name is part of it: a skill can be called `forge`.
+def ignored(root):
+    """Files and folders of a checkout that git ignores and of which it tracks nothing, or None if git does not say. They never reach a user: the file manager writes some again and again.
 
-    Only a checkout has them. In a finished plugin a folder with such a name ships too, except a run of the forger that somebody started there.
+    Only git knows every pattern and what is tracked: after a look at .gitignore alone, a plugin could hide a file that it ships.
+    The checkout may be a stranger's. Its settings could start a program (core.fsmonitor) or name another folder (core.worktree); neither is let through.
     """
-    if (root / ".git").exists():
-        return {p.name for p in root.iterdir() if p.is_dir() and (p.name.endswith("_dev") or p.name in (".janitor", ".claude", "forge"))}
-    return {"forge"} if any(root.glob("forge/*/brief.json")) else set()
+    if not (root / ".git").exists():
+        return set()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}  # inside a hook these name another repository
+    try:
+        r = subprocess.run(["git", "-C", str(root), "-c", "core.fsmonitor=false", "--work-tree", str(root), "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"],
+                           capture_output=True, timeout=60, env=env)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return {os.fsdecode(name).rstrip("/") for name in r.stdout.split(b"\0") if name} if r.returncode == 0 else None
+
+
+def shipped(root, aside):
+    """Every file and folder of a plugin but `aside`, whose folders are not entered."""
+    out = []
+    for here, folders, files in os.walk(root):
+        keep = {n for n in [*folders, *files] if (Path(here) / n).relative_to(root).as_posix() not in aside}
+        folders[:] = [n for n in folders if n in keep]
+        out += [Path(here) / n for n in keep]
+    return sorted(out)
 
 
 class Report:
@@ -300,15 +318,9 @@ def validate(root, strict=False, run_official=True):
     for f in ("README.md", "LICENSE"):
         if not (root / f).exists():
             rep.warnings.append(f"{f}: missing")
-    # In a checkout, what git ignores never reaches a user: the file manager writes such files again and again.
-    ignored = set((root / ".gitignore").read_text(encoding="utf-8").split()) if (root / ".git").exists() and (root / ".gitignore").exists() else set()
-    beside, skipped = work_folders(root), []
-    for path in sorted(root.rglob("*")):
-        if path.relative_to(root).parts[0] in {".git", *beside}:
-            continue
-        if path.name in ignored and (path.name in JUNK or path.is_file()):
-            skipped += [str(path.relative_to(root))] * (path.name not in JUNK)
-            continue
+    unseen = ignored(root)
+    run = {"forge"} - (unseen or set()) if any(root.glob("forge/*/brief.json")) else set()
+    for path in shipped(root, {".git", *run, *(unseen or ())}):
         if path.name in JUNK:
             rep.error(path, "does not belong in a plugin")
         elif path.is_file():
@@ -336,5 +348,8 @@ def validate(root, strict=False, run_official=True):
     lines = [f"{'PASS' if ok else 'FAIL'} {root.name}: agents {len(agents)}, skills {len(skills)}, errors {len(rep.errors)}, warnings {len(rep.warnings)}, "
              f"notes on bundled parts {len(rep.notes)}" + (f"; claude plugin validate: {code if code != 0 else 'exit 0'}" if run_official else "")]
     lines += [f"ERROR {x}" for x in rep.errors] + [f"warn  {x}" for x in rep.warnings]
-    lines += [f"not looked at, because work folders and files that git ignores do not ship: {', '.join([*sorted(beside), *skipped])}"] * bool(beside or skipped)
+    named = sorted(n for n in unseen or () if Path(n).name not in JUNK and not any(str(p) in unseen for p in Path(n).parents))
+    lines += [f"not looked at, because git ignores and does not track it: {', '.join(named[:20])}" + (f" and {len(named) - 20} more" if len(named) > 20 else "")] * bool(named)
+    lines += ["not looked at, because it holds a run of the forger: forge"] * bool(run)
+    lines += ["git gave no answer, so what it ignores was searched too"] * (unseen is None)
     return "\n".join(lines), ok
