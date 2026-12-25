@@ -4,7 +4,7 @@ title: Finish the gate rules that the first repair left open
 column: ai_review
 status: tasked
 created: 2026-12-23T14:05:28+0100
-updated: 2026-12-25T03:55:07+0100
+updated: 2026-12-25T05:10:47+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T14:05:28+0100
 priority: 1
-implementation-commits: [0b59f72]
+implementation-commits: [0b59f72, f3c516a]
 ---
 
 # Finish the gate rules that the first repair left open
@@ -42,3 +42,5 @@ Comments end at a blank line or 2,000 characters; removed length is reported. An
 0b59f72 covers the four cases and the fifth from TRDD-BEEO804N, the title underlined with tildes. Cases 1, 2, 3 and 5 gave a wrong result on 75a8953. For case 4 the old pattern took 0.58, 3.22 and 12.53 s for 1,000, 2,000 and 4,000 repeats; now it stays under 0.2 s.
 Other than designed: a comment that starts its line may still run over blank lines and has no limit of length, because Markdown hides it from a reader too and false knowledge could stand there. Only one in the middle of a line has to end with its paragraph and within 2,000 characters. The gate reports how much it left out.
 Compared with the gate before it on 7,077 study documents: 3 differ, each by one quoted placeholder that is now redacted. No other text is lost, and 21 passages are withheld as before.
+f3c516a: 0b59f72 kept a comment behind a tag such as <div>, or behind another comment on its line, as text, although a reader of the page does not see it. Both are left out now. The 12.5 s above are for a made-up text of 4,000 repeats.
+Known and left: a code block of tildes under a line of text no longer than the tildes, such as 'SQL:' above '~~~~', is taken for a title. Its last fence then opens a block, and comments behind it stay as text. Attacks behind it are still withheld.

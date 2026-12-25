@@ -4,7 +4,7 @@ title: Remove arguments and broad grants from injected shell commands in the exa
 column: ai_review
 status: tasked
 created: 2026-12-23T13:07:07+0100
-updated: 2026-12-25T03:51:20+0100
+updated: 2026-12-25T05:10:39+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T13:07:07+0100
 priority: 1
-implementation-commits: [b0f8caf, 627be23, 56ae47f]
+implementation-commits: [b0f8caf, 627be23, 56ae47f, d45e3f2]
 ---
 
 # Remove arguments and broad grants from injected shell commands in the examples
@@ -50,3 +50,4 @@ no `$N` inside injected commands; have Claude run the command through the Bash t
 b0f8caf: no guide pastes an argument into an injected command any more, and no example approves every shell command. The validator refuses the first in every plugin and warns of the second. The changed examples were read, not run: they name scripts that do not exist. One pattern for a bare grant at the end of a line had escaped the search by hand; the test over all guides found it.
 627be23, after the review: the examples approve a script and not its interpreter, because Bash(node:*) approves any code. Still broad on purpose: Bash(npm:*), Bash(git:*), Bash(docker:*), Bash(kubectl:*) and Bash(helm:*) in examples that need several of their commands. In the validator a blanket approval is a warning, which fails under --strict only, and it reads agents, commands and SKILL.md, not the references and examples of a skill.
 56ae47f, after the second review: examples that approved every script of a folder now name the scripts. Bash(gh:*) also stays broad, with npm, git, docker, kubectl and helm.
+d45e3f2, found when the patch was read again: three examples injected a command that they did not approve ('true' after '||', and 'date'), and an injected command never asks. A test compares the injected commands of all guides with the grants beside them.

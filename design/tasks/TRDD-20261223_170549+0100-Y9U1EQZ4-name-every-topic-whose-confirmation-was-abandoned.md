@@ -4,7 +4,7 @@ title: Name every topic whose confirmation was abandoned
 column: ai_review
 status: tasked
 created: 2026-12-23T17:05:49+0100
-updated: 2026-12-25T04:35:38+0100
+updated: 2026-12-25T05:11:06+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T17:05:49+0100
 priority: 1
-implementation-commits: [97a1a56]
+implementation-commits: [97a1a56, 883990e]
 ---
 
 # Name every topic whose confirmation was abandoned
@@ -41,3 +41,4 @@ When the rounds are spent, `status` asks for `accept TOPIC 0 REASON` for each to
 ## Result
 
 97a1a56: after three rounds the stage stays open until each topic that is left has a reason, accept refuses an empty one, and the audit names a topic without one. A script cannot tell whether the reason is true. The two tests on verdicts pass on the old code as well, as expected; each fails when its condition is taken out of the code.
+883990e: three bare 'bump SOURCES' no longer end the request for a firm source on a core topic either. Open questions of the map still rest after three rounds without a reason; the audit prints each with what is missing.

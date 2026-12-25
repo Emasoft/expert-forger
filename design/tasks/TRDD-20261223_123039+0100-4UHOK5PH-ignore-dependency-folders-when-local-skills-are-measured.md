@@ -1,10 +1,10 @@
 ---
 trdd-id: 4UHOK5PH
 title: Ignore dependency folders when local skills are measured
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:30:39+0100
-updated: 2026-12-23T12:30:39+0100
+updated: 2026-12-25T05:11:22+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:30:39+0100
 priority: 2
+implementation-commits: [9c9295e]
 ---
 
 # Ignore dependency folders when local skills are measured
@@ -30,10 +31,16 @@ Skill with 4 MB node_modules/big.js -> tokens 1000010 (real ~10); also walks it 
 prune SKIP_DIRS.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:30:39+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T05:11:08+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-25T05:11:22+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+9c9295e. The size counts the folders that add copies and the types that ingest reads, so images no longer count either. Books count by the size of the file, which says little about their text. The count still stops after 2,000 entries and then says 'over'.
