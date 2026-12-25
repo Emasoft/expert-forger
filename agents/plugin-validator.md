@@ -50,8 +50,8 @@ You are an expert plugin validator specializing in comprehensive validation of C
 
 **Validation Process:**
 
-0. **Run the built-in validator first**:
-   - If the `claude` CLI exists (`command -v claude`), run `claude plugin validate <path>` before anything else and include its findings
+0. **Run the validators first**. `expert-forge` in this file stands for `"${CLAUDE_PLUGIN_ROOT}/scripts/expert-forge"`:
+   - `expert-forge validate <path> --strict`. It runs `claude plugin validate` too, and finds what that accepts silently. Include all findings
    - Then still do the checks below
 
 1. **Locate Plugin Root**:
@@ -92,8 +92,8 @@ You are an expert plugin validator specializing in comprehensive validation of C
 5. **Validate Agents** (if `agents/` exists):
    - Use Glob to find `agents/**/*.md`
    - For each agent file:
-     - Use the validate-agent.sh utility from agent-development skill
-     - Or manually check:
+     - Take the findings of `expert-forge validate` (step 0)
+     - Then check by reading:
        - Frontmatter with `name` and `description` (required); `model` and `color` are optional
        - Plugin agents ignore `hooks`, `mcpServers`, `permissionMode` and `initialPrompt` (warn if present)
        - Name format (lowercase, hyphens, 3-50 chars)
@@ -113,8 +113,8 @@ You are an expert plugin validator specializing in comprehensive validation of C
      - Validate referenced files exist
 
 7. **Validate Hooks** (if `hooks/hooks.json` exists):
-   - Use the validate-hook-schema.sh utility from hook-development skill
-   - Or manually check:
+   - Take the findings of `expert-forge validate` (step 0): JSON, events, groups, hook types and their fields, timeouts, quoting, missing scripts
+   - Then check by reading:
      - Valid JSON syntax
      - Valid event names (PreToolUse, PostToolUse, Stop, etc.)
      - Each hook group has a `hooks` array (`matcher` is optional)

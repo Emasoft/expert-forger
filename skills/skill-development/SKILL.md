@@ -129,7 +129,7 @@ Example: When building a `big-query` skill to handle queries like "How many user
 
 **For Claude Code plugins:** When building a hooks skill, the analysis shows:
 1. Developers repeatedly need to validate hooks.json and test hook scripts
-2. `scripts/validate-hook-schema.sh` and `scripts/test-hook.sh` utilities would be helpful
+2. A `scripts/test-hook.sh` utility would be helpful
 3. `references/patterns.md` for detailed hook patterns to avoid bloating SKILL.md
 
 To establish the skill's contents, analyze each concrete example to create a list of the reusable resources to include: scripts, references, and assets.

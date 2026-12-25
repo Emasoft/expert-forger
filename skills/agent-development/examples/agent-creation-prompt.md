@@ -185,7 +185,7 @@ Always validate generated agents:
 
 ```bash
 # Validate structure
-./scripts/validate-agent.sh agents/your-agent.md
+claude plugin validate path/to/your-plugin
 
 # Check triggering works
 # Test with realistic invocation phrasings

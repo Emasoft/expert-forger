@@ -162,7 +162,7 @@ This agent will trigger when [triggering scenarios].
 
 Test it by: [suggest test scenario]
 
-Validate with: `scripts/validate-agent.sh agents/[identifier].md`
+Validate with: `claude plugin validate [plugin folder]`
 
 ### Next Steps
 [Recommendations for testing, integration, or improvements]

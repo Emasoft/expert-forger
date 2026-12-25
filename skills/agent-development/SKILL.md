@@ -387,11 +387,9 @@ Working examples in `examples/`:
 - **`agent-creation-prompt.md`** - AI-assisted agent generation template
 - **`complete-agent-examples.md`** - Full agent examples for different use cases
 
-### Utility Scripts
+### Validation
 
-Development tools in `scripts/`:
-
-- **`validate-agent.sh`** - Validate agent file structure
+`claude plugin validate <plugin folder>` checks the frontmatter as Claude Code reads it. `/expert-forger:forge-scan <plugin folder>` also finds what that accepts silently, such as a `tools` list without `Skill` for an agent that routes to skills.
 
 ## Implementation Workflow
 
@@ -403,7 +401,7 @@ To create an agent for a plugin:
 4. Write frontmatter with all required fields
 5. Write system prompt following best practices
 6. Name 2-4 trigger scenarios in description (prose) and detail them in a "When to invoke" body section
-7. Validate with `scripts/validate-agent.sh`
+7. Validate the plugin with `claude plugin validate <plugin folder>` and `/expert-forger:forge-scan <plugin folder>`
 8. Test triggering with real scenarios
 9. Document agent in plugin README
 

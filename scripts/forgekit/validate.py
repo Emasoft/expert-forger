@@ -16,7 +16,9 @@ EVENTS = set("""SessionStart Setup UserPromptSubmit UserPromptExpansion PreToolU
 PostToolUseFailure PostToolBatch Notification MessageDisplay SubagentStart SubagentStop TaskCreated TaskCompleted Stop StopFailure
 TeammateIdle InstructionsLoaded ConfigChange CwdChanged DirectoryAdded FileChanged WorktreeCreate WorktreeRemove PreCompact PostCompact
 PreModelSwitch PostModelSwitch Elicitation ElicitationResult SessionEnd""".split())
-HOOK_TYPES = {"command", "http", "mcp_tool", "prompt", "agent"}
+HOOK_TYPES = {"command": ("command",), "http": ("url",), "mcp_tool": ("server", "tool"), "prompt": ("prompt",), "agent": ("prompt",)}  # each with the fields it needs
+PROMPT_EVENTS = set("""PermissionDenied PermissionRequest PostToolBatch PostToolUse PostToolUseFailure PreToolUse Stop SubagentStop TaskCompleted TaskCreated
+TeammateIdle UserPromptExpansion UserPromptSubmit""".split())  # events that take prompt hooks; all but PermissionRequest take agent hooks too
 LISTING_CAP = 1536   # characters of description + when_to_use shown to the model
 MAX_LINES = 500      # recommended ceiling for SKILL.md
 IGNORED_IN_PLUGIN_AGENTS = {"hooks", "mcpServers", "permissionMode", "initialPrompt"}
@@ -171,21 +173,51 @@ def check_hooks(rep, root):
     import json
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        groups = data["hooks"]
-        for event, items in groups.items():
-            if event not in EVENTS:
-                rep.error(path, f"unknown event {event}")
-            for hook in (h for item in items for h in item["hooks"]):
-                if hook.get("type") not in HOOK_TYPES:
-                    rep.error(path, f"unknown hook type {hook.get('type')}")
-                cmd = hook.get("command", "")
-                if "args" not in hook and re.search(r'(?<!")\$\{?CLAUDE_PLUGIN_ROOT', cmd):
-                    rep.error(path, "quote \"${CLAUDE_PLUGIN_ROOT}\": a path with a space splits the command")
-                for ref in re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\s\"']+)", cmd + " " + " ".join(hook.get("args", []))):
-                    if not (root / ref).exists():
-                        rep.error(path, f"{ref} does not exist")
-    except (ValueError, KeyError, TypeError) as e:
-        rep.error(path, f"not in the plugin format {{\"hooks\": {{...}}}}: {e!r}")
+    except ValueError as e:
+        rep.error(path, f"no valid JSON: {e}")
+        return
+    if isinstance(data, dict) and "modules" in data and "hooks" not in data:  # a mod: its hooks are JavaScript
+        return
+    if not isinstance(data, dict) or not isinstance(data.get("hooks"), dict):
+        rep.error(path, "not in the plugin format {\"hooks\": {\"<event>\": [...]}}, so none of its hooks loads")
+        return
+    for event, items in data["hooks"].items():
+        if event not in EVENTS:
+            rep.error(path, f"unknown event {event}")
+        if not isinstance(items, list):
+            rep.error(path, f"{event} must be a list of groups")
+            continue
+        for n, item in enumerate(items):
+            hooks = item.get("hooks") if isinstance(item, dict) else None
+            if not isinstance(hooks, list) or not all(isinstance(h, dict) for h in hooks):
+                rep.error(path, f"{event}[{n}] needs a list 'hooks' of objects")
+                continue
+            for hook in hooks:
+                check_hook(rep, root, path, event, hook)
+
+
+def check_hook(rep, root, path, event, hook):
+    kind, limit = hook.get("type"), hook.get("timeout")
+    if kind not in HOOK_TYPES:
+        rep.error(path, f"{event}: unknown hook type {kind}")
+        return
+    for field in HOOK_TYPES[kind]:
+        if not isinstance(hook.get(field), str) or not hook[field].strip():
+            rep.error(path, f"{event}: a {kind} hook needs a text '{field}'")
+    if kind in ("prompt", "agent") and event in EVENTS and (event not in PROMPT_EVENTS or kind == "agent" and event == "PermissionRequest"):
+        rep.warn(path, f"{event} takes no {kind} hook")
+    if limit is not None and (isinstance(limit, bool) or not isinstance(limit, (int, float)) or limit <= 0):
+        rep.error(path, f"{event}: timeout must be a number of seconds above 0")
+    args = hook.get("args", [])
+    if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+        rep.error(path, f"{event}: args must be a list of texts")
+        args = []
+    cmd = hook["command"] if isinstance(hook.get("command"), str) else ""
+    if "args" not in hook and re.search(r'(?<!")\$\{?CLAUDE_PLUGIN_ROOT', cmd):
+        rep.error(path, "quote \"${CLAUDE_PLUGIN_ROOT}\": a path with a space splits the command")
+    for ref in re.findall(r"\$\{?CLAUDE_PLUGIN_ROOT\}?/([^\s\"']+)", f"{cmd} {' '.join(args)}"):
+        if not (root / ref).exists():
+            rep.error(path, f"{ref} does not exist")
 
 
 def names_folder(text, folder):

@@ -1742,6 +1742,26 @@ class Platform(ForgeCase):
                 for name in files:
                     (self.tmp / "plug" / name).unlink()
 
+    def test_a_hooks_file_that_loads_in_part_or_not_at_all_fails(self):
+        """The shell validators of the guides said "All checks passed" to most of these (TRDD-FTLWU9ZY)."""
+        group = lambda hook: '{"hooks":{"PreToolUse":[{"hooks":[%s]}]}}' % hook  # noqa: E731
+        for text, why in (("{", "no valid JSON"), ('{"hooks":[]}', "plugin format"), ('[]', "plugin format"), ('{"PreToolUse":[{"hooks":[]}]}', "plugin format"), ('{"hooks":{"PreTool":[]}}', "unknown event PreTool"),
+                          ('{"hooks":{"Stop":{}}}', "Stop must be a list of groups"), ('{"hooks":{"Stop":["x"]}}', "Stop[0] needs a list 'hooks'"), ('{"hooks":{"Stop":[{"hooks":[]},{"hooks":"x"}]}}', "Stop[1] needs a list 'hooks'"),
+                          (group('"x"'), "PreToolUse[0] needs a list 'hooks' of objects"), (group('{"type":"shell"}'), "unknown hook type shell"), (group('{"command":"ls"}'), "unknown hook type None"),
+                          (group('{"type":"command"}'), "a command hook needs a text 'command'"), (group('{"type":"command","command":["ls"]}'), "needs a text 'command'"), (group('{"type":"mcp_tool","server":"x"}'), "needs a text 'tool'"),
+                          (group('{"type":"command","command":"ls","timeout":"5"}'), "timeout must be a number"), (group('{"type":"command","command":"ls","timeout":0}'), "timeout must be a number"),
+                          (group('{"type":"command","command":"ls","args":"x"}'), "args must be a list"), (group('{"type":"command","command":"\\"$CLAUDE_PLUGIN_ROOT/gone.sh\\""}'), "gone.sh does not exist"),
+                          ('{"hooks":{"SessionStart":[{"hooks":[{"type":"prompt","prompt":"x"}]}]}}', "SessionStart takes no prompt hook"), ('{"hooks":{"PermissionRequest":[{"hooks":[{"type":"agent","prompt":"x"}]}]}}', "takes no agent hook")):
+            with self.subTest(text):
+                said, ok = self.plugin({"hooks/hooks.json": text})
+                self.assertFalse(ok)
+                self.assertIn("hooks/hooks.json: ", said)
+                self.assertIn(why, said)
+        for text in ('{"modules":["./mod.js"]}', group('{"type":"command","command":"ls","timeout":7.5},{"type":"http","url":"https://x.org"},{"type":"prompt","prompt":"x"}'), '{"hooks":{}}',
+                     group('{"type":"command","command":"python3","args":["${CLAUDE_PLUGIN_ROOT}/README.md"]}')):
+            said, ok = self.plugin({"hooks/hooks.json": text})
+            self.assertTrue(ok, text + said)
+
     def test_an_injected_command_without_arguments_may_be_intended(self):
         text, ok = self.plugin({"commands/c.md": "---\ndescription: x\nallowed-tools: Bash(git status:*), Bash(git show *)\n---\nshell-injection: intended\n\nState: !`git status` costs $5\n\n"
                                 "Show $0 with the Bash tool, as `git show` does. Not so: `git show $0`"})

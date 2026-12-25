@@ -698,7 +698,6 @@ Working examples in `examples/`:
 
 Development tools in `scripts/`:
 
-- **`validate-hook-schema.sh`** - Validate hooks.json structure and syntax
 - **`test-hook.sh`** - Test hooks with sample input before deployment
 - **`hook-linter.sh`** - Check hook scripts for common issues and best practices
 
@@ -718,7 +717,7 @@ To implement hooks in a plugin:
 3. Write hook configuration in `hooks/hooks.json`
 4. For command hooks, create hook scripts
 5. Use <PLUGIN_ROOT> for all file references
-6. Validate configuration with `scripts/validate-hook-schema.sh hooks/hooks.json`
+6. Validate the plugin with `claude plugin validate <plugin folder>` and `/expert-forger:forge-scan <plugin folder>`, which finds hooks that would load in part or not at all
 7. Test hooks with `scripts/test-hook.sh` before deployment
 8. Test in Claude Code with `claude --debug`
 9. Document hooks in plugin README

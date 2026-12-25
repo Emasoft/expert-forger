@@ -1,30 +1,6 @@
 # Hook Development Utility Scripts
 
-These scripts help validate, test, and lint hook implementations before deployment.
-
-## validate-hook-schema.sh
-
-Validates `hooks.json` configuration files for correct structure and common issues.
-
-**Usage:**
-```bash
-./validate-hook-schema.sh path/to/hooks.json
-```
-
-**Checks:**
-- Valid JSON syntax
-- Required fields present
-- Valid hook event names
-- Proper hook types (command/http/mcp_tool/prompt/agent) and the events that accept them
-- Timeout values in valid ranges
-- Hardcoded path detection
-- Plugin `{"hooks": {...}}` wrapper
-
-**Example:**
-```bash
-cd my-plugin
-./validate-hook-schema.sh hooks/hooks.json
-```
+These scripts help test and lint hook implementations before deployment. `hooks.json` itself is checked with the whole plugin: `claude plugin validate <plugin folder>`, and `/expert-forger:forge-scan <plugin folder>` for what that accepts silently.
 
 ## test-hook.sh
 
@@ -119,7 +95,7 @@ Checks hook scripts for common issues and best practices violations.
 
 6. **Validate configuration**
    ```bash
-   ./validate-hook-schema.sh my-plugin/hooks/hooks.json
+   claude plugin validate my-plugin
    ```
 
 7. **Test in Claude Code**
