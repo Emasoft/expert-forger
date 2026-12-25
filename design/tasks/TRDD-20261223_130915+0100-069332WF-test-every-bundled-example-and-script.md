@@ -1,10 +1,10 @@
 ---
 trdd-id: 069332WF
 title: Test every bundled example and script
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T13:09:15+0100
-updated: 2026-12-23T13:09:15+0100
+updated: 2026-12-25T02:52:11+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T13:09:15+0100
 priority: 1
+implementation-commits: [be4e0e2]
 ---
 
 # Test every bundled example and script
@@ -27,9 +28,15 @@ The bundled scripts and examples had wrong verdicts, unparseable templates and i
 Add tests that run each script on one good and one bad input, parse the frontmatter of each template, and send each example hook a real input.
 
 ## Acceptance
-- [ ] Each script and each example hook runs in the tests
-- [ ] A template with invalid YAML fails the tests
+- [x] Each script and each example hook runs in the tests
+- [x] A template with invalid YAML fails the tests
 
 ## Approval log
 
 - 2026-12-23T13:09:15+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T02:51:47+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-25T02:52:11+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+be4e0e2: the tests run the eight bundled scripts and example hooks on good and bad input, and parse 206 frontmatter templates, the JSON examples and 50 script examples. The snippets of a few lines in the guides are parsed at most, not run. One run of the tests with bash 3.2 on a very busy machine gave no result within 150 s; three later runs passed in 11 s, and the cause is not known.

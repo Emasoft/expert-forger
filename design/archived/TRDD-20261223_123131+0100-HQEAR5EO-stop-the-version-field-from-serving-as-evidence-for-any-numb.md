@@ -1,10 +1,10 @@
 ---
 trdd-id: HQEAR5EO
 title: Stop the version field from serving as evidence for any number
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:31:31+0100
-updated: 2026-12-25T02:04:37+0100
+updated: 2026-12-25T02:51:21+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -41,6 +41,7 @@ validate version format and require it to appear in the chunk or source metadata
 - 2026-12-23T12:31:31+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-25T00:01:59+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T00:02:21+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T02:51:21+0100 — COMPLETE by main-agent@expert-forger. No open finding on its code after the review of 2026-12-25.
 
 ## Result
 
@@ -49,3 +50,4 @@ With the new rule the 260 statements of the SQLite run (8 with a version) and th
 c662eb8, after the review: until then nothing compared version_covered of the plan with the run; only its use as evidence for a number with a unit was stopped. Its numbers must now stand in the title, version or date of a source, in the version of a statement, or in the brief.
 e6ac01d, after the review: only the year of a date counts as a version, not its month and day. forge-draft and forge-source tell the rule; the third box was ticked before they did.
 55ff403, after the review: of the brief only the subject counts, not the audience and the tasks, where numbers such as '500 rows' stand.
+The review of 55ff403 had no finding on the code. In short: a number counts as a version when the title, the version or the year of a source, the version of a statement, or the subject gives it.

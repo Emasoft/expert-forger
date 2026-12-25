@@ -1,10 +1,10 @@
 ---
 trdd-id: PN3QJA4B
 title: Remove the unsafe caching and SQL patterns from the hook guide
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T13:07:16+0100
-updated: 2026-12-25T02:05:13+0100
+updated: 2026-12-25T02:51:28+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -44,8 +44,10 @@ cut both, or emit no decision on success and pass input as a bound variable.
 - 2026-12-23T13:07:16+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-25T01:02:45+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T01:03:12+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T02:51:28+0100 — COMPLETE by main-agent@expert-forger. No open finding on its code after the review of 2026-12-25.
 
 ## Result
 
 1b8fb2f: the cache is keyed on the whole tool input and gives no decision; a test runs it. The database example hands the input to psql as a variable. It was not run: no database was at hand.
 1c0ea17, after the review: the key of the cache holds the check itself and the name of the tool too, so that a stricter check asks again. What the check reads from other files is not in the key.
+The review of 1c0ea17 had no finding.
