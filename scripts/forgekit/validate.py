@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 from .convert import endings, text_of
@@ -12,19 +13,26 @@ from .core import NAME, as_list, frontmatter, tokens
 from .draft import TODO
 from .gate import find_secrets
 
-# Platform facts, read in the Claude Code documentation on 2026-12-23. Update this block and the date together.
+# Platform facts, read in the Claude Code documentation on FACTS_READ, each under the name of its page (https://code.claude.com/docs/en/<page>.md).
+# `python3 -B -m forgekit.validate FOLDER`, run in scripts/ on the saved pages, names what a page says differently. Update this block and the date together.
+FACTS_READ = "2026-12-25"
+STALE_AFTER = 90  # days
+# sub-agents
 COLORS = {"red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"}
-MODELS = re.compile(r"^(inherit|sonnet|opus|haiku|fable|claude-[\w.-]+)(\[1m\])?$")
-EVENTS = set("""SessionStart Setup UserPromptSubmit UserPromptExpansion PreToolUse PermissionRequest PermissionDenied PostToolUse
-PostToolUseFailure PostToolBatch Notification MessageDisplay SubagentStart SubagentStop TaskCreated TaskCompleted Stop StopFailure
+ALIASES = {"sonnet", "opus", "haiku", "fable"}
+MODELS = re.compile(rf"^(inherit|{'|'.join(sorted(ALIASES))}|claude-[\w.-]+)(\[1m\])?$")
+IGNORED_IN_PLUGIN_AGENTS = {"hooks", "mcpServers", "permissionMode", "initialPrompt"}
+# hooks
+EVENTS = set("""SessionStart Setup UserPromptSubmit UserPromptExpansion PreSkillShellCommand PreToolUse PermissionRequest PermissionDenied PostToolUse
+PostToolUseFailure PostToolBatch Notification MessageDisplay SubagentStart SubagentStop TaskCreated TaskCompleted Stop StopFailure Interrupt
 TeammateIdle InstructionsLoaded ConfigChange CwdChanged DirectoryAdded FileChanged WorktreeCreate WorktreeRemove PreCompact PostCompact
 PreModelSwitch PostModelSwitch Elicitation ElicitationResult SessionEnd""".split())
 HOOK_TYPES = {"command": ("command",), "http": ("url",), "mcp_tool": ("server", "tool"), "prompt": ("prompt",), "agent": ("prompt",)}  # each with the fields it needs
 PROMPT_EVENTS = set("""PermissionDenied PermissionRequest PostToolBatch PostToolUse PostToolUseFailure PreToolUse Stop SubagentStop TaskCompleted TaskCreated
 TeammateIdle UserPromptExpansion UserPromptSubmit""".split())  # events that take prompt hooks; all but PermissionRequest take agent hooks too
+# skills
 LISTING_CAP = 1536   # characters of description + when_to_use shown to the model
 MAX_LINES = 500      # recommended ceiling for SKILL.md
-IGNORED_IN_PLUGIN_AGENTS = {"hooks", "mcpServers", "permissionMode", "initialPrompt"}
 INLINE_SHELL = re.compile(r"(?m)(?:^|(?<=\s))!`[^`\n]+`|^\s*```!")
 SHELL_BLOCK = re.compile(r"(?ms)^\s*```!.*?^\s*```")
 EVERY_COMMAND = re.compile(r"^Bash(\(\s*\*?\s*\))?$|^Bash\((?:bash|sh|zsh|node|bun|deno|python3?|ruby|perl|npx|uvx|env|eval|xargs|sudo)(?::\*|\s+\*)?\)$")  # an interpreter runs any code: node -e
@@ -32,8 +40,39 @@ EVERY_COMMAND = re.compile(r"^Bash(\(\s*\*?\s*\))?$|^Bash\((?:bash|sh|zsh|node|b
 SOUND_YAML = re.compile(r"""(?:"(?:[^"\\]|\\(?:[0abtnvfre "/\\N_LP]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}))*"|'(?:[^']|'')*'|\[(?:[^\[\]{}"'#]|"[^"]*"|'[^']*'|\[[^\[\]]*\])*\]|\{(?:[^\[\]{}"'#]|"[^"]*"|'[^']*')*\}|[|>][+-]?)(?:\s+\#.*)?$
     |(?:[^\s,\[\]{}#&*!|>'"%@`?:-]|[?:-](?=\S))(?:(?!:(?:\s|$)|\s\#).)*$""", re.X)
 JUNK = {".DS_Store", "__pycache__", "node_modules", "Thumbs.db", ".git"}
+FENCE = re.compile(r"(?ms)^\s*(`{3,}|~{3,}).*?^\s*\1`*\s*$")
+SERVICE_HOMES = "ec2-user|git|jovyan|linuxbrew|mysql|node|postgres|redis|runner|ubuntu|vagrant|vscode|www-data"  # accounts of a service or an image, no person
 GRANTS = re.compile(r"\b(?:Bash|PowerShell|Monitor)\b(?:\([^)]*\))?")  # a list of allowed tools may be written with commas, spaces or lines
 PROGRAMS = set(".sh .bash .zsh .py .js .mjs .cjs .ts .rb .pl .ps1 .psm1 .bat .cmd .exe .dll .so .dylib .jar .wasm .mcpb .dxt".split())
+
+
+def drift(folder):
+    """What the saved pages of the documentation say differently from the facts above. A list that a page no longer shows the same way differs too."""
+    hooks, agents, skills = ((Path(folder) / f"{name}.md").read_text(encoding="utf-8") for name in ("hooks", "sub-agents", "skills"))
+
+    def part(pattern, text):
+        found = re.search(pattern, text)
+        return found[1] if found else ""
+
+    ticks = lambda text: set(re.findall(r"`([\w-]+)`", text))  # noqa: E731
+    table = part(r"(?m)^\| Event \| When it fires \|\n\|.*\n((?:\|.*\n)+)", hooks)
+    required = {}
+    for kinds, title in ((("command",), "Command"), (("http",), "HTTP"), (("mcp_tool",), "MCP tool"), (("prompt", "agent"), "Prompt and agent")):
+        fields = re.findall(r"(?m)^\| `(\w+)` +\| yes +\|", part(rf"(?ms)^#### {title} hook fields$(.*?)^##", hooks))
+        required.update({kind: fields for kind in kinds})
+    facts = (
+        ("events", "hooks", set(re.findall(r"(?m)^\| `(\w+)`", table)), EVENTS),
+        ("hook types", "hooks", set(re.findall(r'(?m)^\* \*\*\[[^\]]*\]\([^)]*\)\*\* \(`type: "(\w+)"`\)', hooks)), set(HOOK_TYPES)),
+        ("fields a hook needs", "hooks", {f"{kind}.{f}" for kind, fields in required.items() for f in fields}, {f"{kind}.{f}" for kind, fields in HOOK_TYPES.items() for f in fields}),
+        ("events of prompt hooks", "hooks", ticks(part(r"(?m)^Events that support all five hook types.*\n\n((?:\* .*\n)+)", hooks)) | set(re.findall(r"(?m)^`(\w+)` supports .*and `prompt` hooks", hooks)), PROMPT_EVENTS),
+        ("colors", "sub-agents", ticks(part(r"(?m)^\| `color` .*Accepts (.*)", agents)), COLORS),
+        ("model aliases", "sub-agents", ticks(part(r"(?m)^\* \*\*Model alias\*\*:(.*)", agents)), ALIASES),
+        ("fields ignored in plugin agents", "sub-agents", set(re.findall(r"(?m)^\| `(\w+)` .*Ignored for \[plugin subagents\]", agents)), IGNORED_IN_PLUGIN_AGENTS),
+        ("listing cap", "skills", {part(r"truncated at ([\d,]+) characters", skills).replace(",", "")} - {""}, {str(LISTING_CAP)}),
+        ("lines of SKILL.md", "skills", {part(r"Keep `SKILL.md` under (\d+) lines", skills)} - {""}, {str(MAX_LINES)}),
+    )
+    names = lambda found: ", ".join(sorted(found)) or "nothing"  # noqa: E731
+    return [f"{what} ({page}.md): only on the page: {names(there - here)}; only here: {names(here - there)}" for what, page, there, here in facts if there != here]
 
 
 def third_party(root):
@@ -202,11 +241,18 @@ def official(root):
     return r.returncode, "; ".join(wrong[:5]) or ("valid" if r.returncode == 0 else " ".join(said.split())[-300:])
 
 
-def names_in(text, word):
-    """Names written as code right next to the word skill or agent, outside code blocks."""
-    text = re.sub(r"(?ms)^\s*(`{3,}|~{3,}).*?^\s*\1`*\s*$", "", text)
-    found = re.findall(rf"(?i)\b{word}s?\s+`([a-z0-9][\w:-]*)`|`([a-z0-9][\w:-]*)`\s+{word}\b", text)
-    return {a or b for a, b in found}
+def outside_code(text):
+    """The text without its code blocks and code spans."""
+    return re.sub(r"(`+)[^\n]*?\1", "", FENCE.sub("", text))
+
+
+def names_in(text, word, lone=True):
+    """Names written as code right next to the word skill or agent, outside code blocks.
+
+    Without `lone`, a single word before it does not count: "the `walwriter` agent" speaks of a program, not of an agent of this plugin.
+    """
+    found = re.findall(rf"(?i)\b{word}s?\s+`([a-z0-9][\w:-]*)`|`([a-z0-9][\w:-]*)`\s+{word}\b", FENCE.sub("", text))
+    return {a or b for a, b in found if a or lone or re.search("[-:]", b)}
 
 
 def loose_yaml(text):
@@ -217,7 +263,7 @@ def loose_yaml(text):
 
 
 def check_common(rep, path, text, fields):
-    if re.search(rf"(?m)^{TODO}\b", text):
+    if re.search(rf"(?m)^{TODO}\b", text) or re.search(rf"\b{TODO}\b", outside_code(text)):  # at the head of a line also in code, elsewhere not where code speaks of it
         rep.error(path, f"{TODO} parts are not written")
     m = INLINE_SHELL.search(text)
     if m:  # only a field of the frontmatter declares it: a phrase in the text could be quoted, or planted
@@ -235,7 +281,8 @@ def check_common(rep, path, text, fields):
         rep.warn(path, "allowed-tools approves every shell command in advance, or an interpreter that runs any code; name the command or the script, as in Bash(git status:*)")
     for key in loose_yaml(text):
         rep.warn(path, f"a strict YAML reader refuses or cuts the value of '{key}'; put it in quotes")
-    if re.search(r"^[|>]", fields.get("description", "")):
+    head = re.match(r"---\n(.*?)\n---", text, re.S)  # the raw line: frontmatter() takes the sign away
+    if head and re.search(r"(?m)^description:[ \t]*[|>]", head[1]):
         rep.warn(path, "description uses a block scalar; write it on one line")
 
 
@@ -295,7 +342,7 @@ def check_skills(rep, skills):
             phrases.setdefault(q.lower(), []).append(name)
         if body.count("\n") > MAX_LINES:
             rep.warn(path, f"{body.count(chr(10))} lines; keep SKILL.md under {MAX_LINES} and move detail to references")
-        outside = re.sub(r"(?ms)^\s*(`{3,}|~{3,}).*?^\s*\1`*\s*$", "", body)
+        outside = FENCE.sub("", body)
         for ref in set(re.findall(r"(?<![\w/])((?:references|examples|scripts|assets)/[\w./-]+\.\w+)", outside)):
             if not (path.parent / ref).exists():
                 rep.warn(path, f"names {ref}, which does not exist")
@@ -315,8 +362,8 @@ def check_commands(rep, root):
         check_common(rep, path, text, f)
         if not f.get("description"):
             rep.warn(path, "description is missing")
-        used = {int(n) for n in re.findall(r"(?<!\\)\$(\d)\b", body)}
-        if used and 0 not in used and "$ARGUMENTS" not in body:
+        later = re.search(r"(?<!\\)\$[1-9]\b", outside_code(body))  # in code it is mostly a field of awk or of a shell script
+        if later and not re.search(r"(?<!\\)\$0\b", body) and "$ARGUMENTS" not in body:
             rep.error(path, "arguments are 0-based: $0 is the first one, and this command never reads it")
 
 
@@ -359,8 +406,8 @@ def check_hook(rep, root, path, event, hook):
             rep.error(path, f"{event}: a {kind} hook needs a text '{field}'")
     if kind in ("prompt", "agent") and event in EVENTS and (event not in PROMPT_EVENTS or kind == "agent" and event == "PermissionRequest"):
         rep.warn(path, f"{event} takes no {kind} hook")
-    if kind == "http" and event in ("SessionStart", "Setup"):
-        rep.warn(path, f"{event} takes no http hook")
+    if kind == "http" and event in ("SessionStart", "Setup") or kind == "mcp_tool" and event == "Setup":
+        rep.warn(path, f"{event} takes no {kind} hook")
     if limit is not None and (isinstance(limit, bool) or not isinstance(limit, (int, float)) or limit <= 0):
         rep.error(path, f"{event}: timeout must be a number of seconds above 0")
     args = hook.get("args", [])
@@ -401,7 +448,7 @@ def validate(root, strict=False, run_official=True):
     for path in [*agents.values(), *skills.values(), *sorted((root / "commands").rglob("*.md"))]:
         body = path.read_text(encoding="utf-8", errors="replace")
         for word, have in (("skill", skills), ("agent", agents)):
-            for n in names_in(body, word):
+            for n in names_in(body, word, lone=False):
                 if ":" in n and n.split(":")[0] != root.name and n.split(":")[0] not in body.split("name:")[0]:
                     continue
                 if n.split(":")[-1] not in skills and n.split(":")[-1] not in agents:
@@ -428,7 +475,7 @@ def validate(root, strict=False, run_official=True):
                 rep.warn(path, lack)
             for rule, a, _ in find_secrets(text):
                 rep.error(path, f"line {text.count(chr(10), 0, a) + 1}: possible secret ({rule})")
-            if re.search(r"/(Users|home)/(?!(me|user|username|name|you|dev|alice)\b)[a-z][\w.-]+/", text):
+            if re.search(rf"/(Users|home)/(?!(me|user|username|name|you|dev|alice)\b)(?!(?:{SERVICE_HOMES})/)[a-z][\w.-]+/", text):
                 rep.warn(path, "holds a home-folder path of a real machine")
             if any(names_folder(text, folder) for folder in local):
                 rep.error(path, "holds the folder of the forger or of this plugin as it is on this machine; write ${CLAUDE_PLUGIN_ROOT}, which Claude Code fills in on loading")
@@ -446,4 +493,12 @@ def validate(root, strict=False, run_official=True):
     lines += ["not looked at, because it holds a run of the forger: forge"] * bool(run)
     lines += [f"not searched for secrets, because they are no text: {endings(mute)}"] * bool(mute)
     lines += ["git gave no answer, so what it ignores was searched too"] * (unseen is None)
+    age = (date.today() - date.fromisoformat(FACTS_READ)).days
+    lines.append(f"platform facts of Claude Code: read {FACTS_READ}, {age} days ago" + f", more than {STALE_AFTER}: they may be out of date" * (age > STALE_AFTER))
     return "\n".join(lines), ok
+
+
+if __name__ == "__main__":  # for the maintainer of the forger: see the head of the platform facts
+    differences = drift(sys.argv[1])
+    print("\n".join(differences) or f"no difference from the facts of {FACTS_READ}")
+    sys.exit(1 if differences else 0)
