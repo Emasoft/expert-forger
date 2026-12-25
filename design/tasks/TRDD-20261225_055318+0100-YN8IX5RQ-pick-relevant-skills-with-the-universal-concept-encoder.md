@@ -4,7 +4,7 @@ title: Pick relevant skills with the universal concept encoder
 column: ai_review
 status: tasked
 created: 2026-12-25T05:53:18+0100
-updated: 2026-12-25T10:21:50+0100
+updated: 2026-12-25T11:43:17+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-25T05:53:18+0100
-implementation-commits: [280bd67, 8fe72a7, 1804435]
+implementation-commits: [280bd67, 8fe72a7, 1804435, 6ed6d8d, 286d11e]
 ---
 
 # Pick relevant skills with the universal concept encoder
@@ -60,3 +60,8 @@ Changed beside it: discover-local ranks agents and commands with --agents only, 
 1804435: without --limit eight questions get 5 skills each and a whole map 3 each. The 72 seconds above were measured with 5. A map of 20 topics gave 61 lines (12 KB) in 129 seconds at a load of about 200.
 Topics without a skill were tried afterwards: nine such topics had a best score of 0.68 to 0.75, eight with many skills 0.79 to 0.91, and the output now says so below 0.76. PostgreSQL replication (0.77) and autovacuum (0.81) show the middle: skills about the field, none about the topic. That no skill is about a topic was taken from its name and description only.
 --everywhere was run once for real: 'sqlite' took 136 seconds, and lokii brought 72 skills from outside and 29 of a name already listed.
+The list for 20 topics of SQLite was read on 2026-12-25 and judged by the main agent from names and descriptions. Of its 20 skills 5 are about SQLite, 5 about SQL or databases in general, 1 (offline storage in mobile apps) is a border case and 9 do not fit, such as a search in Jira and two on writing tests. No list held a skill on query plans, locking, pragmas, corruption or virtual tables. The warning 'probably no skill' came for none of the 20, so inside a covered field it hardly helps.
+The two questions 'SQLite performance' and 'SQLite' with 25 skills each found axiom-data and axiom-audit-grdb-performance, which the 20 short lists missed. 6ed6d8d tells the forger to ask for the field first. Tried for one field only.
+The limit of 0.76 was set on the same 17 topics on which it was tried. Two of them are doubtful: scansion of Latin poetry (0.753) has a skill on poetic meter first, and tuning prompts (0.791) one on axolotl, a tool to train models. For --everywhere it was not shown that lokii gives more than 500 files for one question.
+Evidence for the open decision on the concept tags: reports_dev/forge-concepts/ (on this machine, not tracked) with the ranked lists, judged.json and recount.py. The recount gives 54 of 80 without tags and 40 to 54 with them. The 56 for the question prompt cannot be recounted: 54 are judged as fitting and 7 skills of that list have no recorded judgement.
+Small weak point: two different skills of one name, such as the two called bun-sqlite, look like a repetition in the line 'listed above'.

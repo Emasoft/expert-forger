@@ -1,10 +1,10 @@
 ---
 trdd-id: CHNSMGJS
 title: Refuse duplicate skill names in the plan
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:35:52+0100
-updated: 2026-12-25T10:23:52+0100
+updated: 2026-12-25T11:49:46+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -40,7 +40,9 @@ reject duplicates.
 - 2026-12-23T12:35:52+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-25T10:22:17+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T10:23:52+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T11:49:46+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
 299ce91. The plan is refused before anything is written.
+299ce91 also holds two tests of JRVYM6I4, which fail on that commit and pass from 154c6de on.

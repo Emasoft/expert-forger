@@ -1,10 +1,10 @@
 ---
 trdd-id: 2Y20RG65
 title: List the missing official validator as a gap
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:35:34+0100
-updated: 2026-12-25T10:22:00+0100
+updated: 2026-12-25T11:49:39+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -40,6 +40,7 @@ log the official validator as its own check.
 - 2026-12-23T12:35:34+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-25T09:42:27+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T09:42:56+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T11:49:39+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
