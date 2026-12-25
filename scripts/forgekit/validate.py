@@ -28,6 +28,7 @@ EVERY_COMMAND = re.compile(r"^Bash(\(\s*\*?\s*\))?$|^Bash\((?:bash|sh|zsh|node|b
 # A value that a strict YAML reader takes whole: in quotes, one list or map, a block, or plain text without the signs that end it.
 SOUND_YAML = re.compile(r"""(?:"(?:[^"\\]|\\(?:[0abtnvfre "/\\N_LP]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}))*"|'(?:[^']|'')*'|\[(?:[^\[\]{}"'#]|"[^"]*"|'[^']*'|\[[^\[\]]*\])*\]|\{(?:[^\[\]{}"'#]|"[^"]*"|'[^']*')*\}|[|>][+-]?)(?:\s+\#.*)?$
     |(?:[^\s,\[\]{}#&*!|>'"%@`?:-]|[?:-](?=\S))(?:(?!:(?:\s|$)|\s\#).)*$""", re.X)
+SEARCHED = 20_000_000  # bytes of one file; the patterns took 0.2 seconds for a million
 JUNK = {".DS_Store", "__pycache__", "node_modules", "Thumbs.db", ".git"}
 
 
@@ -37,6 +38,26 @@ def third_party(root):
     for n in root.glob("third_party/*/NOTICE"):
         names |= set(re.findall(r"\b((?:skills|agents|commands)/[\w.-]+?)(?=[\s,;:]|\.?$)", n.read_text(encoding="utf-8"), re.M))
     return names
+
+
+def text_of(path):
+    """(the text of a file up to SEARCHED bytes, whether that is all of it), whatever its name ends in. The text is None if it is no text."""
+    with path.open("rb") as f:
+        head = f.read(8192)
+        wide = head[:2] in (b"\xff\xfe", b"\xfe\xff")
+        if b"\0" in head and not wide:
+            return None, True
+        return (head + f.read(max(0, SEARCHED - len(head)))).decode("utf-16" if wide else "utf-8", errors="replace"), not f.read(1)
+
+
+def work_folders(root):
+    """Names beside the parts of a plugin that do not ship. Further down such a name is part of it: a skill can be called `forge`.
+
+    Only a checkout has them. In a finished plugin a folder with such a name ships too, except a run of the forger that somebody started there.
+    """
+    if (root / ".git").exists():
+        return {p.name for p in root.iterdir() if p.is_dir() and (p.name.endswith("_dev") or p.name in (".janitor", ".claude", "forge"))}
+    return {"forge"} if any(root.glob("forge/*/brief.json")) else set()
 
 
 class Report:
@@ -281,17 +302,25 @@ def validate(root, strict=False, run_official=True):
             rep.warnings.append(f"{f}: missing")
     # In a checkout, what git ignores never reaches a user: the file manager writes such files again and again.
     ignored = set((root / ".gitignore").read_text(encoding="utf-8").split()) if (root / ".git").exists() and (root / ".gitignore").exists() else set()
+    beside, skipped = work_folders(root), []
     for path in sorted(root.rglob("*")):
-        inside = path.relative_to(root).parts
-        # Work folders beside the plugin. Further down such a name is part of it: a skill can be called `forge`.
-        if inside[0].endswith("_dev") or inside[0] in (".janitor", ".claude", ".git", "forge"):
+        if path.relative_to(root).parts[0] in {".git", *beside}:
             continue
-        if path.name in JUNK and path.name in ignored:
+        if path.name in ignored and (path.name in JUNK or path.is_file()):
+            skipped += [str(path.relative_to(root))] * (path.name not in JUNK)
             continue
         if path.name in JUNK:
             rep.error(path, "does not belong in a plugin")
-        elif path.is_file() and path.suffix in (".md", ".json", ".py", ".sh", ".js", ".ts", ".yml", ".yaml", ".toml"):
-            text = path.read_text(encoding="utf-8", errors="replace")
+        elif path.is_file():
+            try:
+                text, whole = text_of(path)
+            except OSError as e:
+                rep.error(path, f"cannot be read: {e.strerror}")
+                continue
+            if text is None:
+                continue
+            if not whole:
+                rep.warn(path, f"over {SEARCHED // 1_000_000} MB of text: only the beginning was searched for secrets")
             for rule, a, _ in find_secrets(text):
                 rep.error(path, f"line {text.count(chr(10), 0, a) + 1}: possible secret ({rule})")
             if re.search(r"/(Users|home)/(?!(me|user|username|name|you|dev|alice)\b)[a-z][\w.-]+/", text):
@@ -307,4 +336,5 @@ def validate(root, strict=False, run_official=True):
     lines = [f"{'PASS' if ok else 'FAIL'} {root.name}: agents {len(agents)}, skills {len(skills)}, errors {len(rep.errors)}, warnings {len(rep.warnings)}, "
              f"notes on bundled parts {len(rep.notes)}" + (f"; claude plugin validate: {code if code != 0 else 'exit 0'}" if run_official else "")]
     lines += [f"ERROR {x}" for x in rep.errors] + [f"warn  {x}" for x in rep.warnings]
+    lines += [f"not looked at, because work folders and files that git ignores do not ship: {', '.join([*sorted(beside), *skipped])}"] * bool(beside or skipped)
     return "\n".join(lines), ok

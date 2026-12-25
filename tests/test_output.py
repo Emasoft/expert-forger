@@ -1961,6 +1961,34 @@ class Platform(ForgeCase):
                                 "Show $0 with the Bash tool, as `git show` does. Not so: `git show $0`"})
         self.assertTrue(ok, text)
 
+    def test_every_text_file_is_searched_for_secrets(self):
+        """Only some endings were read, so a key in an .env file or in a script without ending passed (TRDD-R3O3QTOX)."""
+        for name in ("skills/do-it/.env", "skills/do-it/notes.txt", "skills/do-it/run", "skills/do-it/x.mjs", "skills/do-it/NOTES.MD", "LICENSE"):
+            with self.subTest(name):
+                text, ok = self.plugin({name: f"first line\nkey {self.KEY}\n"})
+                self.assertIn(f"{name}: line 2: possible secret (aws-key)", text)
+                self.assertNotIn(self.KEY, text)
+                self.assertFalse(ok)
+                (self.tmp / "plug" / name).unlink()
+        wide, picture = self.tmp / "plug/wide.txt", self.tmp / "plug/icon.png"
+        wide.write_bytes(f"key {self.KEY}\n".encode("utf-16"))
+        self.assertIn("wide.txt: line 1: possible secret (aws-key)", self.plugin({})[0])
+        wide.unlink()
+        picture.write_bytes(b"\x89PNG\0" + self.KEY.encode())
+        text, ok = self.plugin({})
+        self.assertTrue(ok, text)
+
+    def test_a_file_that_nobody_searched_is_named(self):
+        with unittest.mock.patch.object(validate, "SEARCHED", 9000):
+            for size, said in ((9000, False), (9001, True)):
+                text, ok = self.plugin({"data.csv": "a" * size})
+                self.assertEqual(("data.csv: over 0 MB of text: only the beginning was searched for secrets" in text, ok), (said, not said), text)
+            self.assertIn("data.csv: line 2: possible secret", self.plugin({"data.csv": f"a\n{self.KEY}\n" + "a" * 9000})[0])
+        (self.tmp / "plug/data.csv").write_text("a,b\n")
+        (self.tmp / "plug/data.csv").chmod(0)
+        self.addCleanup((self.tmp / "plug/data.csv").chmod, 0o644)
+        self.assertIn("data.csv: cannot be read", self.plugin({})[0])
+
     def test_a_plugin_cannot_turn_its_own_findings_into_notes(self):
         """A NOTICE file that names a skill as bundled did that for any plugin, and a strict check passed (TRDD-R3O3QTOX)."""
         long = "---\nname: do-it\ndescription: Do the thing.\n---\n" + "Do it.\n" * (validate.MAX_LINES + 1)
@@ -1970,13 +1998,32 @@ class Platform(ForgeCase):
             self.assertIn("notes on bundled parts 0", text)
         self.assertNotIn("notes on bundled parts 0", validate.validate(ROOT, run_official=False)[0], "the forger itself bundles parts of plugin-dev")
 
+    def test_work_folders_belong_to_a_checkout(self):
+        """In a finished plugin such a folder ships like any other, and a skill can send its reader there (TRDD-R3O3QTOX)."""
+        for name in ("reports_dev/notes.md", ".claude/notes.md", "forge/notes.md"):
+            with self.subTest(name):
+                self.assertIn(f"{name}: line 1: possible secret (aws-key)", self.plugin({name: self.KEY})[0])
+                (self.tmp / "plug" / name).unlink()
+        text, ok = self.plugin({"forge/run/brief.json": "{}", "forge/run/notes.md": self.KEY})
+        self.assertTrue(ok, text)
+        self.assertIn("\nnot looked at, because work folders and files that git ignores do not ship: forge", text)
+
+    def test_a_file_that_git_ignores_is_named_and_not_searched(self):
+        """The .env of a developer never ships. Without git, a .gitignore keeps nothing back."""
+        files = {".gitignore": ".env\n", ".env": self.KEY, "skills/do-it/.env": self.KEY}
+        self.assertIn("possible secret", self.plugin(files)[0])
+        text, ok = self.plugin({**files, ".git/HEAD": "x"})
+        self.assertTrue(ok, text)
+        self.assertIn("do not ship: .env, skills/do-it/.env", text)
+
     def test_a_work_folder_is_skipped_only_at_the_top(self):
+        write_text(self.tmp / "plug/.git/HEAD", "x")
         for name, seen in (("forge/run/notes.md", False), ("reports_dev/notes.md", False), ("skills/forge/SKILL.md", True), ("skills/do-it/assets_dev/notes.md", True)):
             with self.subTest(name):
                 write_text(self.tmp / "plug" / name, "---\nname: forge\ndescription: Forge things. Use when things must be forged.\n---\nSee /" + f"Users/realname/x/ and {self.KEY}.\n")
                 text = self.plugin({})[0]
-                self.assertEqual(("holds a home-folder path" in text, "possible secret (aws-key)" in text), (seen, seen))
-                (self.tmp / "plug" / name).unlink()
+                self.assertEqual(("holds a home-folder path" in text, "possible secret (aws-key)" in text, "not looked at" in text), (seen, seen, not seen))
+                shutil.rmtree(self.tmp / "plug" / name.split("/")[0])
 
     def test_a_finished_path_of_this_machine_is_refused(self):
         """Loading a skill fills in the plugin folder, so an author sees the forger's path and may copy it (TRDD-GYIGEP8Y)."""
