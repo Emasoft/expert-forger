@@ -1,21 +1,26 @@
 """Turn one file into Markdown-like text. Pages of a PDF are separated by a form feed. Nothing is executed."""
 import codecs
+import datetime
 import difflib
 import hashlib
 import html
 import json
+import os
 import posixpath
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unicodedata
 import urllib.parse
 import zipfile
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from pathlib import Path
 from xml.etree import ElementTree
+from xml.parsers import expat
 
 from .core import write_text
 
@@ -27,18 +32,50 @@ CODE = {".py": "python", ".sh": "bash", ".bash": "bash", ".zsh": "bash", ".js": 
         ".cfg": "ini", ".csv": "csv", ".tsv": "tsv", ".tf": "hcl", ".graphql": "graphql", ".proto": "proto", ".ps1": "powershell"}
 PANDOC = {".odt": "odt", ".rtf": "rtf", ".fb2": "fb2"}
 HTML = {".html", ".htm", ".xhtml"}
-DOCUMENTS = TEXT - {""} | HTML | set(PANDOC) | {".pdf", ".epub", ".docx", ".pptx", ".ipynb", ".srt", ".vtt"}  # what people write to be read
+OLD_OFFICE = {".doc": "docx", ".ppt": "pptx", ".xls": "xlsx"}  # what another program turns them into
+EBOOKS = {".mobi", ".azw3"}  # Calibre turns them into epub
+DOCUMENTS = TEXT - {""} | HTML | set(PANDOC) | set(OLD_OFFICE) | EBOOKS | {".pdf", ".epub", ".docx", ".pptx", ".xlsx", ".ipynb", ".srt", ".vtt"}  # what people write to be read
 READABLE = DOCUMENTS | TEXT | set(CODE)
 SHIPPED_TEXT = TEXT - {""} | HTML | set(CODE) | {".jsonl", ".ipynb", ".srt", ".vtt", ".svg", ".cjs", ".mts", ".conf", ".env"}  # in a plugin these are text, whatever bytes they hold
 SEARCHED = 20_000_000  # bytes of one file in a plugin; the patterns for secrets took 0.2 seconds for a million
 UNPRINTED = bytes({*range(9), *range(14, 27), *range(28, 32)})
 MAX_UNZIPPED = 300 * 1024 * 1024
+MAX_TEXT = 50 * 1024 * 1024  # a text file; 40 MB of prose took 10 seconds
 SCANNED_BELOW = 40  # characters on a page; less than one line of print
 OCR_TRIES = 3  # pages in a row that fail before the rest of a file is left: each can wait for minutes
+PARALLEL = min(4, os.cpu_count() or 1)  # pages that OCR reads at once
+TOOLS = ("pdftotext", "pdftoppm", "tesseract", "pdfimages", "pdftohtml", "pandoc", "textutil")  # what convert() runs when it is there
 
 
 class Unreadable(Exception):
     """The file holds knowledge this machine cannot read. It is reported as a gap."""
+
+
+class Passing(str):
+    """A note about something that the next run may do better: a result with such a note is not kept."""
+
+
+def installed(names, app):
+    """The program of one of these names on the PATH, else the one inside its macOS application, else None."""
+    return next(filter(None, map(shutil.which, names)), None) or (app if os.path.isfile(app) else None)
+
+
+def office():
+    return installed(("soffice", "libreoffice"), "/Applications/LibreOffice.app/Contents/MacOS/soffice")
+
+
+def calibre():
+    return installed(("ebook-convert",), "/Applications/calibre.app/Contents/MacOS/ebook-convert")
+
+
+def fingerprint(path, lang, ocr):
+    """What decides what convert() returns: the file and its name, this module, the tools that are here and the language."""
+    path = Path(path)
+    said = "\0".join([path.name, lang, str(ocr), *filter(shutil.which, TOOLS), str(office()), str(calibre())])
+    digest = hashlib.sha256(said.encode("utf-8", "surrogateescape"))
+    digest.update(Path(__file__).read_bytes())
+    digest.update(path.read_bytes())
+    return digest.hexdigest()[:32]
 
 
 class Markdown(HTMLParser):
@@ -217,12 +254,15 @@ def from_html(text, drop=Markdown.DROP):
         if not open_ones and len(out.strip()) <= 200 and len(text) >= 2000:
             open_ones = drop - {"script", "style"}
         if not open_ones:
-            return re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]+\n", "\n", out)).strip()
+            return re.sub(r"\n{3,}", "\n\n", re.sub(r"(?<![ \t])[ \t]+\n", "\n", out)).strip()  # from the start of a run only, or a long one is searched from each of its signs
         drop = drop - open_ones
 
 
 def open_zip(path):
     try:
+        with open(path, "rb") as f:
+            if f.read(8) == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":  # an encrypted Office file is no zip archive, and neither is one from before 2007
+                raise Unreadable("protected by a password, or an old Office file under a new ending; save it again without a password in the new format")
         z = zipfile.ZipFile(path)
     except (zipfile.BadZipFile, OSError) as e:
         raise Unreadable(f"damaged archive: {e}") from e
@@ -232,13 +272,27 @@ def open_zip(path):
     return z
 
 
+def refuse_entities(data):
+    """Ask the parser, which knows the encoding: a search for the bytes finds no declaration in UTF-16."""
+    def declared(*_):
+        raise Unreadable("XML with entity declarations refused")
+
+    def started(*_):
+        raise StopIteration  # every declaration stands before the first element
+
+    parser = expat.ParserCreate()
+    parser.EntityDeclHandler, parser.StartElementHandler = declared, started
+    try:
+        parser.Parse(data, True)
+    except StopIteration:
+        pass
+
 def xml_root(data):
     """Office and epub index files need no entity declarations; refusing them stops entity-expansion attacks."""
-    if b"<!ENTITY" in data:
-        raise Unreadable("XML with entity declarations refused")
     try:
+        refuse_entities(data)
         return ElementTree.fromstring(data)
-    except ElementTree.ParseError as e:
+    except (ElementTree.ParseError, expat.ExpatError) as e:
         raise Unreadable(f"damaged XML: {e}") from e
 
 
@@ -310,7 +364,7 @@ def from_epub(path):
                         text, said = "", [str(e)]
                     texts.append(from_html(text, {"script", "style"}) if item.get("media-type") == "image/svg+xml" else from_html(text, Markdown.DROP - {"aside"}))  # in a book a sidebar is a box of text
                     notes += [f"{posixpath.basename(name)}: {note}" for note in said]
-    empty = sum(not re.sub(r"(?s)<!--.*?-->", "", t).strip() for t in texts)
+    empty = sum(not re.sub(r"(?s)<!--(?:(?!<!--).)*?-->", "", t).strip() for t in texts)
     if missing:
         notes.append(f"chapters missing from the file: {len(missing)} ({', '.join(missing[:5])}{' and more' if len(missing) > 5 else ''})")
     if shut:
@@ -585,15 +639,121 @@ def from_pptx(path):
     return "\n\n".join(out), notes
 
 
+def rich(node):
+    """The text of a spreadsheet string, in one piece or in runs of one style each. A reading aid of Japanese (rPh) is no part of it."""
+    return "".join((e.text or "") if local(e.tag) == "t" else rich(e) for e in node if local(e.tag) in ("t", "r")) if node is not None else ""
+
+
+def from_xlsx(path):
+    """(text, notes). One table per sheet, in the order of the workbook. Dates and percentages are shown as such, other numbers as they are stored."""
+    with open_zip(path) as z:
+        names = set(z.namelist())
+
+        def elements(name, tag):
+            return [e for e in xml_root(z.read(name)).iter() if local(e.tag) == tag] if name in names else []
+
+        if "xl/workbook.xml" not in names:
+            raise Unreadable("not an Excel workbook")
+        shared = [rich(e) for e in elements("xl/sharedStrings.xml", "si")]
+        codes = {value(e, "numFmtId"): re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", value(e, "formatCode")) for e in elements("xl/styles.xml", "numFmt")}
+        styles = [value(e, "numFmtId") for group in elements("xl/styles.xml", "cellXfs") for e in group]
+        old = any(value(e, "date1904") in ("1", "true") for e in elements("xl/workbook.xml", "workbookPr"))
+        day_zero = datetime.datetime(1904, 1, 1) if old else datetime.datetime(1899, 12, 30)
+
+        def number(raw, style):
+            form = styles[int(style)] if style.isdigit() and int(style) < len(styles) else "0"
+            code = codes.get(form, "")
+            try:
+                if form.isdigit() and (14 <= int(form) <= 22 or 45 <= int(form) <= 47) or re.search(r"(?i)[ymdh]", code):
+                    days = float(raw)
+                    when = day_zero + datetime.timedelta(seconds=round(days * 86400))
+                    return when.strftime("%H:%M" if days < 1 else "%Y-%m-%d" if days == int(days) else "%Y-%m-%d %H:%M")
+                if form in ("9", "10") or "%" in code:
+                    return f"{float(raw) * 100:.10g}%"
+            except (ValueError, OverflowError):
+                pass
+            return raw
+
+        def said(cell):
+            kind, raw = value(cell, "t"), getattr(child(cell, "v"), "text", None) or ""
+            if kind == "s":
+                return shared[int(raw)] if raw.isdigit() and int(raw) < len(shared) else ""
+            if kind == "inlineStr":
+                return rich(child(cell, "is"))
+            if kind == "b":
+                return "TRUE" if raw == "1" else "FALSE"
+            return raw if kind or not raw else number(raw, value(cell, "s"))
+
+        files = {value(r, "Id"): posixpath.normpath(posixpath.join("/xl", value(r, "Target")))[1:] for r in elements("xl/_rels/workbook.xml.rels", "Relationship")}
+        out, hidden = [], 0
+        for sheet in elements("xl/workbook.xml", "sheet"):
+            if value(sheet, "state") in ("hidden", "veryHidden"):
+                hidden += 1
+                continue
+            rows = []
+            for row in elements(files.get(value(sheet, "id"), ""), "row"):
+                cells, column = {}, 0
+                for cell in row:
+                    letters = re.match(r"[A-Z]{0,3}", value(cell, "r")).group()
+                    column = sum((ord(c) - 64) * 26 ** i for i, c in enumerate(reversed(letters))) if letters else column + 1
+                    text = " ".join(said(cell).split()).replace("|", "\\|")
+                    if text:
+                        cells[column] = text
+                if cells:
+                    rows.append(cells)
+            if rows:
+                used = sorted(set().union(*rows))  # an empty column says nothing, and one far to the right would cost thousands of signs a row
+                lines = ["| " + " | ".join(row.get(c, "") for c in used) + " |" for row in rows]
+                lines.insert(1, "|" + " --- |" * len(used))
+                out.append(f"## {value(sheet, 'name')}\n\n" + "\n".join(lines))
+    return "\n\n".join(out), [f"hidden sheets, left out: {hidden}"] * bool(hidden)
+
+
+def from_old(path):
+    """(text, notes) of a format that another program turns into one that is read here."""
+    ext = path.suffix.lower()
+    with tempfile.TemporaryDirectory() as tmp:
+        kind = "epub" if ext in EBOOKS else OLD_OFFICE[ext]
+        out, source = Path(tmp) / f"{path.stem}.{kind}", str(path.resolve())
+        if ext in EBOOKS:
+            program = calibre()
+            if not program:
+                raise Unreadable(f"{ext} needs Calibre (ebook-convert)")
+            args = [program, source, str(out)]
+        elif office():  # before textutil, which keeps less of a document
+            program = office()
+            args = [program, f"-env:UserInstallation={(Path(tmp) / 'profile').as_uri()}", "--headless", "--convert-to", kind, "--outdir", tmp, source]
+        elif ext == ".doc" and shutil.which("textutil"):
+            program, args = "textutil", ["textutil", "-convert", kind, "-output", str(out), source]
+        else:
+            raise Unreadable(f"{ext} needs LibreOffice (soffice)" + (" or textutil of macOS" if ext == ".doc" else ""))
+        r = run(args, 600)
+        if not out.is_file():
+            said = (r.stderr or r.stdout).strip().split("\n")[-1]
+            raise Unreadable(f"{Path(program).name}: {said[:160] or 'it made no file'}")
+        return {"epub": from_epub, "docx": from_docx, "pptx": from_pptx, "xlsx": from_xlsx}[kind](out)
+
+
 def from_ipynb(text):
     try:
         book = json.loads(text)
     except ValueError as e:
         raise Unreadable(f"damaged notebook: {e}") from e
-    lang = book.get("metadata", {}).get("kernelspec", {}).get("language", "python")
+    cells = book.get("cells") if isinstance(book, dict) else None
+    if not isinstance(cells, list) or not all(isinstance(cell, dict) for cell in cells):
+        if isinstance(book, dict) and "worksheets" in book:
+            raise Unreadable("a notebook of format 3 or older; convert it with: jupyter nbconvert --to notebook --nbformat 4 --inplace FILE")
+        raise Unreadable("not a Jupyter notebook: it has no list of cells")
+    meta = book.get("metadata")
+    spec = meta.get("kernelspec") if isinstance(meta, dict) else None
+    lang = spec.get("language") if isinstance(spec, dict) else None
+    lang = lang if isinstance(lang, str) else "python"  # it only names the code blocks
     out = []
-    for cell in book.get("cells", []):
-        src = "".join(cell.get("source", []))
+    for cell in cells:
+        src = cell.get("source") or []
+        if not isinstance(src, str) and not (isinstance(src, list) and all(isinstance(line, str) for line in src)):
+            raise Unreadable("damaged notebook: the source of a cell is no text")
+        src = "".join(src)
         if src.strip():
             out.append(f"```{lang}\n{src}\n```" if cell.get("cell_type") == "code" else src)
     return "\n\n".join(out)
@@ -603,7 +763,7 @@ def from_subtitles(text):
     lines = [l.strip() for l in text.splitlines()]
     keep, last = [], None
     for l in lines:
-        l = re.sub(r"<[^>]+>", "", l)
+        l = re.sub(r"<[^<>]+>", "", l)
         if l and "-->" not in l and not l.isdigit() and l != "WEBVTT" and l != last:
             keep.append(l)
             last = l
@@ -612,8 +772,8 @@ def from_subtitles(text):
 
 # ---------------------------------------------------------------- PDF
 
-def run(args, timeout):
-    return subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=timeout)
+def run(args, timeout, env=None):
+    return subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=timeout, env=env)
 
 
 def ocr_page(path, page, lang):
@@ -623,14 +783,18 @@ def ocr_page(path, page, lang):
         image = next(iter(sorted(Path(tmp).glob("*.png"))), None)
         if image is None:
             raise subprocess.SubprocessError(" ".join(drawn.stderr.split())[:160] or "the page could not be drawn")
-        r = run(["tesseract", str(image), "-", "-l", lang], 300)
+        r = run(["tesseract", str(image), "-", "-l", lang], 300, {**os.environ, "OMP_THREAD_LIMIT": "1"})  # pages run side by side instead
         if r.returncode:
             raise subprocess.SubprocessError(" ".join(r.stderr.split())[:160] or "tesseract failed")
         return r.stdout
 
 
 def ocr_pages(path, wanted, lang, cache=None):
-    """({page: text}, failed pages, pages not tried, last error). A page that was read once is kept in the cache, so that the next run goes on where this one stopped."""
+    """({page: text}, failed pages, pages not tried, last error). A page that was read once is kept in the cache, so that the next run goes on where this one stopped.
+
+    Pages are read side by side. It starts with one and takes one more after each round without a failure, and one again after a failure:
+    a machine that is too busy, or a tool that does not work, is not asked for many pages at once.
+    """
     texts, failed, error, row = {}, [], "", 0
     if cache:
         cache = cache / f"{hashlib.sha256(Path(path).read_bytes()).hexdigest()[:16]}-{lang}"
@@ -649,12 +813,18 @@ def ocr_pages(path, wanted, lang, cache=None):
             write_text(kept, text)
         return text
 
-    for n, i in enumerate(wanted, 1):
-        texts[i] = read(i)
-        row = row + 1 if texts[i] is None else 0
-        if row >= OCR_TRIES:  # the machine is too busy, or the tool does not work here
-            break
-    else:
+    at, pace = 0, 1
+    with ThreadPoolExecutor(PARALLEL) as pool:
+        while at < len(wanted) and row < OCR_TRIES:  # past that, the machine is too busy, or the tool does not work here
+            batch = wanted[at:at + min(pace, PARALLEL, OCR_TRIES - row if row else PARALLEL)]
+            for i, text in zip(batch, pool.map(read, batch)):
+                texts[i] = text
+                row = row + 1 if text is None else 0
+            at += len(batch)
+            pace = 1 if any(texts[i] is None for i in batch) else pace + 1
+            if len(wanted) > 10 and (at // 10 > (at - len(batch)) // 10 or at == len(wanted)):  # a long scan takes many minutes
+                print(f"OCR {Path(path).name}: {at} of {len(wanted)} pages", file=sys.stderr, flush=True)
+    if row < OCR_TRIES:
         for i in [i for i in wanted if texts[i] is None]:  # once more, now that the rest is done
             texts[i] = read(i)
     failed = [i for i in wanted if i in texts and texts[i] is None]
@@ -974,10 +1144,32 @@ def nest_parts(pages):
     return [re.sub(rf"(?m)^(?=#{{1,5}} )(?!# (?:{PART}|(?i:appendix|appendice|anhang))\s)", "#", p) for p in pages]
 
 
+BROKEN = re.compile(r"(?<!\w)(\w+)([-\u00ad])\n([a-z]\w*)")
+
+
+def join_broken_words(pages):
+    """Join a word that a line end broke. Nearly all such breaks are between syllables, so the hyphen goes, unless the document shows a compound:
+    "well-known" stands elsewhere, or "well" and "known" both stand alone and "wellknown" nowhere."""
+    rest = [BROKEN.sub(" ", page).lower() for page in pages]  # the broken places are no evidence for their own halves
+    words = {word for page in rest for word in re.findall(r"[^\W_]+", page)}
+    compounds = {word for page in rest for word in re.findall(r"\w+(?:-\w+)+", page)}
+
+    def joined(m):
+        first, mark, second = m.groups()
+        a, b = first.lower(), second.lower()
+        compound = mark == "-" and a + b not in words and (f"{a}-{b}" in compounds or a in words and b in words)
+        return f"{first}-{second}" if compound else first + second
+
+    return [BROKEN.sub(joined, page) for page in pages]
+
+
 def from_pdf(path, lang="eng", ocr=True, cache=None):
     flags = []
     if shutil.which("pdftotext"):
-        r = run(["pdftotext", "-enc", "UTF-8", str(path), "-"], 300)
+        # Poppler joins the words that a line end broke and drops the hyphen also of "well-known". A newer one can be told to leave them.
+        r = run(["pdftotext", "-remove-hyphens", "none", "-enc", "UTF-8", str(path), "-"], 300)
+        if r.returncode:  # an older one does not know the option
+            r = run(["pdftotext", "-enc", "UTF-8", str(path), "-"], 300)
         if r.returncode:
             raise Unreadable(f"pdftotext: {r.stderr.strip()[:160] or r.returncode}")
         pages = r.stdout.split("\f")
@@ -996,7 +1188,7 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
     unknown = lacking(lang) if thin and ocr and tools else []
     if unknown:
         problem = f"tesseract has no data for the language {', '.join(unknown)}; install it, or ingest with another --lang"
-        flags.append(problem)
+        flags.append(Passing(problem))
     elif thin and ocr and tools:
         texts, failed, untried, error = ocr_pages(path, thin, lang, cache)  # one page that the tools cannot draw or read must not cost the book
         whole, texts = [*pages], {i: unstamped(t, stamps) for i, t in texts.items()}
@@ -1011,7 +1203,7 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
         if failed:
             problem = (f"OCR failed on page {', '.join(str(i + 1) for i in failed[:20])}{' and others' if len(failed) > 20 else ''} ({error})"
                        + (f"; gave up, {untried} more pages without text were not tried" if untried else "") + f". Ingest again when {'the machine is less busy' if error == 'no answer in time' else 'this is solved'}: pages that were read are kept")
-            flags.append(problem)
+            flags.append(Passing(problem))
         read = [i for i in read if says_something(pages[i])]
         if read:
             flags.append(f"ocr:{len(read)} pages")
@@ -1031,13 +1223,13 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
         outline = bookmarks(path)
     except (OSError, subprocess.SubprocessError):  # headings are worth less than the text
         outline = []
-        flags.append("the outline could not be read in time")
+        flags.append(Passing("the outline could not be read in time"))
     for page, level, title in outline:
         titles.setdefault(page, []).append((level, title))
     if titles:
         pages = [place_bookmarks(p, titles.get(n, []), lost) for n, p in enumerate(pages, 1)]
     pages = drop_running_lines(pages, titles, removed)
-    pages = [re.sub(r"(\w)[-\u00ad]\n(?=[a-z])", r"\1", p) for p in pages]
+    pages = join_broken_words(pages)
     if not titles:
         flags.append("no outline: headings guessed")
         pages = nest_parts([mark_headings(p) for p in pages])
@@ -1117,6 +1309,117 @@ def valid(data):
     return True
 
 
+def looks_rst(text):
+    """Whether a file whose name does not tell is reStructuredText: it has a directive, or each row of ~ or ^ stands under a title of its length.
+
+    Such a row would open a code block. In Markdown the row that opens one has no title of its length above it.
+    """
+    if re.search(r"(?m)^\.\. [\w-]+::", text):
+        return True
+    lines = [line.rstrip() for line in text.split("\n")]
+    rows = [i for i, line in enumerate(lines) if re.match(r"(~{4,}|\^{4,})$", line)]
+    return bool(rows) and all(i and len(lines[i - 1]) == len(lines[i]) and not RULE.match(lines[i - 1])
+                              and (i < 2 or not lines[i - 2]) and (i + 1 == len(lines) or not lines[i + 1]) for i in rows)
+
+
+def fenced(lang, lines):
+    code = "\n".join(lines)
+    fence = "`" * max(3, 1 + max(map(len, re.findall(r"`+", code)), default=0))
+    return f"{fence}{lang}\n{code}\n{fence}"
+
+
+def marked_up(text, opens, title):
+    """Write the titles and code blocks of another markup as Markdown.
+
+    `opens(line)` is None, or (what ends the block, what becomes of its lines). `title(line)` is None, (depth, title, what else stands on the line), or another line in place of this one.
+    The depths that occur become the levels, so that no level is left out.
+    """
+    out, titles, block = [], {}, None
+    for line in text.split("\n"):
+        if block:
+            ends, write, lines = block
+            if ends(line):
+                out.append(write(lines[1:]))
+                block = None
+            else:
+                lines.append(line)
+            continue
+        found = opens(line)
+        if found:
+            block = (*found, [line])
+            continue
+        heading = title(line)
+        if isinstance(heading, str):  # a line that must not be read as a title
+            line = heading
+        elif heading:
+            titles[len(out)] = heading
+        out.append(line)
+    if block:  # it never ended, so it was none
+        out += block[2]
+    depths = sorted({depth for depth, _, _ in titles.values()})
+    for at, (depth, name, rest) in titles.items():
+        out[at] = "#" * min(6, depths.index(depth) + 1) + " " + name + (f"\n{rest.strip()}" if rest.strip() else "")
+    return "\n".join(out)
+
+
+def adoc_headings(text):
+    lang = [""]
+
+    def opens(line):
+        source = re.match(r"\[source\s*,\s*([\w+-]+)", line)
+        if source or not line.strip():
+            lang[0] = source[1] if source else ""
+        mark = line.rstrip()
+        if re.match(r"(-{4,}|\.{4,})$", mark):
+            said, lang[0] = lang[0], ""
+            return (lambda end: end.rstrip() == mark), (lambda lines: fenced(said, lines))
+        if re.match(r"/{4,}$", mark):  # a comment: no reader sees it, and the gate treats it as one
+            return (lambda end: end.rstrip() == mark), (lambda lines: "\n".join(["<!--", *lines, "-->"]))
+
+    def title(line):
+        m = re.match(r"(={1,6})[ \t]+(\S.*)", line)
+        return m and (len(m[1]), m[2].rstrip(), "")
+
+    return marked_up(text, opens, title)
+
+
+def org_headings(text):
+    def opens(line):
+        m = re.match(r"(?i)\s*#\+begin_(src|example)\b[ \t]*([\w+-]*)", line)
+        if m:
+            end = re.compile(rf"(?i)\s*#\+end_{m[1]}\b")
+            return end.match, lambda lines: fenced(m[2], lines)
+
+    def title(line):
+        if re.match(r"#(\s|$)", line):
+            return " " + line  # a comment of org, which Markdown would read as a title
+        m = re.match(r"(\*+)[ \t]+(\S.*)", line)
+        return m and (len(m[1]), m[2].rstrip(), "")
+
+    return marked_up(text, opens, title)
+
+
+TEX_LEVELS = ["part", "chapter", "section", "subsection", "subsubsection", "paragraph"]
+TEX_TITLE = re.compile(rf"[ \t]*\\({'|'.join(TEX_LEVELS)})\*?(?:\[[^\]]*\])?\{{((?:[^{{}}]|\{{[^{{}}]*\}})*)\}}(.*)")
+
+
+def tex_headings(text):
+    def opens(line):
+        m = re.match(r"[ \t]*\\begin\{(verbatim|lstlisting|minted)\*?\}", line)
+        if m:
+            end = f"\\end{{{m[1]}"
+            return (lambda last: last.lstrip().startswith(end)), (lambda lines: fenced("", lines))
+
+    def title(line):
+        m = TEX_TITLE.match(line)
+        return m and m[2].strip() and (TEX_LEVELS.index(m[1]), " ".join(m[2].split()), m[3])
+
+    return marked_up(text, opens, title)
+
+
+MARKUP = {".adoc": adoc_headings, ".org": org_headings, ".tex": tex_headings}
+
+
 def text_of(path):
     """(text, what may be missing from it) of a file in a plugin, for a check that must overlook nothing. The text is None if the file holds none.
 
@@ -1194,6 +1497,10 @@ def convert(path, lang="eng", ocr=True, cache=None):
         return from_docx(path)
     if ext == ".pptx":
         return from_pptx(path)
+    if ext == ".xlsx":
+        return from_xlsx(path)
+    if ext in OLD_OFFICE or ext in EBOOKS:
+        return from_old(path)
     if ext in PANDOC:
         if not shutil.which("pandoc"):
             raise Unreadable(f"{ext} needs pandoc")
@@ -1201,6 +1508,8 @@ def convert(path, lang="eng", ocr=True, cache=None):
         if r.returncode:
             raise Unreadable(f"pandoc: {r.stderr.strip()[:160]}")
         return r.stdout, []
+    if path.stat().st_size > MAX_TEXT:
+        raise Unreadable(f"a text file over {MAX_TEXT // (1024 * 1024)} MB; split it into smaller files")
     data = path.read_bytes()
     if b"\0" in data[:8192] and not data.startswith((b"\xff\xfe", b"\xfe\xff")):
         raise Unreadable("binary file")
@@ -1215,8 +1524,10 @@ def convert(path, lang="eng", ocr=True, cache=None):
     if ext in CODE:
         fence = "`" * max(3, 1 + max((len(m) for m in re.findall(r"`+", text)), default=0))
         return f"{fence}{CODE[ext]}\n{text.rstrip()}\n{fence}", notes
-    if ext == ".rst" or path.name.lower().endswith(".rst.txt"):
+    if ext == ".rst" or path.name.lower().endswith(".rst.txt") or ext in ("", ".txt") and looks_rst(text):
         return rst_headings(text), notes
+    if ext in MARKUP:
+        return MARKUP[ext](text), notes
     if ext in TEXT:
         return text, notes
     raise Unreadable(f"no reader for {ext} files")
