@@ -1,9 +1,10 @@
 """Recognise licences. What is not recognised as a whole name counts as unknown, and unknown means: ideas only, in new words."""
+import html
 import os
 import re
 from pathlib import Path
 
-from .convert import CODE
+from .convert import CODE, DOCUMENTS
 from .core import frontmatter
 
 # Whole names after normalisation. A word inside a sentence ("not public domain", "MIT. Note to the reader: ...") never matches.
@@ -22,7 +23,24 @@ TEXTS = [("unknown", r"proprietary|commons clause|do not (copy|distribute)|may n
          ("Apache-2.0", r"Apache License\s*,?\s*Version 2\.0"), ("MIT", r"\bMIT License|Permission is hereby granted, free of charge"),
          ("AGPL-3.0", r"GNU AFFERO"), ("LGPL-3.0", r"GNU LESSER"), ("GPL-3.0", r"GNU GENERAL PUBLIC"), ("MPL-2.0", r"Mozilla Public License"),
          ("Unlicense", r"This is free and unencumbered"), ("BSD-3-Clause", r"Redistribution and use in source and binary forms"), ("ISC", r"\bISC License")]
-BOUGHT = {".pdf", ".epub", ".docx", ".doc", ".pptx", ".ppt", ".odt", ".mobi", ".azw3", ".fb2"}  # a book does not take the licence of its folder
+BOUGHT = {".pdf", ".epub", ".docx", ".doc", ".pptx", ".ppt", ".xlsx", ".xls", ".odt", ".mobi", ".azw3", ".fb2"}  # a book does not take the licence of its folder
+# What a published book says of itself near its start, for a book that the ending of its file does not give away. An ISBN, or else a
+# reserved right or the copyright line of a publisher in a text that names no open licence: a company that writes software can be called
+# Media too. Lower case "all rights reserved" is mostly prose.
+NEAR = 10_000  # characters; the list of sources of a paper stands at its end
+ISBN = re.compile(r"\bISBN(?:-1[03])?\b\s*(?:\([^)\n]{0,30}\))?\s*[:#]?\s*((?:97[89][ -]?)?\d(?:[ -]?\d){8}[ -]?[\dXx])\b")
+RESERVED = re.compile(r"All [Rr]ights [Rr]eserved|ALL RIGHTS RESERVED")
+GRANT = re.compile(r"Redistribution and use|Permission (?:is hereby granted|is granted to|to use, copy)|Apache License"
+                   r"|\b(?:MIT|ISC|BSD(?:-style)?|Mozilla Public)\s+[Ll]icen[sc]e\b")  # the header of a source file breaks the line anywhere
+# A copyright line: the mark, then the name with the year before or after it. The name is a run of capitalised words, so that prose such as
+# "(c) since 2023 use the Media queries API" is none. A word like Press needs a name before it, a known house does not.
+YEAR = r"(?:19|20)\d\d(?:[ \t]*[-–,][ \t]*(?:19|20)?\d\d)*"
+WORD = r"[A-Z][\w'’&.-]*,?[ \t]+(?:(?:of|and|&|the|for)[ \t]+)?"
+HOUSE = r"(?:Press|Publishing|Publications|Publishers|Books|Media|Education)"
+KNOWN = r"(?:Wiley|Springer|Apress|Addison-Wesley|Manning|Packt)"
+PUBLISHER = re.compile(rf"(?:©|\([Cc]\)|Copyright|COPYRIGHT)(?:[ \t]*(?:©|\([Cc]\)))?[ \t]*(?:"
+                       rf"{YEAR}[ \t.,]*(?:(?:by|the)[ \t]+)*(?:(?:{WORD}){{1,6}}{HOUSE}|(?:{WORD}){{0,6}}{KNOWN})\b|"
+                       rf"(?:(?:by|the)[ \t]+)*(?:(?:{WORD}){{1,6}}{HOUSE}|(?:{WORD}){{0,6}}{KNOWN})\b[^\n\d]{{0,30}}?\b(?:19|20)\d\d\b)")
 MODES = ("verbatim", "summarize", "forbidden")  # from free to strict
 IMAGES = {".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico"}
 
@@ -58,6 +76,34 @@ def words_of(f):
         return f.read_text(encoding="utf-8-sig", errors="replace")
     except OSError:
         return ""
+
+
+def isbn(number):
+    """Whether the check digit of an ISBN is right: an order number is none."""
+    d = [10 if c in "Xx" else int(c) for c in number if c not in " -"]
+    if len(d) == 10:
+        return not sum((10 - i) * v for i, v in enumerate(d)) % 11
+    return not sum(v * (3 if i % 2 else 1) for i, v in enumerate(d)) % 10
+
+
+def published(path):
+    """Whether the start of a text file shows the signs of a published book. A file that states a licence is none."""
+    if path.suffix.lower() not in DOCUMENTS - BOUGHT or is_licence(path.name) or not path.is_file():
+        return False
+    try:
+        with path.open(encoding="utf-8", errors="replace") as f:
+            text = f.read(4 * NEAR)
+    except OSError:
+        return False
+    if path.suffix.lower() in (".html", ".htm", ".xhtml"):
+        text = html.unescape(re.sub(r"(?is)<(script|style)\b.*?</\1>|<[^>]*>", " ", text))
+    text = text[:NEAR]
+    return any(isbn(m.group(1)) for m in ISBN.finditer(text)) or bool(not GRANT.search(text) and (RESERVED.search(text) or PUBLISHER.search(text)))
+
+
+def a_book(path):
+    """By its ending or by what it says of itself."""
+    return path.is_file() and path.suffix.lower() in BOUGHT or published(path)
 
 
 def is_licence(name):
@@ -111,7 +157,7 @@ def detect(path, look=licence_file):
     said = stated(own, look)
     if said:
         return said
-    if own.suffix.lower() in BOUGHT:
+    if own.suffix.lower() in BOUGHT or published(path):  # a folder is no book, whatever its SKILL.md cites
         return "unknown"
     for up in [folder, *list(folder.resolve().parents)[:8]]:
         if up == Path.home() or up == Path(up.anchor):
@@ -125,8 +171,10 @@ def detect(path, look=licence_file):
 
 
 def of_file(path, own=False):
-    """What one file allows, whatever stands around it: "unknown" for a book, unless it is the user's own, the header of a Markdown file, "" if it says nothing."""
-    return "unknown" if path.suffix.lower() in BOUGHT and not own else stated(path)
+    """What one file allows, whatever stands around it: the header of a Markdown file, "unknown" for a book unless it is the user's own, "" if it says nothing."""
+    if own:
+        return stated(path)
+    return "unknown" if path.suffix.lower() in BOUGHT else stated(path) or ("unknown" if published(path) else "")
 
 
 def parts(root, licence, copy):

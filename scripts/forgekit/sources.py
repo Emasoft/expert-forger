@@ -1,20 +1,24 @@
 """Create a workspace, find knowledge sources (local skills, GitHub, files, URLs) and copy them in with provenance."""
+import collections
 import contextlib
 import filecmp
 import fnmatch
 import functools
 import hashlib
+import http.client
 import ipaddress
 import itertools
 import json
 import math
 import os
 import re
+import shlex
 import shutil
 import socket
 import stat
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -24,7 +28,8 @@ from . import concepts
 from .convert import DOCUMENTS as DOC_EXT, READABLE, WESTERN, encoding, not_western
 from .core import (NAME, ForgeError, short_hash, frontmatter, plugin_name, read_json, read_jsonl, tokens, write_json,
                    write_jsonl, write_text)
-from .licence import MODES, detect, exceptions, licence_file, parts, reuse_mode
+from .gate import HIDDEN, clean, redact
+from .licence import IMAGES, MODES, a_book, published, detect, exceptions, is_licence, licence_file, parts, reuse_mode
 from .state import content
 
 # Authority, highest first. DIGEST and MERGE rank conflicting claims by it.
@@ -34,11 +39,14 @@ TOOL_DIRS = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", ".id
 # These names are also ordinary words: a skill or a chapter can be called so. Only a project file beside it makes such a folder build output.
 OUTPUT_DIRS = {"build", "dist", "target"}
 PROJECT_FILES = ("package.json", "pyproject.toml", "setup.py", "Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts", "build.sbt", "CMakeLists.txt", "Makefile", "go.mod")
-SECRET_FILES = (".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*", ".netrc", ".npmrc",
-                "credentials*.json", "*.keychain*")
+# Names of files that may hold credentials, and folders that hold nothing else. Both are compared without case.
+SECRET_FILES = (".env", ".env.*", "*.env", ".envrc", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*", "id_ecdsa*", "id_dsa*", ".netrc", ".npmrc", ".pypirc",
+                "credentials", "credentials*.json", ".git-credentials", "secrets.yaml", "secrets.yml", "secrets.json", "secrets.toml", "service[-_]account*.json", "*.kdbx", "*.keychain*", ".*_history")
+SECRET_DIRS = {".ssh", ".aws"}
 CODE_HOMES = {"scripts", "hooks", "references", "examples", "templates", "assets", "agents", "commands", "skills", "rules"}
 MAX_FILE = 200 * 1024 * 1024
 MAX_URL = 60 * 1024 * 1024
+FETCH_SECONDS = 600  # for a page as a whole: the time limit of a socket starts again with every byte that comes
 OFFICE = "application/vnd.openxmlformats-officedocument."
 PAGE_TYPES = {"text/html": ".html", "application/xhtml+xml": ".html", "application/pdf": ".pdf", "text/markdown": ".md", "application/epub+zip": ".epub", "application/json": ".json",
               f"{OFFICE}wordprocessingml.document": ".docx", f"{OFFICE}presentationml.presentation": ".pptx"}
@@ -98,6 +106,20 @@ def project_beside(folder):
     return next((name for name in PROJECT_FILES if (folder.parent / name).exists()), None) if folder.name in OUTPUT_DIRS else None
 
 
+WRITTEN = {".md", ".mdx", ".markdown", ".rst", ".adoc", ".txt"}
+
+
+def written(folder):
+    """Whether only what somebody writes lies in it, with pictures and a licence: a build leaves pages, programs or archives."""
+    found = False
+    for f in folder.rglob("*"):
+        if f.suffix.lower() in WRITTEN:
+            found = True
+        elif f.is_file() and f.suffix.lower() not in IMAGES and not is_licence(f.name) and f.name != ".DS_Store":
+            return False
+    return found
+
+
 def generated(folder):
     """Why nobody wrote what lies in this folder for a reader, or None."""
     if folder.name in TOOL_DIRS:
@@ -107,27 +129,52 @@ def generated(folder):
     if folder.name == "venv" and (folder / "pyvenv.cfg").exists():
         return "a Python environment"
     beside = project_beside(folder)
-    if not beside or not (folder / "CACHEDIR.TAG").exists() and any(folder.rglob("SKILL.md")):
+    if not beside or not (folder / "CACHEDIR.TAG").exists() and (any(folder.rglob("SKILL.md")) or written(folder)):
         return None
     return f"build output beside {beside}, {sum(f.suffix.lower() in DOC_EXT for f in folder.rglob('*'))} documents in it"
 
 
 CLOSED = "cannot be read"
+SECRET = "may hold credentials"
+ODD = "its name holds control characters"
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")  # a line break in a name would start a line of its own
+
+
+def told(text, limit=None):
+    """A name or a description that somebody else wrote, as the forger may read it: on one line, and judged by the gate."""
+    line = CONTROL.sub(" ", HIDDEN.sub("", str(text or "")))
+    # Nothing in a name or a description is an example of code, so the marks of code do not excuse an order.
+    rule = next((found["rule"] for found in clean(re.sub(r"`|^\s*~{3,}", "", line))[1] if found["action"] == "withheld"), None)
+    return f"[withheld by the security gate: {rule}]" if rule else redact(line)[0][:limit]
+
+
+def holds_secrets(name):
+    """By its name alone. macOS and Windows take .ENV for .env."""
+    return any(fnmatch.fnmatchcase(name.lower(), g) for g in SECRET_FILES)
+
+
+def refuse_secret(real, name):
+    """For what is added by name. The copy of a folder leaves the same out."""
+    if SECRET_DIRS & {p.lower() for p in real.parts} or real.is_file() and holds_secrets(real.name):
+        raise ForgeError(f"{name} {SECRET}: it is not copied")
 
 
 def copy_in(src, dst, include=None, everything=True):
     """Copy regular files only. A symlink in an untrusted repository can point at any private file on this machine.
 
-    Returns the number of files and what was left out, with the reason: folders that a reader may miss come first.
+    Returns the number of files, what was left out with the reason (folders that a reader may miss come first), and how many
+    files of each top folder the choice of files did not take.
     """
-    copied, skipped, tools = 0, [], []
+    copied, skipped, tools, rest = 0, [], [], collections.Counter()
     src = Path(src)
     if src.is_file():
         if src.is_symlink():
             src = src.resolve()
+        if CONTROL.search(src.name):
+            return 0, [(CONTROL.sub(" ", src.name), ODD)], rest
         dst.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst / src.name)
-        return 1, skipped
+        return 1, skipped, rest
     left, into = [], dst.parent.resolve()
 
     def closed(error):
@@ -137,7 +184,7 @@ def copy_in(src, dst, include=None, everything=True):
         kept = []
         for name in sorted(dirs):
             d = Path(folder) / name
-            why = "symlink" if d.is_symlink() else CLOSED if not os.access(d, os.R_OK | os.X_OK) else "this copy goes there" if d.resolve() == into else generated(d)
+            why = "symlink" if d.is_symlink() else ODD if CONTROL.search(name) else SECRET if name.lower() in SECRET_DIRS else CLOSED if not os.access(d, os.R_OK | os.X_OK) else "this copy goes there" if d.resolve() == into else generated(d)
             if why:
                 if name not in (".git", ".hg", ".svn"):  # the history of a project is no part of it that somebody could miss
                     (tools if name in TOOL_DIRS else left).append((f"{d.relative_to(src)}/", why))
@@ -149,8 +196,10 @@ def copy_in(src, dst, include=None, everything=True):
             rel = f.relative_to(src)
             if f.is_symlink():
                 skipped.append((str(rel), "symlink"))
-            elif any(fnmatch.fnmatch(name, g) for g in SECRET_FILES):
-                skipped.append((str(rel), "may hold credentials"))
+            elif CONTROL.search(name):
+                skipped.append((str(rel), ODD))
+            elif holds_secrets(name):
+                skipped.append((str(rel), SECRET))
             elif not os.access(f, os.R_OK):
                 skipped.append((str(rel), CLOSED))
             elif f.stat().st_size > MAX_FILE:
@@ -159,14 +208,26 @@ def copy_in(src, dst, include=None, everything=True):
                 (dst / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(f, dst / rel)
                 copied += 1
-    return copied, left + skipped + tools
+            else:
+                rest[f"{rel.parts[0]}/" if len(rel.parts) > 1 else "./"] += 1
+    return copied, [(CONTROL.sub(" ", name), why) for name, why in left + skipped + tools], rest
 
 
-def guess_kind(path):
+BOOKS = {".pdf", ".epub"}
+
+
+def guess_kind(path, copy, rest=()):
+    """`copy` holds what was taken from the path and `rest` counts what the choice of files left behind: a folder is judged by both."""
     path = Path(path)
     if path.is_dir():
-        return "skill" if (path / "SKILL.md").exists() else "repo"
-    if path.suffix.lower() in (".pdf", ".epub"):
+        if (path / "SKILL.md").exists():
+            return "skill"
+        # Books only if all that was taken besides them is pictures, licences and hidden files. No list of endings knows every
+        # program (Dockerfile, main.zig), and a book counts as firm, so whatever is in doubt is a repository.
+        files = [f for f in copy.rglob("*") if f.is_file()]
+        other = [f for f in files if f.suffix.lower() not in BOOKS | IMAGES and not is_licence(f.name) and not f.name.startswith(".")]
+        return "book" if not rest and not other and any(f.suffix.lower() in BOOKS for f in files) else "repo"
+    if path.suffix.lower() in BOOKS:
         return "book"
     if path.suffix == ".md":
         meta = frontmatter(path.read_text(encoding="utf-8", errors="replace"))[0]
@@ -219,21 +280,28 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
     if reuse == "forbidden":
         enter({"sid": sid, "origin": origin, "skip": f"licence: {licence}"})
         shutil.rmtree(home, ignore_errors=True)
+        shutil.rmtree(ws.sources / ".converted", ignore_errors=True)  # its text would wait there for the next ingest
         forget(ws)
         return f"{sid} skipped: the licence forbids this use" + ("; its copy is gone, run ingest again" if old else "")
     shutil.rmtree(fresh, ignore_errors=True)
     try:
-        copied, skipped = copy_in(src, fresh, include, everything)
+        copied, skipped, rest = copy_in(src, fresh, include, everything)
         if not copied:
-            raise ForgeError(f"{origin}: no usable file found")
-        row = {"sid": sid, "origin": origin, "kind": known.get("kind") or guess_kind(src), "title": known.get("title") or Path(src).name,
+            raise ForgeError(f"{told(origin)}: no usable file found" + "".join(f"; {told(a)} ({b})" for a, b in skipped[:3]))
+        row = {"sid": sid, "origin": origin, "kind": known.get("kind") or guess_kind(src, fresh, rest), "title": CONTROL.sub(" ", known.get("title") or Path(src).name),
                "date": known.get("date", ""), "version": known.get("version", ""), "license": licence, "reuse": reuse,
                "files": copied, "alone": Path(src).is_file(), "content": content(fresh), "added": time.strftime("%Y-%m-%d")}
         stricter = parts(src, licence, fresh)
         if stricter:
             row["parts"] = stricter
-        if skipped:
-            row["left_out"] = [f"{a}: {b}" for a, b in skipped]
+        not_taken = ""
+        if rest:
+            why = "that no --include pattern takes" if include else "that are neither documents nor part of a skill"
+            where = ", ".join(f"{told(top)} {n}" for top, n in rest.most_common(3))
+            more_folders = f" and {len(rest) - 3} more folders" if len(rest) > 3 else ""
+            not_taken = f"not taken: {sum(rest.values())} files {why}, in {where}{more_folders}"
+        if skipped or rest:
+            row["left_out"] = [not_taken] * bool(rest) + [f"{told(a)}: {b}" for a, b in skipped]  # first, so that the audit's cut of a long list does not lose it
         if known.get("commit"):
             row["commit"] = known["commit"]
         row["given"] = [k for k in GIVEN if k in said or k in kept]  # also when empty: without it, a list counts as one from an older version
@@ -243,7 +311,7 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
             if old.get("trusted") and not files:
                 row["trusted"] = True
             if not files and {**row, "added": ""} == {**old, "added": ""}:
-                return f"{sid} is already in the corpus, and nothing in it has changed ({origin})"
+                return f"{sid} is already in the corpus, and nothing in it has changed ({told(origin)})"
             news = (f"; read again, files: {files or 'as before'}" + (f"; still as you said before: {', '.join(f'{k} {v}' for k, v in kept.items())}" if kept else "") + warning
                     + ("; the gate is on again, because the text you trusted has changed" if old.get("trusted") and files else "") + "; run ingest again")
         shutil.rmtree(home, ignore_errors=True)
@@ -252,9 +320,13 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
     finally:
         shutil.rmtree(fresh, ignore_errors=True)
     enter(row)
+    # A book of somebody else and a manual of one's own look the same from here: say what the user can do.
+    own_way = not origin.startswith("http") and (any(a_book(home / part) for part in stricter) or licence == "unknown" and published(Path(src)))
+    hint = "; a book takes no licence from its folder: to quote a text that you wrote, add that file by itself with --license own" if own_way else ""
     more = len(skipped) - 8
-    note = f"; left out {len(skipped)}: " + ", ".join(f"{a} ({b})" for a, b in skipped[:8]) + (f" and {more} more, listed in {ws.sources_db.name}" if more > 0 else "") if skipped else ""
-    return f"{sid} {row['kind']} '{row['title']}' files={copied} licence={licence} reuse={reuse}{news}{note}{exceptions(stricter)}"
+    note = f"; left out {len(skipped)}: " + ", ".join(f"{told(a)} ({b})" for a, b in skipped[:8]) + (f" and {more} more, listed in {ws.sources_db.name}" if more > 0 else "") if skipped else ""
+    note += f"; {not_taken}" if not_taken else ""
+    return f"{sid} {row['kind']} '{told(row['title'])}' files={copied} licence={licence} reuse={reuse}{news}{note}{exceptions({told(part): lic for part, lic in stricter.items()})}{hint}"
 
 
 def add(ws, target, meta):
@@ -266,6 +338,7 @@ def add(ws, target, meta):
         raise ForgeError(f"{target} not found")
     if not os.access(path, os.R_OK):
         raise ForgeError(f"{path.name} {CLOSED}")
+    refuse_secret(path.resolve(), target)
     return register(ws, path, meta.get("origin") or str(path.resolve()), meta)
 
 
@@ -285,24 +358,70 @@ def remove(ws, sid):
     write_jsonl(ws.sources_db, [r for r in rows if r["sid"] != sid])
     if (ws.sources / sid).is_dir():
         shutil.rmtree(ws.sources / sid)
+    shutil.rmtree(ws.sources / ".converted", ignore_errors=True)
     forget(ws)
     return f"removed {sid}; run ingest again, then status: it names each step until no text rests on this source"
 
 
 # ---------------------------------------------------------------- URLs
 
+NAT64 = ipaddress.ip_network("64:ff9b::/96")  # a gateway goes on from here to the IPv4 address in the last four bytes
+NAT64_LOCAL = ipaddress.ip_network("64:ff9b:1::/48")  # the same, for addresses inside one network
+
+
+def inside(address):
+    """Whether an address leads into this machine or its network."""
+    ip = ipaddress.ip_address(address.split("%")[0])
+    if ip in NAT64:
+        ip = ipaddress.ip_address(int(ip) & 0xFFFFFFFF)
+    return not ip.is_global or ip in NAT64_LOCAL
+
+
+def public_addresses(host, port):
+    """The addresses of a name, refused if one of them leads inside."""
+    try:
+        infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    except (OSError, ValueError) as e:  # no such name, or no such port
+        raise ForgeError(f"{host}: {e}") from e
+    if any(inside(info[4][0]) for info in infos):
+        raise ForgeError(f"refused: {host} resolves to a private address")
+    return [info[4][0] for info in infos]
+
+
+def connect_public(address, *args):
+    """In place of socket.create_connection. It connects to the very addresses that it has checked: asked a second time, a name server can point inside."""
+    host, port = address
+    error = OSError(f"{host}: no address")
+    for ip in public_addresses(host, port):
+        try:
+            return socket.create_connection((ip, port), *args)
+        except OSError as e:
+            error = e
+    raise error
+
+
+class CheckedHandler(urllib.request.HTTPSHandler, urllib.request.HTTPHandler):
+    def do_open(self, http_class, req, **kw):
+        def connection(host, **more):
+            made = http_class(host, **more)
+            # A proxy that the user has set looks the name up itself, and it often stands on this machine or in its network.
+            if not (req.has_proxy() or req._tunnel_host):
+                made._create_connection = connect_public  # the name stays for the Host line and the certificate
+            return made
+
+        return super().do_open(connection, req, **kw)
+
+
 def check_public(url):
     """Refuse addresses inside this machine or its network: a page must not steer the forger to private services."""
-    parts = urllib.parse.urlsplit(url)
+    try:
+        parts = urllib.parse.urlsplit(url)
+        port = parts.port or 443
+    except ValueError as e:
+        raise ForgeError(f"{url}: {e}") from e
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ForgeError(f"refused: {url} is not an http(s) address")
-    try:
-        infos = socket.getaddrinfo(parts.hostname, parts.port or 443, proto=socket.IPPROTO_TCP)
-    except OSError as e:
-        raise ForgeError(f"{parts.hostname}: {e}") from e
-    for info in infos:
-        if not ipaddress.ip_address(info[4][0].split("%")[0]).is_global:
-            raise ForgeError(f"refused: {parts.hostname} resolves to a private address")
+    public_addresses(parts.hostname, port)
 
 
 class PublicRedirect(urllib.request.HTTPRedirectHandler):
@@ -311,16 +430,38 @@ class PublicRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def fetch(url):
+    """(type, named encoding, bytes) of a page. It is read in a thread of its own: so it can be given up whatever the server is slow with, on every system."""
+    got = []
+
+    def read():
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "expert-forge/1 (documentation reader)"})
+            with urllib.request.build_opener(PublicRedirect, CheckedHandler).open(req, timeout=60) as r:
+                data, size = r.read(MAX_URL + 1), r.headers.get("Content-Length", "").strip()
+                if size.isdigit() and len(data) < min(int(size), MAX_URL + 1) and not r.headers.get("Transfer-Encoding"):  # a lost connection ends a page without an error
+                    raise ForgeError(f"{url}: cut short, {len(data)} of {size} bytes came")
+                got.append((r.headers.get_content_type(), encoding(r.headers.get_content_charset() or ""), data))
+        except BaseException as e:  # carried over to the caller
+            got.append(e)
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    reader.join(FETCH_SECONDS)
+    if reader.is_alive():
+        raise ForgeError(f"{url}: took more than {FETCH_SECONDS} s")
+    if isinstance(got[0], BaseException):
+        raise got[0]
+    return got[0]
+
+
 def add_url(ws, url, meta):
     """Save the page as served. A model-made summary of a page is not a source."""
     check_public(url)
-    req = urllib.request.Request(url, headers={"User-Agent": "expert-forge/1 (documentation reader)"})
     try:
-        with urllib.request.build_opener(PublicRedirect).open(req, timeout=60) as r:
-            kind, named = r.headers.get_content_type(), encoding(r.headers.get_content_charset() or "")
-            data = r.read(MAX_URL + 1)
-    except OSError as e:
-        raise ForgeError(f"{url}: {e}") from e
+        kind, named, data = fetch(url)
+    except (OSError, ValueError, http.client.HTTPException) as e:  # the words of an error can be those of the server
+        raise ForgeError(f"{url}: {told(e, 300)}") from e
     if len(data) > MAX_URL:
         raise ForgeError(f"{url}: over 60 MB")
     stem = re.sub(r"[^A-Za-z0-9]+", "-", urllib.parse.urlsplit(url).netloc + urllib.parse.urlsplit(url).path).strip("-")[:80]
@@ -359,7 +500,21 @@ def put_away(name):
     return name.lower() in (".trash", ".trashes", ".trashcan") or "quarantine" in name.lower()
 
 
-def local_items(roots):
+def left_aside(folder, passed):
+    """Whether discovery passes a folder over; build output is noted, so that the output can name it."""
+    why = generated(folder)
+    if why and folder.name in OUTPUT_DIRS and passed is not None:
+        passed.add(folder)
+    return why
+
+
+def not_searched(passed):
+    names = sorted(map(str, passed))
+    more = f" and {len(names) - 3} more" if len(names) > 3 else ""
+    return [f"# not searched, as build output beside a project file: {', '.join(told(n) for n in names[:3])}{more}; name one with --root to search it"] * bool(names)
+
+
+def local_items(roots, passed=None):
     done = set()  # a folder that was walked on its own is not walked again as a part of a larger one
     for root in roots:
         root = Path(root).expanduser()
@@ -378,7 +533,7 @@ def local_items(roots):
                     dirs[:] = []
                     continue
                 # `generated` looks into a folder, and here are 80,000 of them: ask only where the name gives a reason to.
-                dirs[:] = sorted(d for d in dirs if d not in TOOL_DIRS and not put_away(d) and here / d not in before and (d not in {*OUTPUT_DIRS, "venv"} or not generated(here / d)))
+                dirs[:] = sorted(d for d in dirs if d not in TOOL_DIRS and not put_away(d) and here / d not in before and (d not in {*OUTPUT_DIRS, "venv"} or not left_aside(here / d, passed)))
                 if "SKILL.md" in files:
                     dirs[:] = []
                     yield "skill", here, here / "SKILL.md"
@@ -452,10 +607,10 @@ def measured(folder):
     return str(size // 4)
 
 
-def told_skills(roots, agents):
+def told_skills(roots, agents, passed=None):
     """{key: (kind, path, name, description, what is encoded)} of all skills in these folders. Of two with the same name and description the first counts."""
     out = {}
-    for kind, path, doc in local_items(roots):
+    for kind, path, doc in local_items(roots, passed):
         if kind == "skill" or agents:
             try:
                 meta, body = frontmatter(doc.read_text(encoding="utf-8", errors="replace"))
@@ -478,11 +633,11 @@ def index_skills(extra_roots, agents):
     return f"{len(found)} different skills, {len(fresh)} of them encoded now; next: expert-forge discover-local \"what the expert is about\""
 
 
-def by_concepts(terms, roots, agents, limit):
+def by_concepts(terms, roots, agents, limit, passed):
     """Rank skills by what they are about, for each question by itself. Returns the lines, or a note why the words have to do."""
     if not concepts.ready():
         return None, "# ranked by the words of the query only: a skill that uses other words is missing. The concept search finds it; expert-forge setup-concepts says what it needs"
-    found = told_skills(roots, agents)
+    found = told_skills(roots, agents, passed)
     fresh = found.keys() - concepts.encoded()
     if len(fresh) > concepts.AT_ONCE:
         return None, f"# ranked by the words of the query only: {len(fresh)} of {len(found)} skills are not encoded yet. Run expert-forge index-skills once, in the background, then search again"
@@ -497,10 +652,10 @@ def by_concepts(terms, roots, agents, limit):
             kind, path, name, desc, _ = found[hit["key"]]
             twins.update(hit["near"])
             if listed.setdefault(hit["key"], question) != question:
-                above.append(name)
+                above.append(told(name))
                 continue
             size = measured(path) if path.is_dir() else str(tokens(path.read_text(encoding="utf-8", errors="replace")))
-            lines.append("\t".join([f"{hit['score']:.2f}", kind, size, detect(path, look), str(path), ", ".join(hit["concepts"][:3] or hit["about"][:2]), desc[:160]]))
+            lines.append("\t".join([f"{hit['score']:.2f}", kind, size, detect(path, look), told(path), ", ".join(hit["concepts"][:3] or hit["about"][:2]), told(desc, 160)]))
         lines += [f"# listed above, and fit here too: {', '.join(above)}"] * bool(above)
     twins -= listed.keys()
     lines.append(f"# {len(listed)} of {len(found)} different skills, the best {limit} for each question" + (f"; {len(twins)} other versions of these left out" if twins else "") + "; raise --limit for more")
@@ -512,12 +667,13 @@ def discover_local(terms, extra_roots, limit=None, agents=False, everywhere=Fals
     words = [t.lower() for t in terms]
     single = list(dict.fromkeys(w for t in words for w in t.split() if len(w) > 1)) or words  # a query can be one phrase
     seen, near, beyond, usual = set(), [], [], extra_roots or local_roots()
-    ranked, why = by_concepts(terms, usual, agents, limit)
+    passed = set()
+    ranked, why = by_concepts(terms, usual, agents, limit, passed)
     if ranked and not everywhere:
-        return "\n".join(ranked)
+        return "\n".join([*ranked, *not_searched(passed)])
     more, notes = elsewhere(words, [Path(r).expanduser().resolve() for r in usual]) if everywhere else ([], [])
     notes += [why + ("; and all questions were taken together" if len(terms) > 1 else "")] if why else []
-    for rows, (kind, path, doc) in itertools.chain(((near, item) for item in local_items(usual)), ((beyond, item) for item in more)):  # of two copies the first counts
+    for rows, (kind, path, doc) in itertools.chain(((near, item) for item in local_items(usual, passed)), ((beyond, item) for item in more)):  # of two copies the first counts
         if kind != "skill" and not agents:
             continue
         try:
@@ -537,7 +693,7 @@ def discover_local(terms, extra_roots, limit=None, agents=False, everywhere=Fals
             score += s
             matched += s > 0
         if matched:
-            rows.append((score * matched / len(single), kind, path, tokens(text), " ".join(desc.split())[:110], name))
+            rows.append((score * matched / len(single), kind, path, tokens(text), " ".join(desc.split()), name))
     near.sort(key=lambda r: -r[0])
     names, others, same = {r[-1] for r in near if r[1] == "skill"}, [], []
     for row in sorted(beyond, key=lambda r: -r[0]):  # a disk holds many copies and older versions of one skill
@@ -547,7 +703,7 @@ def discover_local(terms, extra_roots, limit=None, agents=False, everywhere=Fals
 
     def shown(score, kind, path, size, desc, _):
         """Size and licence need a look into other folders, which can be huge: only for what is shown."""
-        return "\t".join([f"{score:.1f}", kind, measured(path) if path.is_dir() else str(size), detect(path, look), str(path), desc])
+        return "\t".join([f"{score:.1f}", kind, measured(path) if path.is_dir() else str(size), detect(path, look), told(path), told(desc, 110)])
 
     lines = ranked or ["score\tkind\ttokens\tlicence\tpath\tdescription", *(shown(*r) for r in near[:limit])]
     if len(near) > limit and not ranked:
@@ -557,8 +713,8 @@ def discover_local(terms, extra_roots, limit=None, agents=False, everywhere=Fals
         lines += ["# outside the usual folders, found by lokii: they may be old copies, or not meant for use", *(shown(*r) for r in others[:room])]
         lines += [f"# {len(others) - room} more outside them; raise --limit or add a term"] * (len(others) > room)
     if same:
-        lines.append(f"# {len(same)} left out, because a skill of the same name is listed: {', '.join(str(r[2]) for r in same[:5])}" + (f" and {len(same) - 5} more" if len(same) > 5 else ""))
-    return "\n".join([*(lines if near or others else ["# no local skill, agent or command matches"]), *notes])
+        lines.append(f"# {len(same)} left out, because a skill of the same name is listed: {', '.join(told(r[2]) for r in same[:5])}" + (f" and {len(same) - 5} more" if len(same) > 5 else ""))
+    return "\n".join([*(lines if near or others else ["# no local skill, agent or command matches"]), *notes, *not_searched(passed)])
 
 
 # ---------------------------------------------------------------- GitHub
@@ -586,7 +742,7 @@ def discover_github(terms, limit):
     for r in repos:
         lic = (r.get("license") or {}).get("key") or "unknown"
         old = " [archived]" if r.get("isArchived") else ""
-        lines.append(f"repo\t{r['stargazersCount']}\t{lic}\t{r['updatedAt'][:10]}\t{r['fullName']}\t{(r.get('description') or '')[:100]}{old}")
+        lines.append(f"repo\t{r['stargazersCount']}\t{lic}\t{r['updatedAt'][:10]}\t{r['fullName']}\t{told(r.get('description'), 100)}{old}")
     if repos and used + 1 < len(terms):
         lines.append(f"# no repository matched every word; these match: {' '.join(terms[:used + 1])}")
     try:
@@ -596,8 +752,8 @@ def discover_github(terms, limit):
             groups.setdefault(path.parent.name if path.name == "SKILL.md" else path.stem, []).append((r["repository"]["nameWithOwner"], r["path"]))
         for name, hits in sorted(groups.items(), key=lambda g: -len(g[1]))[:limit]:
             # Skills are copied from repository to repository: many copies point to one original worth finding.
-            note = f" ({len(hits)} copies; look for the original: discover-github {name})" if len(hits) > 1 else ""
-            lines.append(f"skill\t\t\t\t{hits[0][0]}\t{hits[0][1]}{note}")
+            note = f" ({len(hits)} copies; look for the original: discover-github {shlex.quote(told(name))})" if len(hits) > 1 else ""
+            lines.append(f"skill\t\t\t\t{hits[0][0]}\t{told(hits[0][1])}{note}")
     except ForgeError as e:
         lines.append(f"# code search failed: {e}")
     return "\n".join(lines)
@@ -606,6 +762,9 @@ def discover_github(terms, limit):
 def add_github(ws, slug, sub, include, meta):
     ws.need(ws.brief, "run expert-forge init first")
     slug = re.sub(r"^https://github\.com/|\.git$|/$", "", slug)
+    deep = re.match(r"([\w.-]+/[\w.-]+)/(?:tree|blob)/[^/]+/(.+)$", slug)
+    if deep:
+        raise ForgeError(f"give the repository as owner/name and the folder with --path: {deep[1]} --path {deep[2]} (the default branch is read)")
     if not re.match(r"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$", slug):
         raise ForgeError("give the repository as owner/name")
     if sub and (Path(sub).is_absolute() or ".." in Path(sub).parts):
@@ -614,16 +773,20 @@ def add_github(ws, slug, sub, include, meta):
     with tempfile.TemporaryDirectory() as tmp:
         clone = Path(tmp) / "repo"
         # Hooks and symlinks are off, so cloning untrusted code runs nothing and links to nothing.
-        r = subprocess.run(["git", "clone", "--quiet", "--depth", "1", "--no-tags", "-c", "core.hooksPath=/dev/null",
-                            "-c", "core.symlinks=false", f"https://github.com/{slug}", str(clone)],
-                           capture_output=True, text=True, timeout=300, env=env)
-        if r.returncode:
-            raise ForgeError(f"clone of {slug} failed: {r.stderr.strip()[:300]}")
-        log = subprocess.run(["git", "-C", str(clone), "log", "-1", "--format=%H %cs"], capture_output=True, text=True, timeout=30)
+        try:
+            r = subprocess.run(["git", "clone", "--quiet", "--depth", "1", "--no-tags", "-c", "core.hooksPath=/dev/null",
+                                "-c", "core.symlinks=false", f"https://github.com/{slug}", str(clone)],
+                               capture_output=True, text=True, timeout=300, env=env)
+            if r.returncode:
+                raise ForgeError(f"clone of {slug} failed: {r.stderr.strip()[:300]}")
+            log = subprocess.run(["git", "-C", str(clone), "log", "-1", "--format=%H %cs"], capture_output=True, text=True, timeout=30)
+        except subprocess.TimeoutExpired as e:
+            raise ForgeError(f"clone of {slug}: git took more than {e.timeout} s") from e
         commit, date = (log.stdout.split() + ["", ""])[:2]
         src = clone / sub if sub else clone
         if not src.exists():
             raise ForgeError(f"{sub} not found in {slug}")
+        refuse_secret(src, sub or slug)
         found = {"commit": commit, "date": date, "title": slug + (f"/{sub}" if sub else "")}
         whole = src.is_file() or (src / "SKILL.md").exists()
         return register(ws, src, f"https://github.com/{slug}" + (f"/tree/{commit}/{sub}" if sub else ""), meta, include, whole, found)
@@ -642,9 +805,9 @@ def list_sources(ws):
     lines = ["sid\tkind\treuse\tdate\tversion\tfiles\ttitle"]
     for r in read_jsonl(ws.sources_db):
         if r.get("skip"):
-            lines.append(f"{r['sid']}\tSKIPPED\t\t\t\t\t{r['origin']} ({r['skip']})")
+            lines.append(f"{r['sid']}\tSKIPPED\t\t\t\t\t{told(r['origin'])} ({r['skip']})")
         else:
-            lines.append("\t".join(str(r[k]) for k in ("sid", "kind", "reuse", "date", "version", "files", "title")))
+            lines.append("\t".join(told(r[k]) for k in ("sid", "kind", "reuse", "date", "version", "files", "title")))
     return "\n".join(lines)
 
 
