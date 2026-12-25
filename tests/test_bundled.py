@@ -53,6 +53,8 @@ class Examples(unittest.TestCase):
         codes = [(r.returncode, r.stdout) for r in map(said, ("fine", "fine", "secret", "secret", "other"))]
         self.assertEqual(codes, [(0, ""), (0, ""), (2, ""), (2, ""), (0, "")])
         self.assertEqual((self.tmp / "runs").read_text().count("run"), 4, "only the second one came from the cache")
+        (self.tmp / "validate.sh").write_text("! grep -q -e secret -e fine\n")
+        self.assertEqual([said(text).returncode for text in ("fine", "other")], [2, 0], "a stricter check asks again")
         for broken in ("no json", "{}", ""):
             self.assertEqual(said("", broken).returncode, 2, "an input that cannot be read must not pass as checked")
         self.assertNotRegex(guide, r"VALUES \([^)]*\$input", "hook input inside SQL text")

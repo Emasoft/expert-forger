@@ -173,22 +173,23 @@ The agent can read the transcript file and make context-aware decisions.
 
 ### Caching Validation Results
 
-Cache by everything the check looks at. A cache by file path alone lets any later content for that path through. On success print no decision: `"allow"` skips the permission prompt, while silence leaves the user's own rules in force.
+Cache by everything that decides the result: the tool, its whole input, and the check itself. A cache by file path alone lets any later content for that path through, and one without the check keeps old approvals after the check became stricter. On success print no decision: `"allow"` skips the permission prompt, while silence leaves the user's own rules in force.
 
 ```bash
 #!/bin/bash
 set -o pipefail
 input=$(cat)
 checked="${CLAUDE_PLUGIN_DATA:?}/checked"
+check="$(dirname "$0")/validate.sh"
 
 # Without a key nothing may pass as checked
-key=$(jq -ceS '.tool_input' <<< "$input" | openssl dgst -sha256 -r | cut -d' ' -f1) || {
+key=$({ jq -ceS 'select(.tool_input) | [.tool_name, .tool_input]' <<< "$input" && cat "$check"; } | openssl dgst -sha256 -r | cut -d' ' -f1) || {
   echo "Cannot read the hook input" >&2
   exit 2
 }
 [ -e "$checked/$key" ] && exit 0  # the same input passed before
 
-if ! bash "$(dirname "$0")/validate.sh" <<< "$input" >&2; then
+if ! bash "$check" <<< "$input" >&2; then
   exit 2
 fi
 mkdir -p "$checked" && : > "$checked/$key"
