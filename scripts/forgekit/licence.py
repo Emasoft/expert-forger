@@ -124,6 +124,11 @@ def detect(path, look=licence_file):
     return "unknown"
 
 
+def of_file(path, own=False):
+    """What one file allows, whatever stands around it: "unknown" for a book, unless it is the user's own, the header of a Markdown file, "" if it says nothing."""
+    return "unknown" if path.suffix.lower() in BOUGHT and not own else stated(path)
+
+
 def parts(root, licence, copy):
     """What allows less than the source as a whole: {folder or file: licence}. Only what is in the copy counts.
 
@@ -140,17 +145,22 @@ def parts(root, licence, copy):
         rel = here.relative_to(root)
         dirs[:] = sorted(d for d in dirs if (copy / rel / d).is_dir())
         said = [] if here == root else [(rel, stated(here / "SKILL.md") or licence_file(here))]
-        said += [(rel / f, "unknown" if Path(f).suffix.lower() in BOUGHT and not own else stated(here / f)) for f in files if f != "SKILL.md" and (copy / rel / f).is_file()]
+        said += [(rel / f, of_file(here / f, own)) for f in files if f != "SKILL.md" and (copy / rel / f).is_file()]
         for part, lic in said:
             if lic and strict(lic) > max(strict(x) for x in [licence, *(out[str(p)] for p in part.parents if str(p) in out)]):
                 out[str(part)] = lic
     return dict(sorted(out.items()))
 
 
-def rule_for(rel, source):
-    """(how one file of a source may be used, the licence that says so): the strictest of what the source, the folders on the way and the file say."""
-    said = [(source["reuse"], source.get("license", "")), *((reuse_mode(lic), lic) for part, lic in source.get("parts", {}).items() if rel == part or rel.startswith(part + "/"))]
-    return max(said, key=lambda s: MODES.index(s[0]))
+def rule_for(rel, source, path):
+    """(how one file of a source may be used, the licence that says so): the strictest of what the source, the folders on the way and the file say.
+
+    The file is asked again, because a source that an earlier version added has no word on its files. If it is all there is, what was said of the source was said of it.
+    """
+    said = [lic for part, lic in source.get("parts", {}).items() if rel == part or rel.startswith(part + "/")]
+    if source.get("files", 1) > 1:
+        said.append(of_file(path, recognise(source.get("license")) == "own"))
+    return max([(source["reuse"], source.get("license", "")), *((reuse_mode(lic), lic) for lic in said if lic)], key=lambda s: MODES.index(s[0]))
 
 
 def exceptions(parts, licences=True):

@@ -217,7 +217,7 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
             rel = str(f.relative_to(base))
             entry = {"sid": s["sid"], "file": rel, "status": "read", "tokens": 0, "notes": []}
             report.append(entry)
-            reuse, why = rule_for(rel, s)
+            reuse, why = rule_for(rel, s, f)
             if reuse == "forbidden":
                 entry.update(status="excluded", notes=[f"licence: {why}"])
                 continue

@@ -1428,6 +1428,18 @@ class Licences(ForgeCase):
         self.assertEqual(self.reuse({"d.fb2": book.format("Third")}, license="MIT")[1], {"d.fb2": "summarize"}, "what is said of a folder is not said of a book in it")
         self.assertEqual(self.reuse({"e.fb2": book.format("My")}, license="own")[1], {"e.fb2": "verbatim"})
 
+    def test_a_source_of_an_earlier_version_is_judged_when_it_is_read(self):
+        """Its row names no exceptions, and a new ingest left its books quotable."""
+        book = "<FictionBook><body><section><title><p>One</p></title><p>Words of a book that somebody bought.</p></section></body></FictionBook>"
+        self.reuse({"LICENSE": "MIT License\n", "a.md": "Open words.", "b.fb2": book, "c.md": "---\nname: c\ndescription: x\nlicense: Proprietary\n---\nClosed words."})
+        rows = read_jsonl(self.ws.sources_db)
+        self.assertIn("parts", rows[0])
+        write_jsonl(self.ws.sources_db, [{k: v for k, v in rows[0].items() if k != "parts"}])
+        self.assertEqual({c["file"]: c["reuse"] for c in self.ingest()[1]}, {"LICENSE": "verbatim", "a.md": "verbatim", "b.fb2": "summarize", "c.md": "summarize"})
+        write_text(self.tmp / "alone.fb2", book.replace("Words", "Free words"))
+        sid = sources.add(self.ws, str(self.tmp / "alone.fb2"), {"license": "MIT"}).split()[0]
+        self.assertEqual([c["reuse"] for c in self.ingest()[1] if c["sid"] == sid], ["verbatim"], "this was said of the book itself")
+
     def test_a_file_speaks_for_itself(self):
         agent = "---\nname: {0}\ndescription: x\n{1}---\n# {0}\n\nWords of {0}."
         out, reuse = self.reuse({"LICENSE": "MIT License\n", "agents/open.md": agent.format("open", ""), "agents/closed.md": agent.format("closed", "license: Proprietary\n"),
