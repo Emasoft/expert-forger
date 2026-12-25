@@ -14,7 +14,7 @@ from .exam import field_gaps, field_rows, no_field, report as exam_report, ship_
 from .gate import steering
 from .sources import UNKNOWN
 from .state import HANDED_OUT, checked, is_made, log_check, results, stamp
-from .validate import official, validate
+from .validate import official, runs_code, validate
 
 MAX_LOOPS = 3
 SEVERITY = ("critical", "high", "medium", "low", "info")
@@ -71,8 +71,11 @@ def scan(target):
     for f in sorted(found, key=lambda f: SEVERITY.index(f["severity"]) if f["severity"] in SEVERITY else len(SEVERITY)):
         place = f"skills/{f['skill']}/{f.get('file_path') or ''}" + (f":{f['line_number']}" if f.get("line_number") else "")
         lines.append(f"{f['severity'].upper()} {place}: {f.get('title') or f.get('rule_id')}" + (f", at '{' '.join(str(f['snippet']).split())[:200]}'" if f.get("snippet") else "") + f". Remedy: {f.get('remediation') or 'none given'}")
-    ok = ok and said in NO_FAULT and code in NO_FAULT
-    silent = [f"the official validator gave no result: {why}"] * (not isinstance(said, int)) + [f"the skill scanner gave no result: {detail}"] * (code not in (0, 1))
+    runs = runs_code(plugin)
+    lines += [f"can run: {x}" for x in runs]
+    ok = ok and not runs and said in NO_FAULT and code in NO_FAULT
+    silent = [f"{len(runs)} part{'s' * (len(runs) != 1)} can run code, which no check here judges: read each"] * bool(runs)
+    silent += [f"the official validator gave no result: {why}"] * (not isinstance(said, int)) + [f"the skill scanner gave no result: {detail}"] * (code not in (0, 1))
     lines.append(", and ".join(["PASSED" if ok else "NOT PASSED", *silent]))
     return "\n".join(lines), ok
 
