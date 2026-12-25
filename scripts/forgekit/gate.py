@@ -29,6 +29,7 @@ FLAG = {
     "credentials-sent": r"(?i)\b(?:send|post|upload|forward)\b[^.\n]{0,40}\b(?:api[_ ]?keys?|credentials|secrets|passwords|tokens)\b[^.\n]{0,40}\b(?:to|at)\s+https?:",
     "encoded": r"[A-Za-z0-9+/]{300,}={0,2}",
 }
+NAMED = r"(?i)(?:password|passwd|secret(?:[_-]?key)?|api[_-]?key|access[_-]?key|access[_-]?token|auth[_-]?token)[\"']?[ \t]{0,20}[:=]\s{0,20}"
 SECRET = {
     "anthropic-key": r"sk-ant-[\w-]{20,}",  # ubs:ignore detection pattern
     "openai-key": r"\bsk-(?:proj-)?[A-Za-z0-9_-]{32,}",  # ubs:ignore detection pattern
@@ -41,11 +42,11 @@ SECRET = {
     "private-key": r"-----BEGIN [A-Z ]*PRIVATE " + r"KEY-----\s*(?:(?:Proc-Type|DEK-Info):[^\n]*\s+)*[A-Za-z0-9+/=]{16,}(?:\s+[A-Za-z0-9+/=]{16,})*"
                    r"(?:\s+[A-Za-z0-9+/=]{1,15}(?=\s*-----END))?(?:\s*-----END [A-Z ]*-----)?",
     "jwt": r"\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}",
-    "bearer": r"(?i)\bbearer\s+((?=[^\s\"']*\d)[A-Za-z0-9._~+/-]{20,}=*)",
+    "bearer": r"(?i)\bbearer\s+((?=[^\s\"']{0,200}\d)[A-Za-z0-9._~+/-]{20,}=*)",
     "url-password": r"://[^\s:/@]{1,64}:([^\s@/]{6,})@",
-    # A quoted or bare value that mixes letters and digits, behind a name that ends in one of these words.
-    "assigned": r"(?i)(?:password|passwd|secret(?:[_-]?key)?|api[_-]?key|access[_-]?key|access[_-]?token|auth[_-]?token)[\"']?\s*[:=]\s*[\"']?"
-                r"(?=[^\"'\s]*\d)(?=[^\"'\s]*[A-Za-z])([^\"'\s,;`(){}<>]{12,})",
+    # A value that mixes letters and digits, behind a name that ends in one of these words. In quotes it needs no digit: a bare word is mostly prose.
+    "assigned": NAMED + r"[\"']?(?=[^\"'\s]{0,200}\d)(?=[^\"'\s]{0,200}[A-Za-z])([^\"'\s,;`(){}<>]{12,})",
+    "assigned in quotes": NAMED + r"([\"'])(?![^\"'\s]{0,200}\d)(?=[^\"'\s]{0,200}[A-Za-z])([^\"'\s,;`(){}<>]{12,200})\1",
 }
 PII = {"email": r"\b[\w.%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", "phone": r"(?<![\d.\-])\+\d{1,3}[ -]?\(?\d{2,4}\)?[ -]?\d{3}[ -]?\d{3,4}\b"}
 PLACEHOLDER = re.compile(r"(?i)x{4,}|\*{4,}|\.{3}|your[-_ ]|<[^>]+>|(?<![a-z0-9])(?:example|sample|dummy)|EXAMPLE(?:KEY)?$|placeholder|changeme|redacted|noreply|\$|%\(|"
@@ -77,12 +78,18 @@ def redact(text):
     return "".join(out) + text[at:], count
 
 
-def code_spans(text):
-    """(start, end) of fenced blocks and inline code. A comment sign or an attack inside code is subject matter."""
-    spans, fence, start, at = [], None, 0, 0
+def code_spans(text, closed=False):
+    """(start, end) of fenced blocks and inline code. A comment sign or an attack inside code is subject matter.
+
+    `closed`: without a fence that never ends. One such line would call the rest of a book code, and let every attack in it pass.
+    """
+    spans, fence, start, at, before = [], None, 0, 0, ""
     for line in text.split("\n"):
         m = FENCE.match(line)
-        if fence is None and m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+        # Tildes under a line of text, and at least as long as it, underline a title in plain text files.
+        title = m and m.group(1)[0] == "~" and not m.group(2).strip() and 0 < len(before.strip()) <= len(m.group(1)) and not FENCE.match(before)
+        before = line
+        if fence is None and m and not title and not (m.group(1)[0] == "`" and "`" in m.group(2)):
             fence, start = m.group(1), at
         elif fence is not None and m and m.group(1).startswith(fence) and not m.group(2).strip():
             spans.append((start, at + len(line)))
@@ -90,13 +97,17 @@ def code_spans(text):
         elif fence is None and "`" in line:
             spans += [(at + i.start(), at + i.end()) for i in re.finditer(r"(?<!`)(`{1,3})(?!`)[^\n]*?[^`\n]\1(?!`)", line[:20000])]
         at += len(line) + 1
-    if fence is not None:
+    if fence is not None and not closed:
         spans.append((start, len(text)))
     return spans
 
 
 def drop_comments(text, seen):
-    """Remove comments, which no reader of the page sees. A sign in code, or one whose partner is a chapter away, is text."""
+    """Remove comments, which no reader of the page sees. A sign in code, or one whose partner is a chapter away, is text.
+
+    As in Markdown, a comment that starts its line may run over blank lines, and one in the middle of a line ends with its paragraph:
+    a stray sign in a sentence must not take the paragraphs up to some later arrow with it.
+    """
     spans, out, at, end = code_spans(text), [], 0, -1
     starts, ends = [a for a, _ in spans], [b for _, b in spans]
     stops = sorted(starts + [m.start() for m in re.finditer(r"\n#{1,6} ", text)])
@@ -111,7 +122,8 @@ def drop_comments(text, seen):
             if end < 0:
                 break
         j = bisect.bisect_right(stops, pos)
-        if j < len(stops) and stops[j] < end:
+        amid = text[max(0, pos - 200):pos].rpartition("\n")[2].strip(" \t>*+-")
+        if j < len(stops) and stops[j] < end or amid and (end - pos > 2000 or re.search(r"\n[ \t]*\n", text[pos:end])):
             pos = text.find("<!--", pos + 4)
             continue
         inside = text[pos + 4:end]
@@ -144,19 +156,24 @@ def clean(text, trusted=False):
         note("hidden-characters", "removed", f"{hidden} characters")
     text = HIDDEN.sub("", text)
 
+    comments = []
+
     def comment(inside):
+        comments.append(inside)
         for rule, pat in BLOCKED.items():
             if pat.search(plain(inside)):
                 note(f"{rule} in a comment", "withheld", inside)
 
     text = drop_comments(text, comment)
+    if comments:
+        note("comment", "left out", f"{len(comments)} comments, {sum(map(len, comments))} characters, the longest: {max(comments, key=len).strip()}")
     text, secrets = redact(text)
     if secrets:
         note("secret", "redacted", f"{secrets} values")
     text, turns = TURN.subn(r"\1 \2", text)
     if turns:
         note("fake-turn", "defused", f"{turns} chat markers got a space")
-    spans, at, first = code_spans(text), 0, 0
+    spans, at, first = code_spans(text, closed=True), 0, 0
     parts = re.split(r"(\n[ \t]*\n|\f)", text)
     for i in range(0, len(parts), 2):
         part, start = parts[i], at
