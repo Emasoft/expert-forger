@@ -102,15 +102,28 @@ def code_spans(text, closed=False):
     return spans
 
 
+# Where raw HTML begins in Markdown, up to the next blank line: a line that opens with the tag of a block, or a paragraph whose first line is one tag.
+RAW = re.compile(r"(?im)^[ \t>*+-]*</?(?:address|article|aside|blockquote|body|center|dd|details|dialog|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|nav|ol|optgroup"
+                 r"|option|p|pre|script|search|section|style|summary|table|tbody|td|textarea|tfoot|th|thead|title|tr|ul)(?=[\s/>]|$)|(?:\A|(?<=\n\n))[ \t]{0,3}</?[a-z][^<>\n]{0,500}>[ \t]*$")
+
+
 def drop_comments(text, seen):
     """Remove comments, which no reader of the page sees. A sign in code, or one whose partner is a chapter away, is text.
 
-    As in Markdown, a comment that starts its line may run over blank lines, and one in the middle of a line ends with its paragraph:
-    a stray sign in a sentence must not take the paragraphs up to some later arrow with it.
+    As in Markdown, a comment that starts its line or stands in raw HTML may run over blank lines, and one in the middle of a sentence ends
+    with its paragraph: a stray sign must not take the paragraphs up to some later arrow with it.
     """
     spans, out, at, end = code_spans(text), [], 0, -1
     starts, ends = [a for a, _ in spans], [b for _, b in spans]
     stops = sorted(starts + [m.start() for m in re.finditer(r"\n#{1,6} ", text)])
+    lines = [0] + [m.end() for m in re.finditer(r"\n", text)]
+    blanks = [m.end() for m in re.finditer(r"\n[ \t]*(?=\n)", text)]
+    tags = [m.start() for m in RAW.finditer(text)]
+
+    def in_html(pos):  # with lists, because one endless line of signs would be searched again for each
+        line, k = lines[bisect.bisect_right(lines, pos) - 1], bisect.bisect_left(tags, pos)
+        return text[line:line + 80].lstrip(" \t>*+-").startswith("<!--") or k > 0 and bisect.bisect_right(blanks, pos) == bisect.bisect_right(blanks, tags[k - 1])
+
     pos = text.find("<!--")
     while pos >= 0:
         i = bisect.bisect_right(starts, pos) - 1
@@ -123,7 +136,7 @@ def drop_comments(text, seen):
                 break
         j = bisect.bisect_right(stops, pos)
         amid = text[max(0, pos - 200):pos].rpartition("\n")[2].strip(" \t>*+-")
-        if j < len(stops) and stops[j] < end or amid and (end - pos > 2000 or re.search(r"\n[ \t]*\n", text[pos:end])):
+        if j < len(stops) and stops[j] < end or amid and (end - pos > 2000 or re.search(r"\n[ \t]*\n", text[pos:end])) and not in_html(pos):
             pos = text.find("<!--", pos + 4)
             continue
         inside = text[pos + 4:end]
