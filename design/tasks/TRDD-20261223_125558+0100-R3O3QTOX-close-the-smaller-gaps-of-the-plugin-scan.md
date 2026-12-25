@@ -1,10 +1,10 @@
 ---
 trdd-id: R3O3QTOX
 title: Close the smaller gaps of the plugin scan
-column: ai_review
+column: dev
 status: tasked
 created: 2026-12-23T12:55:58+0100
-updated: 2026-12-25T12:47:50+0100
+updated: 2026-12-25T12:54:16+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -33,7 +33,7 @@ CONFIRMED. Smaller validator gaps
 honour NOTICE only for the forger own tree; skip only workspace folders; scan all text files; catch AttributeError.
 
 ## Acceptance
-- [x] The reproduction above gives the right result
+- [ ] The reproduction above gives the right result
 - [x] A regression test fails without the fix and passes with it
 - [x] README, skills and agent files say what the code now does
 
@@ -42,9 +42,11 @@ honour NOTICE only for the forger own tree; skip only workspace folders; scan al
 - 2026-12-23T12:55:58+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-25T12:47:27+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T12:47:50+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T12:54:16+0100 — column → dev by main-agent@expert-forger.
 
 ## Result
 
 ff4fe87: a NOTICE file turns warnings into notes only in the forger itself. 7eb98db: every text file that ships is searched, whatever its ending; a folder called forge, .claude or *_dev at the top is skipped only in a checkout, and forge anywhere if it holds a run; what was skipped is named. The crash on {"hooks": []} was already gone and gives an error line. (The message of 7eb98db says that eleven endings were read before; it was nine.)
 Compared on 110 installed plugins with up to 700 files, old code against new: no verdict changed, 14 new lines, processor time 30.5 to 35.6 seconds. The four secrets among the new lines are false alarms in one file of minified JavaScript.
 Left: files that are no text (PDF, pictures, archives) are not searched and not named. In a checkout a file is skipped if .gitignore names it exactly, even if git tracks it; the report names it. The state of a plugin still leaves out a top folder called forge, so a change in it does not ask for a new check.
+Found in review of 7eb98db on 2026-12-25. 1: in a checkout a file is skipped if .gitignore holds its bare name, even if git tracks it and it ships, so a cloned plugin can keep its SKILL.md from being searched; the report then says wrongly that it does not ship. 2: only a literal line .env spares the local file of a developer, not /.env, .env* or *.env. 3: work folders of a checkout are skipped even if git tracks them. 4: UTF-16 text without a byte order mark counts as binary, and files that are no text are not named. 5: that no verdict changed on 110 plugins proves little: how many passed before was not counted, a plugin that fails cannot show a new false alarm, and plugins with over 700 files were left out. The 17 percent is one measurement on a busy machine.
