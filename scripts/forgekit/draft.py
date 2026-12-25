@@ -2,6 +2,7 @@
 import html
 import re
 from collections import Counter, defaultdict
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 from .convert import endings, text_of
 from .core import (ALONE, ANSWER, NAME, NUMBER, RUN, ForgeError, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, runs, short_hash, terms, weight, write_json, write_text)
@@ -519,6 +520,23 @@ def with_standing(text, weak, firm):
     return re.sub(r"\n{3,}", "\n\n", "\n".join([*lines[:at], "", ALL_UNCONFIRMED, "", *lines[at:]])).strip() + "\n"
 
 
+# Parameters that let somebody in or say who asked. Others stay: a page can need them, as ?oldid=123 does.
+PRIVATE = re.compile(r"token|secret|passw|credential|signature|session|api[-_]?key|access[-_]?key|auth|user|e-?mail|login|^(?:key|sig|pass|pwd|jwt|sid)$|^x-(?:amz|goog)-", re.I)
+
+
+def public(origin):
+    """An address as it may be published: without a name before the host, and without the parameters of PRIVATE, before or behind the "#"."""
+    try:
+        at = urlsplit(origin)
+    except ValueError:  # a bracket that never closes
+        return "an address that cannot be read"
+
+    def kept(part):
+        return "&".join(p for p in part.split("&") if "=" not in p or not PRIVATE.search(unquote(p.partition("=")[0])))
+
+    return urlunsplit((at.scheme, at.netloc.rpartition("@")[2], at.path, kept(at.query), kept(at.fragment)))
+
+
 def sources_table(ws):
     """Only sources whose knowledge is in the output are listed, with what their licence allowed."""
     used = {a["chunk"] for a in read_jsonl(ws.atoms)}
@@ -532,7 +550,7 @@ def sources_table(ws):
     for r in read_jsonl(ws.sources_db):
         if r["sid"] in sids:
             # A local path says where this machine keeps the file; it means nothing to a reader and is private.
-            origin = r["origin"] if r["origin"].startswith("http") else "local copy"
+            origin = public(r["origin"]) if r["origin"].startswith("http") else "local copy"
             if r.get("commit") and r["commit"][:8] not in origin:
                 origin += f" at {r['commit'][:12]}"
             use = "quoted with attribution" if r["reuse"] == "verbatim" else "facts in new words"
