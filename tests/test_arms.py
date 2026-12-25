@@ -2,6 +2,8 @@
 import json
 import os
 import re
+import tempfile
+import unittest.mock
 from pathlib import Path
 
 import test_output
@@ -65,6 +67,65 @@ class Arms(test_output.ExamCase):
         write_text(history, re.sub(r', "expert": "a", "baseline": "b"', "", history.read_text()))  # a hand-out of an earlier version
         exam.score(self.ws, None)
         self.assertIn("The plugin's arm was answers-a, as stated by the forger.", self.audited())
+
+    def test_a_run_in_the_plugin_folder_itself_is_not_handed_out(self):
+        self.keys()
+        with unittest.mock.patch.object(exam, "output", lambda ws: self.ws.root), self.assertRaisesRegex(exam.ForgeError, "folder of its own"):
+            exam.sheet(self.ws)
+
+
+class Copy(unittest.TestCase):
+    """What the expert's copy of a plugin from elsewhere holds (TRDD-GPNUBANV)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
+        self.home = self.tmp / "plugin"
+        write_text(self.home / "skills/tune/SKILL.md", "Tune.")
+
+    def run_at(self, where):
+        """What `init` leaves of a run, with a key."""
+        for name in ("brief.json", "map.tsv", "sources/page.md", "exam/field.jsonl"):
+            write_text(self.home / where / name, "{}")
+
+    def copied(self):
+        target = self.home / "forge/arm-0123abcd/plugin"  # where the copy lies when the run is in the forge folder of the plugin
+        exam.copy_plugin(self.home, target)
+        return target
+
+    def test_no_run_of_the_forger_is_copied_wherever_it_lies(self):
+        self.run_at("forge/vacuum-audit")
+        write_text(self.home / "forge/first-try/exam/field.jsonl", "{}")  # what is left of an older run
+        self.run_at("notes/audit")
+        write_text(self.home / "notes/arm-89abcdef/plugin/skills/old.md", "An older copy.")
+        write_text(self.home / "notes/read.md", "Read.")
+        target = self.copied()
+        self.assertEqual(sorted(p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()), ["notes/read.md", "skills/tune/SKILL.md"])
+
+    def test_a_link_inside_the_plugin_still_leads_to_its_text_and_none_leads_out_of_the_copy(self):
+        self.run_at("notes/audit")
+        write_text(self.tmp / "secret", "Not yours.")
+        (self.home / "skills").rename(self.home / "shared")
+        write_text(self.home / "shared/agent.txt", "You tune.")
+        (self.home / "agents").mkdir()
+        barred = {"key": self.home / "notes/audit/exam/field.jsonl", "run": self.home / "notes/audit", "out": self.tmp / "secret", "gone": self.home / "none"}
+        try:
+            os.symlink("shared", self.home / "skills")
+            os.symlink("../shared/agent.txt", self.home / "agents/vac.md")
+            os.symlink("..", self.home / "shared/around")  # a loop
+            os.symlink("self", self.home / "shared/self")
+            for name, to in barred.items():
+                os.symlink(to, self.home / "shared" / name)
+        except OSError:
+            self.skipTest("no links here")
+        target = self.copied()
+        self.assertEqual((target / "skills/tune/SKILL.md").read_text(), "Tune.")
+        self.assertEqual([(p.name, p.read_text()) for p in target.glob("agents/*.md")], [("vac.md", "You tune.")])
+        for p in target.rglob("*"):
+            self.assertTrue(Path(os.path.realpath(p)).is_relative_to(target), p)
+        for name in (*barred, "self"):
+            self.assertFalse(os.path.lexists(target / "shared" / name), name)
 
 
 # Two questions of the trial forge with their keys rewritten by the rule. An answer with the advice but without the phrase had failed each (TRDD-LR1V05AQ).
