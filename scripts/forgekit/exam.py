@@ -1,7 +1,9 @@
 """Examine the forged expert: questions with evidence, answers graded by rule and judge, gain over no plugin."""
 import json
 import math
+import os
 import re
+import secrets
 import shlex
 import shutil
 import time
@@ -21,6 +23,7 @@ WORTH = 0.1       # a gain below this is not worth a plugin
 Z = 1.96          # width of a 95% interval in standard errors
 SHEET = 8000      # tokens a grader gets to read at once
 SOLID = 3         # a gain that fewer changed verdicts would take back is called fragile: two graders already disagree on about one answer in twenty
+ARM = re.compile(r"arm-[0-9a-f]{8}")  # the folder of one examinee; only such a name is ever removed
 
 
 def misshapen(q):
@@ -506,8 +509,16 @@ def verdicts(path, wanted):
     return said
 
 
+def collect(ws):
+    """Bring the answers that the examinees wrote into their folders to the exam. The folder says whose they are, so another letter is left behind."""
+    for letter, folder in arm_folders(ws).items():
+        for path in folder.glob("answers-*.md"):
+            if re.fullmatch(rf"answers-{letter}\d*\.md", path.name):
+                path.replace(ws.exam / path.name)
+
 def grading(ws, reason=None):
     """Collect two independent gradings of every answer: (text, {(arm, question): passed} or None while work is left, summary)."""
+    collect(ws)
     if not any(ws.exam.glob("answers-*.md")):
         raise ForgeError(f"no {ws.exam}/answers-<letter>.md: grades without answers prove nothing")
     for path in sorted(ws.exam.glob("answers-*.md")):  # before a grader is paid for answers to another exam
@@ -597,16 +608,26 @@ def record(ws, event, **more):
     append_jsonl(ws.exam / "history.jsonl", {"event": event, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **more})
 
 
-def lock(ws, way, plugin):
+def handed(ws):
+    """The record of the last hand-out."""
+    return next((e for e in reversed(read_jsonl(ws.exam / "history.jsonl")) if e["event"] == "hand-out"), {})
+
+def arm_folders(ws):
+    """{letter: folder} of the last hand-out to subagents. They lie beside the workspace, so their paths name nothing inside it."""
+    return {letter: ws.root.resolve().parent / name for letter, name in handed(ws).get("folders", {}).items() if ARM.fullmatch(name)}
+
+def lock(ws, way, plugin, **more):
     """Freeze the exam at the moment it is handed out, and remember the plugin it is about. An exam that fails its check is not handed out."""
     text, ok = check(ws)
     if not ok:
         raise ForgeError(f"the exam may not be handed out yet:\n{text}")
     for old in ("scored.json", "exam-cases.json"):
         (ws.exam / old).unlink(missing_ok=True)
+    for folder in arm_folders(ws).values():  # what an earlier examinee writes there now answers another exam
+        shutil.rmtree(folder, ignore_errors=True)
     write_json(ws.exam / "locked.json", fingerprints(ws))
     stamp(ws, "EXAM", plugin, old=[content(p) for p in sorted(ws.exam.glob("answers-*.md"))])
-    record(ws, "hand-out", way=way, keys=fingerprints(ws))
+    record(ws, "hand-out", way=way, keys=fingerprints(ws), **more)
 
 
 def check_lock(ws, qs, answered):
@@ -824,14 +845,33 @@ def report(ws):
     return out
 
 
+def copy_plugin(home, target):
+    """What the expert may read: the plugin without its exam cases and repository, and without links, which can lead back to the keys."""
+    top = os.fspath(home)
+    shutil.copytree(top, target, ignore=lambda at, names: [n for n in names if n in (".git", "node_modules") or at == top and n == "evals" or os.path.islink(os.path.join(at, n))])
+
 def sheet(ws, harmless=None):
-    """The questions alone, for an examinee that must not see the answer key: it reads the plugin folder, so no key may lie there."""
+    """The questions alone, and a folder for each arm that holds nothing but what that arm may read. No key may lie in the plugin."""
     results = next(ws.out.glob("*/evals/results"), None)
     if results:
         raise ForgeError(f"move {results} out of the plugin first: its files hold the answer keys, and the expert reads the plugin folder")
     safe_to_act_on(ws, harmless)
-    lock(ws, "subagents", output(ws))
+    folders = {letter: f"arm-{secrets.token_hex(4)}" for letter in "ab"}
+    lock(ws, "subagents", output(ws), folders=folders)
     for evals in ws.out.glob("*/evals"):
         remove_cases(evals, "exam")
-    write_text(ws.exam / "sheet.md", "".join(f"## {q['id']}\n" + " ".join(q["question"].split()) + "\n\n" for q in load(ws)))
-    return f"{ws.exam / 'sheet.md'}: {len(load(ws))} questions without answers"
+    questions = "".join(f"## {q['id']}\n" + " ".join(q["question"].split()) + "\n\n" for q in load(ws))
+    write_text(ws.exam / "sheet.md", questions)
+    expert, bare = (arm_folders(ws)[letter] for letter in "ab")
+    for folder in (expert, bare):
+        write_text(folder / "sheet.md", questions)
+    if output(ws).is_dir():
+        copy_plugin(output(ws), expert / "plugin")
+    plugin = expert / "plugin"
+    agents = sorted(p.name for p in plugin.glob("agents/*.md"))
+    act = (f"\"You may read: {plugin / 'skills'}{os.sep}\"" if not agents else
+           f"\"Act as: {plugin / 'agents' / (agents[0] if len(agents) == 1 else '<the agent that covers the tasks>')}, with the skills in {plugin / 'skills'}{os.sep}\"")
+    return "\n".join([f"{ws.exam / 'sheet.md'}: {len(load(ws))} questions without answers",
+                      "Each examinee has a folder of its own that holds no key. Start each with its line and nothing else:",
+                      f"expert (a): \"Read: {expert / 'sheet.md'}\", {act}, \"Write (does not exist yet): {expert / 'answers-a.md'}\"",
+                      f"baseline (b): \"Read: {bare / 'sheet.md'}\", \"Write (does not exist yet): {bare / 'answers-b.md'}\""])
