@@ -25,11 +25,34 @@ import urllib.request
 from pathlib import Path
 
 from . import concepts
-from .convert import DOCUMENTS as DOC_EXT, READABLE, WESTERN, encoding, not_western
-from .core import (NAME, ForgeError, short_hash, frontmatter, plugin_name, read_json, read_jsonl, tokens, write_json,
-                   write_jsonl, write_text)
+from .convert import DOCUMENTS as DOC_EXT
+from .convert import READABLE, WESTERN, encoding, not_western
+from .core import (
+    NAME,
+    ForgeError,
+    frontmatter,
+    plugin_name,
+    read_json,
+    read_jsonl,
+    short_hash,
+    tokens,
+    write_json,
+    write_jsonl,
+    write_text,
+)
 from .gate import HIDDEN, clean, redact
-from .licence import IMAGES, MODES, a_book, published, detect, exceptions, is_licence, licence_file, parts, reuse_mode
+from .licence import (
+    IMAGES,
+    MODES,
+    a_book,
+    detect,
+    exceptions,
+    is_licence,
+    licence_file,
+    parts,
+    published,
+    reuse_mode,
+)
 from .state import content
 
 # Authority, highest first. DIGEST and MERGE rank conflicting claims by it.
@@ -722,7 +745,10 @@ def discover_local(terms, extra_roots, limit=None, agents=False, everywhere=Fals
 def gh(args):
     if not shutil.which("gh"):
         raise ForgeError("UNAVAILABLE: the gh command is not installed")
-    r = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=60)
+    try:
+        r = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        raise ForgeError(f"gh {' '.join(args[:2])}: no answer in 60 s; try again later") from None
     if r.returncode:
         raise ForgeError(f"gh {' '.join(args[:2])}: {r.stderr.strip()[:300]}")
     try:

@@ -10,6 +10,7 @@ from unittest import mock
 
 from helper import ForgeCase
 
+# isort: split
 from forgekit import sources
 from forgekit.core import ForgeError, read_jsonl, write_text
 from forgekit.licence import published
@@ -300,6 +301,26 @@ class BoughtBooks(Added):
         out = sources.add(self.ws, str(self.tmp / "repo/isbn.txt"), {})
         self.assertIn("licence=unknown reuse=summarize", out)
         self.assertIn("--license own", out)
+
+
+class HostileStart(Added):
+    def test_a_row_of_spaces_does_not_hold_the_search_for_a_number(self):
+        """A file of 1 KB took 15 seconds, one of 10 KB hours: three parts of the pattern shared the same spaces (TRDD-IOC0GC4N)."""
+        page, start = self.tmp / "a.md", time.process_time()
+        for text in ("ISBN" + " " * 9000, "ISBN" + "\n" * 9000, "ISBN (" * 1600, "ISBN *: " * 1200):
+            write_text(page, text)
+            self.assertFalse(published(page))
+        self.assertLess(time.process_time() - start, 2)
+        for text in ("ISBN 978-1-4419-9982-5", "ISBN-13 (print): 978-1-4419-9982-5", "**ISBN:** 978-1-4419-9982-5", "ISBN # 0-306-40615-2", "ISBN\n  9781441999825"):
+            write_text(page, text)
+            self.assertTrue(published(page), text)
+
+
+class SlowGitHub(Added):
+    def test_a_gh_that_does_not_answer_is_said(self):
+        with mock.patch.object(sources.shutil, "which", return_value="/usr/bin/gh"), mock.patch.object(sources.subprocess, "run", side_effect=subprocess.TimeoutExpired("gh", 60)):
+            with self.assertRaisesRegex(ForgeError, "gh search repos: no answer in 60 s"):
+                sources.discover_github(["vacuum"], 5)
 
 
 class LeftOut(Added):

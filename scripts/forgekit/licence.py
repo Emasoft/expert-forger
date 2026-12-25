@@ -28,7 +28,7 @@ BOUGHT = {".pdf", ".epub", ".docx", ".doc", ".pptx", ".ppt", ".xlsx", ".xls", ".
 # reserved right or the copyright line of a publisher in a text that names no open licence: a company that writes software can be called
 # Media too. Lower case "all rights reserved" is mostly prose.
 NEAR = 10_000  # characters; the list of sources of a paper stands at its end
-ISBN = re.compile(r"\bISBN(?:-1[03])?\b\s*(?:\([^)\n]{0,30}\))?\s*[:#]?\s*((?:97[89][ -]?)?\d(?:[ -]?\d){8}[ -]?[\dXx])\b")
+ISBN = re.compile(r"\bISBN(?:-1[03])?\b[\s*]{0,40}(?:\([^)\n]{0,30}\)\s{0,40})?(?:[:#][\s*]{0,40})?((?:97[89][ -]?)?\d(?:[ -]?\d){8}[ -]?[\dXx])\b")
 RESERVED = re.compile(r"All [Rr]ights [Rr]eserved|ALL RIGHTS RESERVED")
 GRANT = re.compile(r"Redistribution and use|Permission (?:is hereby granted|is granted to|to use, copy)|Apache License"
                    r"|\b(?:MIT|ISC|BSD(?:-style)?|Mozilla Public)\s+[Ll]icen[sc]e\b")  # the header of a source file breaks the line anywhere
@@ -96,7 +96,7 @@ def published(path):
     except OSError:
         return False
     if path.suffix.lower() in (".html", ".htm", ".xhtml"):
-        text = html.unescape(re.sub(r"(?is)<(script|style)\b.*?</\1>|<[^>]*>", " ", text))
+        text = html.unescape(re.sub(r"(?is)<(script|style)\b.*?</\1>|<[^<>]*>", " ", text))
     text = text[:NEAR]
     return any(isbn(m.group(1)) for m in ISBN.finditer(text)) or bool(not GRANT.search(text) and (RESERVED.search(text) or PUBLISHER.search(text)))
 
