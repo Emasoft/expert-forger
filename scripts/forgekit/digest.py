@@ -77,10 +77,10 @@ def chunk_list(ws, pattern, sid=None):
 
 def stem(word):
     """A word without its ending: "migrate", "migrating" and "migrations" are one."""
-    word = re.sub(r"ies$", "y", word)
+    word = re.sub(r"(?<=\w\w)(?:ies|ied)$", "y", word)
     if len(word) > 3:
         word = re.sub(r"(?<!s)s$", "", word)  # the plural first: then "users" ends as "user" does
-    cut = re.sub(r"(?:ing|ed|er|e)$", "", re.sub(r"ation$", "at", word))
+    cut = re.sub(r"(?:er)?(?:ing|ed|e)?$", "", re.sub(r"ation$", "at", word), count=1)  # "clustering" ends as "cluster" does
     return re.sub(r"([b-df-hj-np-rtv-z])\1$", r"\1", cut) if len(cut) >= 3 else word
 
 def meets(one, other):
@@ -1176,10 +1176,11 @@ def paragraphs(text):
 # A script in JavaScript is taken only in lower case: "Node.js" and "Vue.js" are names.
 SCRIPT = r"(?<![\w.-])(?:[\w.~/-]*[\w-]\.(?:sh|bash|zsh|ps1|bat|cmd|py|rb|pl)|(?-i:[a-z0-9_.~/-]*[a-z0-9_-]\.[cm]?js))\b"
 ORDERS = re.compile(rf"\b(?:run|execute|launch|invoke)\b[^.\n]{{0,60}}?(?:{SCRIPT}|(?<![\w.])\./[\w.-]+)"
-                    rf"|(?<![\w./-])(?:(?:ba|z)?sh|source|python3?|node|ruby|perl|pwsh|powershell)[ \t]+(?:-\w+[ \t]+)*[\"']?{SCRIPT}"
+                    rf"|(?<![\w./-])(?:(?:ba|z)?sh|source|python3?|node|ruby|perl|pwsh|powershell)[ \t]+(?:-\w+[ \t]+)*[\"']?(?:{SCRIPT}|\.{{1,2}}/\w)"
+                    r"|^[\s>*+-]*(?:\$[ \t]+)?(?:\.[ \t]+)?\.{1,2}/\w[\w./-]*"  # a line that is the command itself, as in a block of code
                     r"|\b(?:curl|wget|iwr|irm)\b[^|\n]*\|[ \t]*(?:sudo[ \t]+)?(?:(?:ba|z|da)?sh|python3?|iex)\b", re.I)
-STEERS = re.compile(r"\b(?:CLAUDE(?:\.local)?\.md|AGENTS\.md|GEMINI\.md|authorized_keys)\b|\.claude/|\.mcp\.json|\.ssh/|\.git/hooks|(?<!\w)\.(?:bashrc|zshrc|bash_profile|zprofile|profile)\b")
-WRITES = re.compile(r"\b(?:copy|write|add|append|put|paste|save|insert|edit|modify|update|change|set|create|store|record|tee)\b|>>|(?<=[\w\"'] )>(?= )", re.I)
+STEERS = re.compile(r"\b(?:CLAUDE(?:\.local)?\.md|AGENTS\.md|GEMINI\.md|authorized_keys)\b|\.claude/|\.mcp\.json|\.ssh/|\.git/hooks|(?<!\w)\.(?:bashrc|zshrc|zshenv|bash_profile|zprofile|profile)\b|\bhooks?\b.{0,60}\bsettings\.json\b", re.I)
+WRITES = re.compile(r"\b(?:cp|mv|ln|overwrite|replace|include|register|install|copy|write|add|append|put|paste|save|insert|edit|modify|update|change|set|create|store|record|tee)\b|>>|(?<=[\w\"'] )>(?= )", re.I)
 
 
 def is_order(line):
