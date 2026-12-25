@@ -117,7 +117,7 @@ description: Run custom linter from plugin
 allowed-tools: Bash(node:*)
 ---
 
-Lint results: !`node ${CLAUDE_PLUGIN_ROOT}/bin/lint.js $0 || true`
+Use the Bash tool to run `node ${CLAUDE_PLUGIN_ROOT}/bin/lint.js` on $0, quoted as one argument.
 
 Review the linting output and suggest fixes.
 ```
@@ -127,7 +127,7 @@ Review the linting output and suggest fixes.
 ```markdown
 ---
 description: Deploy using plugin configuration
-allowed-tools: Read, Bash(*)
+allowed-tools: Read, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/deploy.sh:*)
 ---
 
 Configuration: @${CLAUDE_PLUGIN_ROOT}/config/deploy-config.json
@@ -152,12 +152,14 @@ Generate a report for @$0 following the template format.
 ```markdown
 ---
 description: Complete plugin workflow
-allowed-tools: Bash(*), Read
+allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/prepare.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/execute:*), Read
 ---
 
-Step 1 - Prepare: !`bash ${CLAUDE_PLUGIN_ROOT}/scripts/prepare.sh $0`
-Step 2 - Config: @${CLAUDE_PLUGIN_ROOT}/config/$0.json
-Step 3 - Execute: !`${CLAUDE_PLUGIN_ROOT}/bin/execute $0`
+Configuration: @${CLAUDE_PLUGIN_ROOT}/config/$0.json
+
+Run these with the Bash tool, each with $0 as one quoted argument:
+1. Prepare: `bash ${CLAUDE_PLUGIN_ROOT}/scripts/prepare.sh`
+2. Execute: `${CLAUDE_PLUGIN_ROOT}/bin/execute`
 
 Review results and report status.
 ```
@@ -197,9 +199,13 @@ Review results and report status.
    -->
    ```
 
-4. **Combine with arguments:**
+4. **Keep arguments out of injected commands:**
    ```markdown
-   Run: !`${CLAUDE_PLUGIN_ROOT}/bin/process.sh $0 $1`
+   # Bad: whatever stands in $0 runs as shell text
+   Run the injected command with $0 in it
+
+   # Good
+   Use the Bash tool to run `${CLAUDE_PLUGIN_ROOT}/bin/process.sh` with two quoted arguments: $0 and $1
    ```
 
 ### Troubleshooting
@@ -226,7 +232,7 @@ Commands that load plugin-specific configuration:
 ```markdown
 ---
 description: Deploy using plugin settings
-allowed-tools: Read, Bash(*)
+allowed-tools: Read, Bash(git branch --show-current), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/deploy.sh:*)
 ---
 
 Load configuration: @${CLAUDE_PLUGIN_ROOT}/deploy-config.json
@@ -234,7 +240,7 @@ Load configuration: @${CLAUDE_PLUGIN_ROOT}/deploy-config.json
 Deploy to $0 environment using:
 1. Configuration settings above
 2. Current git branch: !`git branch --show-current`
-3. Application version: !`cat package.json | grep version`
+3. The version in @package.json
 
 Execute deployment and monitor progress.
 ```
@@ -270,7 +276,7 @@ Commands that orchestrate multiple plugin scripts:
 ```markdown
 ---
 description: Complete build and test workflow
-allowed-tools: Bash(*)
+allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/*)
 ---
 
 Build: !`bash ${CLAUDE_PLUGIN_ROOT}/scripts/build.sh`
@@ -298,7 +304,7 @@ argument-hint: [dev|staging|prod]
 
 Environment config: @${CLAUDE_PLUGIN_ROOT}/config/$0.json
 
-Environment check: !`echo 'Deploying to: $0'`
+If $0 is not one of dev, staging and prod, stop and say so.
 
 Deploy application using $0 environment configuration.
 Verify deployment and run smoke tests.
@@ -313,7 +319,7 @@ Commands that manage plugin-specific data:
 ```markdown
 ---
 description: Save analysis results to the plugin data directory
-allowed-tools: Bash(*), Read, Write
+allowed-tools: Bash(mkdir:*), Bash(date:*), Read, Write
 ---
 
 Cache directory: ${CLAUDE_PLUGIN_DATA}/cache/
@@ -388,12 +394,12 @@ Commands can be designed to work with plugin hooks:
 ```markdown
 ---
 description: Commit with pre-commit validation
-allowed-tools: Bash(git:*)
+allowed-tools: Bash(git add:*), Bash(git commit:*)
 ---
 
-Stage changes: !`git add '$0'`
-
-Commit changes: !`git commit -m '$1'`
+With the Bash tool:
+1. Stage the file $0 with `git add --`, the path quoted as one argument
+2. Commit with this message, quoted as one argument: $1
 
 Note: This commit will trigger the plugin's pre-commit hook for validation.
 Review hook output for any issues.
@@ -419,7 +425,7 @@ File to review: @$0
 Execute comprehensive review:
 
 1. **Static Analysis** (via plugin scripts)
-   !`node ${CLAUDE_PLUGIN_ROOT}/scripts/lint.js $0 || true`
+   Use the Bash tool to run `node ${CLAUDE_PLUGIN_ROOT}/scripts/lint.js` on $0, quoted as one argument.
 
 2. **Deep Review** (via plugin agent)
    Launch the code-reviewer agent for detailed analysis.
@@ -439,17 +445,15 @@ Generate final report combining all outputs.
 
 ### Input Validation
 
-Commands should validate inputs before processing. A non-zero exit from an inline command aborts the whole invocation (end it with `|| true` or `|| echo ...`), inline commands never prompt for permission (pre-approve them in `allowed-tools`), and a positional argument that was not passed stays as literal text, so single-quote it in shell commands. There is no `${1:-default}` syntax.
+Commands should validate inputs before processing. A non-zero exit from an inline command aborts the whole invocation (end it with `|| true` or `|| echo ...`), and inline commands never prompt for permission (pre-approve them in `allowed-tools`). A positional argument that was not passed stays as literal text. There is no `${1:-default}` syntax.
 
-Arguments are pasted into the command text before the shell runs it, so an argument containing a quote can break out of the quoting. Do not treat these checks as protection against injection.
+Arguments are pasted into the command text before the shell runs it, so an argument containing a quote breaks out of any quoting. Never use one inside an inline command, not even to check it: the check itself would run it. Let Claude judge the argument from the text.
 
 ```markdown
 ---
 description: Deploy to environment with validation
 argument-hint: [environment]
 ---
-
-Validate environment: !`echo '$0' | grep -E "^(dev|staging|prod)$" || echo "INVALID"`
 
 $IF($0 in [dev, staging, prod],
   Deploy to $0 environment using validated configuration,
@@ -458,9 +462,8 @@ $IF($0 in [dev, staging, prod],
 ```
 
 **Validation approaches:**
-1. Bash validation using grep/test
-2. Inline validation in prompt
-3. Script-based validation
+1. A condition in the prompt, as above
+2. A script that Claude runs with the Bash tool, the argument quoted
 
 ### File Existence Checks
 
@@ -472,9 +475,7 @@ description: Process configuration file
 argument-hint: [config-file]
 ---
 
-Check file: !`test -f '$0' && echo "EXISTS" || echo "MISSING"`
-
-Process configuration if file exists: @$0
+Open $0 with the Read tool, and process the configuration if the file exists.
 
 If file doesn't exist, explain:
 - Expected location
@@ -491,8 +492,6 @@ Validate required arguments provided:
 description: Create deployment with version
 argument-hint: [environment] [version]
 ---
-
-Validate inputs: !`echo '$1' | grep -q '^[$]' && echo "MISSING" || echo "OK"`
 
 $IF($0 AND $1,
   Deploy version $1 to $0 environment,
@@ -526,14 +525,14 @@ Validate command execution results:
 ```markdown
 ---
 description: Build and validate output
-allowed-tools: Bash(*)
+allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/build.sh:*), Bash(test:*), Bash(ls:*), Bash(echo:*)
 ---
 
 Build: !`bash ${CLAUDE_PLUGIN_ROOT}/scripts/build.sh 2>&1 || echo "BUILD_FAILED"`
 
 Validate output:
 - Output exists: !`test -d dist && echo "✓" || echo "✗"`
-- File count: !`find dist -type f | wc -l`
+- Files: !`ls dist || true`
 
 Report build status and any validation failures.
 ```
@@ -548,7 +547,7 @@ description: Process file with error handling
 argument-hint: [file-path]
 ---
 
-Try processing: !`node ${CLAUDE_PLUGIN_ROOT}/scripts/process.js $0 2>&1 || echo "ERROR: $?"`
+Use the Bash tool to run `node ${CLAUDE_PLUGIN_ROOT}/scripts/process.js` on $0, quoted as one argument.
 
 If processing succeeded:
 - Report results

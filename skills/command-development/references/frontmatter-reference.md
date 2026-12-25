@@ -411,7 +411,7 @@ Restricted invocation:
 description: Approve production deployment
 argument-hint: [deployment-id]
 disable-model-invocation: true
-allowed-tools: Bash(gh:*)
+allowed-tools: Bash(gh api /deployments/*)
 ---
 
 <!--
@@ -421,7 +421,7 @@ This command requires human judgment and cannot be automated.
 
 Review deployment $0 for production approval:
 
-Deployment details: !`gh api /deployments/$0`
+Check that $0 is a number, then read `gh api /deployments/<that number>` with the Bash tool.
 
 Verify:
 - All tests passed

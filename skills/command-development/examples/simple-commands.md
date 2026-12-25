@@ -92,12 +92,10 @@ Prioritize issues by severity.
 ---
 description: Run tests for specific file
 argument-hint: [test-file]
-allowed-tools: Bash(npm:*), Bash(jest:*)
+allowed-tools: Bash(npm test:*)
 ---
 
-Run tests for $0:
-
-Test execution: !`npm test $0 || true`
+Use the Bash tool to run `npm test` on the file $0, quoted as one argument.
 
 Analyze results:
 - Tests passed/failed

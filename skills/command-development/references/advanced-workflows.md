@@ -21,11 +21,13 @@ allowed-tools: Bash(gh:*), Read, Grep
 
 # PR Review Workflow for #$0
 
+Check that $0 is a number. If not, stop. Run the commands below with the Bash tool, and put that number in place of N.
+
 ## Step 1: Fetch PR Details
-!`gh pr view $0 --json title,body,author,files`
+`gh pr view N --json title,body,author,files`
 
 ## Step 2: Review Files
-Files changed: !`gh pr diff $0 --name-only`
+Files changed: `gh pr diff N --name-only`
 
 For each file:
 - Check code quality
@@ -33,7 +35,7 @@ For each file:
 - Review documentation
 
 ## Step 3: Run Checks
-Test status: !`gh pr checks $0 || true`
+Test status: `gh pr checks N`
 
 Verify:
 - All tests passing
@@ -248,7 +250,7 @@ Commands that coordinate multiple simultaneous operations:
 ```markdown
 ---
 description: Run comprehensive validation
-allowed-tools: Bash(*), Read
+allowed-tools: Bash(npm run validate:*), Read
 ---
 
 # Comprehensive Validation
@@ -408,7 +410,7 @@ Prevent concurrent workflow execution:
 ```markdown
 ---
 description: Start deployment
-allowed-tools: Read, Write, Bash
+allowed-tools: Read, Write
 ---
 
 # Start Deployment
@@ -436,7 +438,7 @@ Deployment started. Lock created.
 ```markdown
 ---
 description: Complete deployment
-allowed-tools: Write, Bash
+allowed-tools: Bash(rm .claude/deployment.lock)
 ---
 
 Deployment complete.
@@ -668,7 +670,7 @@ Next: Run /deployment-validate
 ```markdown
 ---
 description: Validate deployment
-allowed-tools: Read, Bash
+allowed-tools: Read, Bash(git branch --show-current), Bash(npm test), Bash(npm run build)
 ---
 
 Reading state: @.claude/deployment-state.local.md
@@ -688,7 +690,7 @@ Next: Run /deployment-execute
 ```markdown
 ---
 description: Execute deployment
-allowed-tools: Read, Bash, Write
+allowed-tools: Read, Bash(./deploy.sh:*), Write
 ---
 
 Reading state: @.claude/deployment-state.local.md
@@ -708,7 +710,7 @@ Cleanup: /deployment-cleanup
 ```markdown
 ---
 description: Clean up deployment
-allowed-tools: Bash
+allowed-tools: Bash(rm .claude/deployment-state.local.md)
 ---
 
 Removing deployment state...

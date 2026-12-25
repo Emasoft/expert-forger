@@ -1727,6 +1727,11 @@ class Platform(ForgeCase):
                            ({"commands/c.md": "---\ndescription: x\n---\nScan $1 now"}, "0-based"),
                            ({"commands/c.md": "---\ndescription: x\n---\nState: !`git status`"}, "runs a shell command"),
                            ({"skills/ex/SKILL.md": "---\nname: ex\ndescription: Use for examples of commands that inject output.\n---\n```\n!`git status`\n```"}, "runs a shell command"),
+                           ({"commands/c.md": "---\ndescription: x\n---\nshell-injection: intended\n\nState: !`git show '$0'`"}, "pastes an argument"),
+                           ({"commands/c.md": "---\ndescription: x\n---\nshell-injection: intended\n\n```!\ngit status\ngit show \"$ARGUMENTS\"\n```"}, "pastes an argument"),
+                           ({"commands/c.md": "---\ndescription: x\narguments: [ref, file]\n---\nshell-injection: intended\n\nState: !`git show $ref`"}, "pastes an argument"),
+                           ({"commands/c.md": "---\ndescription: x\nallowed-tools: Read, Bash(*)\n---\nDo it."}, "approves every shell command"),
+                           ({"commands/c.md": "---\ndescription: x\nallowed-tools:\n  - Read\n  - Bash\n---\nDo it."}, "approves every shell command"),
                            ({"hooks/hooks.json": '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"python3 ${CLAUDE_PLUGIN_ROOT}/x.py"}]}]}}'}, "quote"),
                            ({"hooks/hooks.json": '{"PreToolUse":[]}'}, "plugin format"),
                            ({"agents/b.md": "---\nname: b\ndescription: Use for b.\nskills: gone\n---\n" + "You are b. " * 20}, "not in this plugin")):
@@ -1736,6 +1741,11 @@ class Platform(ForgeCase):
                 self.assertIn(why, text)
                 for name in files:
                     (self.tmp / "plug" / name).unlink()
+
+    def test_an_injected_command_without_arguments_may_be_intended(self):
+        text, ok = self.plugin({"commands/c.md": "---\ndescription: x\nallowed-tools: Bash(git status:*), Bash(git show *)\n---\nshell-injection: intended\n\nState: !`git status` costs $5\n\n"
+                                "Show $0 with the Bash tool, as `git show` does. Not so: `git show $0`"})
+        self.assertTrue(ok, text)
 
     def test_a_work_folder_is_skipped_only_at_the_top(self):
         for name, seen in (("forge/run/notes.md", False), ("reports_dev/notes.md", False), ("skills/forge/SKILL.md", True), ("skills/do-it/assets_dev/notes.md", True)):

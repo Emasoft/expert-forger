@@ -21,6 +21,8 @@ LISTING_CAP = 1536   # characters of description + when_to_use shown to the mode
 MAX_LINES = 500      # recommended ceiling for SKILL.md
 IGNORED_IN_PLUGIN_AGENTS = {"hooks", "mcpServers", "permissionMode", "initialPrompt"}
 INLINE_SHELL = re.compile(r"(?m)(?:^|(?<=\s))!`[^`\n]+`|^\s*```!")
+SHELL_BLOCK = re.compile(r"(?ms)^\s*```!.*?^\s*```")
+EVERY_COMMAND = re.compile(r"^Bash(\(\s*\*?\s*\))?$")
 JUNK = {".DS_Store", "__pycache__", "node_modules", "Thumbs.db", ".git"}
 
 
@@ -74,6 +76,13 @@ def check_common(rep, path, text, fields):
     if INLINE_SHELL.search(text) and "shell-injection: intended" not in text:
         m = INLINE_SHELL.search(text)
         rep.error(path, f"runs a shell command when loaded: {m.group(0).strip()[:60]} (escape the example, or note 'shell-injection: intended')")
+    named = "".join(f"|{re.escape(n)}\\b" for n in as_list(fields.get("arguments")))
+    for run in [m.group(0) for m in INLINE_SHELL.finditer(text)] + SHELL_BLOCK.findall(text):
+        if re.search(rf"(?<!\\)\$(?:\d|\{{?ARGUMENTS{named})", run):  # also where the command itself is intended: a quote in the argument ends any quoting
+            rep.error(path, f"pastes an argument into a shell command that runs before anybody can look at it: {' '.join(run.split())[:80]}. Let Claude run it with the Bash tool")
+            break
+    if any(EVERY_COMMAND.match(t) for t in as_list(fields.get("allowed-tools"))):
+        rep.warn(path, "allowed-tools approves every shell command in advance; name the commands, as in Bash(git status:*)")
     if re.search(r"^[|>]", fields.get("description", "")):
         rep.warn(path, "description uses a block scalar; write it on one line")
 

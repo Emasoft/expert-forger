@@ -15,6 +15,18 @@ SETTINGS, HOOKS = ROOT / "skills/plugin-settings", ROOT / "skills/hook-developme
 
 @unittest.skipUnless(all(map(shutil.which, ("bash", "jq", "openssl"))), "needs bash, jq and openssl")
 class Examples(unittest.TestCase):
+    def test_no_example_lets_an_argument_into_a_shell_command(self):
+        """`!`git add '$0'`` runs whatever stands in the argument, and nobody is asked: forged commands copied it (TRDD-66E08367)."""
+        seen = 0
+        for path in [*ROOT.glob("skills/**/*.md"), *ROOT.glob("commands/*.md"), *ROOT.glob("agents/*.md")]:
+            text = path.read_text()
+            for run in re.findall(r"(?:!|BANG)`([^`\n]+)`", text):
+                seen += 1
+                self.assertNotRegex(run, r"\$(\d|ARGUMENTS)", path)
+            for line in re.findall(r"(?m)^\s*allowed-tools:.*$", text):
+                self.assertNotRegex(line, r"\bBash\(\s*\*?\s*\)|\bBash\b(?!\()(?!.*❌)", path)
+        self.assertGreater(seen, 20)
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

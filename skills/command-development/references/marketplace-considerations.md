@@ -15,7 +15,7 @@ Commands distributed through marketplaces need additional consideration beyond p
 ```markdown
 ---
 description: Cross-platform command
-allowed-tools: Bash(*)
+allowed-tools: Bash(uname:*)
 ---
 
 # Platform-Aware Command
@@ -70,7 +70,7 @@ fi
 ```markdown
 ---
 description: Dependency-aware command
-allowed-tools: Bash(*)
+allowed-tools: Bash(command -v:*)
 ---
 
 # Check Dependencies

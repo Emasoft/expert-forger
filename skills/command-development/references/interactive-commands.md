@@ -151,7 +151,7 @@ Confirm configuration created and guide user on next steps.
 ```markdown
 ---
 description: Multi-stage interactive workflow
-allowed-tools: AskUserQuestion, Read, Write, Bash
+allowed-tools: AskUserQuestion, Read, Write
 ---
 
 # Multi-Stage Deployment Setup
@@ -273,7 +273,7 @@ Mutually exclusive choices should not use multiSelect.
 ```markdown
 ---
 description: Command with confirmation
-allowed-tools: AskUserQuestion, Bash
+allowed-tools: AskUserQuestion
 ---
 
 # Destructive Operation
@@ -545,7 +545,7 @@ Reason: Can only use one database engine
 ```markdown
 ---
 description: Interactive with validation
-allowed-tools: AskUserQuestion, Bash
+allowed-tools: AskUserQuestion
 ---
 
 # Setup with Validation
@@ -626,7 +626,7 @@ Options:
 ```markdown
 ---
 description: Context-aware questions
-allowed-tools: AskUserQuestion, Bash, Read
+allowed-tools: AskUserQuestion, Bash(detect-language.sh), Bash(detect-frameworks.sh), Bash(check-tools.sh), Read
 ---
 
 # Context-Aware Setup
@@ -672,7 +672,7 @@ Questions adapt to project context.
 ```markdown
 ---
 description: Launch multi-agent swarm
-allowed-tools: AskUserQuestion, Read, Write, Bash
+allowed-tools: AskUserQuestion, Read, Write
 ---
 
 # Launch Multi-Agent Swarm

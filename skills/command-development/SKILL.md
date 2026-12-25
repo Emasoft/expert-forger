@@ -369,6 +369,8 @@ Commands can execute bash commands inline to dynamically gather context before C
 
 **Syntax:** BANG`command` at the start of a line or after whitespace. BANG stands for an exclamation mark throughout this skill, so that the examples do not run when the skill loads. The command runs before Claude sees the content. It never prompts for permission (pre-approve it with `allowed-tools`), and a non-zero exit aborts the whole invocation (append `|| true` to commands expected to fail).
 
+**Never put an argument into an injected command.** `\$0` and `\$ARGUMENTS` are pasted into the text before the shell runs it. A quote or a semicolon in the argument then becomes part of the command, quoting `\$0` does not help, and nobody is asked. Name the command and the argument in the text instead, and have Claude run it with the Bash tool: Claude quotes the argument, and the permission rules apply. Inject only commands without arguments, such as `git status`.
+
 **Implementation details:**
 For complete syntax, examples, and best practices, see `references/plugin-features-reference.md` section on bash execution. The reference includes the exact syntax and multiple working examples to avoid execution issues
 
@@ -507,10 +509,10 @@ Provide specific feedback for each file.
 ---
 description: Run tests for specific file
 argument-hint: [test-file]
-allowed-tools: Bash(npm:*)
+allowed-tools: Bash(npm test:*)
 ---
 
-Run tests: BANG`npm test \$0 || true`
+Use the Bash tool to run `npm test` on the file \$0, quoted as one argument.
 
 Analyze results and suggest fixes for failures.
 ```
@@ -543,7 +545,7 @@ allowed-tools: Bash(gh:*), Read
 
 PR #\$0 Workflow:
 
-1. Fetch PR: BANG`gh pr view \$0`
+1. Check that \$0 is a number, then run `gh pr view` on it with the Bash tool
 2. Review changes
 3. Run checks
 4. Approve or request changes
@@ -600,7 +602,7 @@ description: Analyze using plugin script
 allowed-tools: Bash(node:*)
 ---
 
-Run analysis: BANG`node <PLUGIN_ROOT>/scripts/analyze.js \$0`
+Use the Bash tool to run `node <PLUGIN_ROOT>/scripts/analyze.js` on \$0, quoted as one argument.
 
 Review results and report findings.
 ```
@@ -669,7 +671,7 @@ plugin-name/
 ---
 description: Deploy using plugin configuration
 argument-hint: [environment]
-allowed-tools: Read, Bash(*)
+allowed-tools: Read, Bash(<PLUGIN_ROOT>/scripts/deploy.sh:*)
 ---
 
 Load configuration: @<PLUGIN_ROOT>/config/\$0-deploy.json
@@ -696,7 +698,7 @@ Generate documentation for \$0 following template structure.
 ```markdown
 ---
 description: Complete build workflow
-allowed-tools: Bash(*)
+allowed-tools: Bash(bash <PLUGIN_ROOT>/scripts/*)
 ---
 
 Build: BANG`bash <PLUGIN_ROOT>/scripts/build.sh`
@@ -798,7 +800,7 @@ allowed-tools: Bash(node:*), Read
 Target: @\$0
 
 Phase 1 - Static Analysis:
-BANG`node <PLUGIN_ROOT>/scripts/lint.js \$0 || true`
+Use the Bash tool to run `node <PLUGIN_ROOT>/scripts/lint.js` on \$0, quoted as one argument.
 
 Phase 2 - Deep Review:
 Launch code-reviewer agent for detailed analysis.
@@ -831,9 +833,7 @@ description: Deploy with validation
 argument-hint: [environment]
 ---
 
-Validate environment: BANG`echo '\$0' | grep -E "^(dev|staging|prod)$" || echo "INVALID"`
-
-If \$0 is valid environment:
+If \$0 is exactly one of dev, staging and prod:
 Deploy to \$0
 Otherwise:
 Explain valid environments: dev, staging, prod
@@ -848,10 +848,10 @@ description: Process configuration
 argument-hint: [config-file]
 ---
 
-Check file exists: BANG`test -f '\$0' && echo "EXISTS" || echo "MISSING"`
+Open \$0 with the Read tool.
 
 If file exists:
-Process configuration: @\$0
+Process its configuration
 Otherwise:
 Explain where to place config file
 Show expected format
@@ -880,7 +880,7 @@ Otherwise, report missing components.
 ```markdown
 ---
 description: Build with error handling
-allowed-tools: Bash(*)
+allowed-tools: Bash(bash <PLUGIN_ROOT>/scripts/build.sh:*), Bash(echo:*)
 ---
 
 Execute build: BANG`bash <PLUGIN_ROOT>/scripts/build.sh 2>&1 || echo "BUILD_FAILED"`

@@ -30,9 +30,7 @@ argument-hint: [file-path]
 allowed-tools: Bash(node:*), Read
 ---
 
-Analyze @$0 using plugin's quality checker:
-
-!`node ${CLAUDE_PLUGIN_ROOT}/scripts/quality-check.js $0 || true`
+Analyze @$0 using plugin's quality checker. Use the Bash tool to run `node ${CLAUDE_PLUGIN_ROOT}/scripts/quality-check.js` on $0, quoted as one argument.
 
 Review the analysis output and provide:
 1. Summary of findings
@@ -58,20 +56,15 @@ Review the analysis output and provide:
 ---
 description: Complete code audit using plugin suite
 argument-hint: [directory]
-allowed-tools: Bash(*)
+allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/*)
 model: sonnet
 ---
 
-Running complete audit on $0:
+Run a complete audit on $0. Use the Bash tool, with the directory as one quoted argument, for each of:
 
-**Security scan:**
-!`bash ${CLAUDE_PLUGIN_ROOT}/scripts/security-scan.sh $0 || true`
-
-**Performance analysis:**
-!`bash ${CLAUDE_PLUGIN_ROOT}/scripts/perf-analyze.sh $0 || true`
-
-**Best practices check:**
-!`bash ${CLAUDE_PLUGIN_ROOT}/scripts/best-practices.sh $0 || true`
+- **Security scan:** `bash ${CLAUDE_PLUGIN_ROOT}/scripts/security-scan.sh`
+- **Performance analysis:** `bash ${CLAUDE_PLUGIN_ROOT}/scripts/perf-analyze.sh`
+- **Best practices check:** `bash ${CLAUDE_PLUGIN_ROOT}/scripts/best-practices.sh`
 
 Analyze all results and create comprehensive report including:
 - Critical issues requiring immediate attention
@@ -135,24 +128,17 @@ Format output as markdown suitable for README or docs site.
 ---
 description: Execute complete release workflow
 argument-hint: [version]
-allowed-tools: Bash(*), Read
+allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/*), Read
 ---
 
-Executing release workflow for version $0:
+Release version $0. If that is no version such as 1.4.0, stop and say so.
 
-**Step 1 - Pre-release validation:**
-!`bash ${CLAUDE_PLUGIN_ROOT}/scripts/pre-release-check.sh $0`
+Run these with the Bash tool, one after the other, with the version as one quoted argument where a step takes it. Stop at the first step that fails:
 
-(No `|| true` here: a failed check aborts the command before anything is built.)
-
-**Step 2 - Build artifacts:**
-!`bash ${CLAUDE_PLUGIN_ROOT}/scripts/build-release.sh $0`
-
-**Step 3 - Run test suite:**
-!`bash ${CLAUDE_PLUGIN_ROOT}/scripts/run-tests.sh || true`
-
-**Step 4 - Package release:**
-!`bash ${CLAUDE_PLUGIN_ROOT}/scripts/package.sh $0`
+1. **Pre-release validation:** `bash ${CLAUDE_PLUGIN_ROOT}/scripts/pre-release-check.sh` with the version
+2. **Build artifacts:** `bash ${CLAUDE_PLUGIN_ROOT}/scripts/build-release.sh` with the version
+3. **Run test suite:** `bash ${CLAUDE_PLUGIN_ROOT}/scripts/run-tests.sh`
+4. **Package release:** `bash ${CLAUDE_PLUGIN_ROOT}/scripts/package.sh` with the version
 
 Review all step outputs and report:
 1. Any failures or warnings
@@ -180,14 +166,14 @@ Review all step outputs and report:
 ---
 description: Deploy application to environment
 argument-hint: [environment]
-allowed-tools: Read, Bash(*)
+allowed-tools: Read, Bash(git rev-parse:*), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/deploy.sh:*)
 ---
 
 Deployment configuration for $0: @${CLAUDE_PLUGIN_ROOT}/config/$0-deploy.json
 
 Current git state: !`git rev-parse --short HEAD`
 
-Build info: !`cat package.json | grep -E '(name|version)'`
+Build info: name and version in @package.json
 
 Execute deployment to $0 environment using configuration above.
 
@@ -306,7 +292,7 @@ Target file: @$0
 Execute comprehensive review workflow:
 
 **Phase 1: Automated Analysis**
-Run plugin analyzer: !`node ${CLAUDE_PLUGIN_ROOT}/scripts/analyze.js $0 || true`
+Use the Bash tool to run the plugin analyzer `node ${CLAUDE_PLUGIN_ROOT}/scripts/analyze.js` on $0, quoted as one argument.
 
 **Phase 2: Deep Review (Agent)**
 Launch the code-quality-reviewer agent for detailed analysis.
@@ -355,22 +341,22 @@ Include specific file locations and suggested changes for each item.
 ---
 description: Build for specific environment with validation
 argument-hint: [environment]
-allowed-tools: Bash(*)
+allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/build.sh" *), Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/validate-build.sh" *), Bash(test:*), Bash(echo:*), Bash(ls:*)
 ---
 
-Validate environment argument: !`echo '$0' | grep -E "^(dev|staging|prod)$" && echo "VALID" || echo "INVALID"`
+Environment: $0. It is valid only if it is exactly one of dev, staging and prod.
 
 Check build script exists: !`test -x ${CLAUDE_PLUGIN_ROOT}/scripts/build.sh && echo "EXISTS" || echo "MISSING"`
 
-Verify configuration available: !`test -f ${CLAUDE_PLUGIN_ROOT}/config/$0.json && echo "FOUND" || echo "NOT_FOUND"`
+Configurations available: !`ls ${CLAUDE_PLUGIN_ROOT}/config || true`
 
 If all validations pass (inline commands all run before Claude reads this, so run the conditional steps with the Bash tool):
 
 **Configuration:** @${CLAUDE_PLUGIN_ROOT}/config/$0.json
 
-**Execute build:** run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/build.sh" $0`
+**Execute build:** run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/build.sh"` with the environment
 
-**Validation results:** run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/validate-build.sh" $0`
+**Validation results:** run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/validate-build.sh"` with the environment
 
 Report build status and any issues.
 
@@ -400,14 +386,12 @@ If validations fail:
 ---
 description: Run environment-appropriate checks
 argument-hint: [environment]
-allowed-tools: Bash(*), Read
+allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/*), Read
 ---
 
 Environment: $0
 
 Load environment configuration: @${CLAUDE_PLUGIN_ROOT}/config/$0-checks.json
-
-Determine check level: !`echo '$0' | grep -E "^prod$" && echo "FULL" || echo "BASIC"`
 
 **For production environment** (run with the Bash tool, not inline, because inline commands always run):
 - Full test suite: `bash "${CLAUDE_PLUGIN_ROOT}/scripts/test-full.sh"`
@@ -440,9 +424,9 @@ Report status and recommend proceed/block decision.
 
 ### Pattern: Plugin Script Execution
 ```markdown
-!`node ${CLAUDE_PLUGIN_ROOT}/scripts/script-name.js $0`
+Use the Bash tool to run `node ${CLAUDE_PLUGIN_ROOT}/scripts/script-name.js` on $0, quoted as one argument.
 ```
-Use for: Running plugin-provided Node.js scripts
+Use for: Running plugin-provided Node.js scripts. An argument never goes into an injected command: whatever stands in it would run as shell text.
 
 ### Pattern: Plugin Configuration Loading
 ```markdown
@@ -470,7 +454,7 @@ Use for: Leveraging plugin skills for specialized knowledge
 
 ### Pattern: Input Validation
 ```markdown
-Validate input: !`echo '$0' | grep -E "^pattern$" && echo "OK" || echo "ERROR"`
+If $0 is not one of [allowed values], stop and say which values are allowed.
 ```
 Use for: Validating command arguments
 
@@ -529,7 +513,7 @@ Use for: Verifying required plugin files exist
 
    # Correct
    ---
-   allowed-tools: Bash(*)
+   allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/script.sh)
    ---
    !`bash ${CLAUDE_PLUGIN_ROOT}/scripts/script.sh`
    ```
@@ -540,8 +524,8 @@ Use for: Verifying required plugin files exist
    Deploy to $0 environment
 
    # Better - with validation
-   Validate: !`echo '$0' | grep -E "^(dev|staging|prod)$" || echo "INVALID"`
-   Deploy to $0 environment (if valid)
+   If $0 is not exactly one of dev, staging and prod, stop and say so.
+   Deploy to $0 environment
    ```
 
 4. **Hardcoding plugin paths:**
