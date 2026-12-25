@@ -422,11 +422,11 @@ def check_draft(ws):
 
 
 def beside_the_run(ws, out):
-    """(generated files that were edited by hand, files that no step wrote): no check compares these with the statements. LICENSE is asked for, and the audit writes AUDIT.md and the exam cases."""
-    plan = load_plan(ws)[0]
+    """(files that differ from what `assemble` wrote last, files that no step wrote): no check compares these with the statements. LICENSE is asked for, and the audit writes AUDIT.md and the exam cases."""
+    plan, before = load_plan(ws)[0], read_json(ws.need(ws.root / "assembled.json", "run expert-forge assemble first"))
     plain, texts = about(ws, plan), rendered(ws, plan)
     files = {str(p.relative_to(out)) for p in out.rglob("*") if p.is_file() and p.name != ".DS_Store"}
-    return (sorted(rel for rel, text in plain.items() if rel in files and (out / rel).read_text(encoding="utf-8", errors="replace") != text),
+    return (sorted(rel for rel in plain if rel in files and digest_of(out / rel) != before.get(rel)),
             sorted(rel for rel in files if rel not in {*plain, *texts, "LICENSE", "AUDIT.md"} and not rel.startswith("evals/")))
 
 
