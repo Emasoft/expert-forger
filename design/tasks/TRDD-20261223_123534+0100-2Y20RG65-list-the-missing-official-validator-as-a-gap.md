@@ -1,10 +1,10 @@
 ---
 trdd-id: 2Y20RG65
 title: List the missing official validator as a gap
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:35:34+0100
-updated: 2026-12-23T12:35:34+0100
+updated: 2026-12-25T09:42:56+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:35:34+0100
 priority: 2
+implementation-commits: [b41e012]
 ---
 
 # List the missing official validator as a gap
@@ -30,10 +31,16 @@ PATH without claude: `PASS ... claude plugin validate: UNAVAILABLE`, logged exit
 log the official validator as its own check.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:35:34+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T09:42:27+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-25T09:42:56+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+b41e012. With PATH=/usr/bin:/bin the audit named only the scanner before and names both now. The official validator is a check of its own in the log, in CHECK and in the last line of 'scan'. A finished run from before asks for check-plugin once more, because this result was never recorded.

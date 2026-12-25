@@ -1,10 +1,10 @@
 ---
 trdd-id: LM4RMNK5
 title: Finish the gate rules that the first repair left open
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T14:05:28+0100
-updated: 2026-12-25T09:01:05+0100
+updated: 2026-12-25T09:43:48+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -36,6 +36,7 @@ Comments end at a blank line or 2,000 characters; removed length is reported. An
 - 2026-12-23T14:05:28+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-25T03:55:01+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T03:55:07+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T09:43:48+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
@@ -45,3 +46,5 @@ Compared with the gate before it on 7,077 study documents: 3 differ, each by one
 f3c516a: 0b59f72 kept a comment behind a tag such as <div>, or behind another comment on its line, as text, although a reader of the page does not see it. Both are left out now. The 12.5 s above are for a made-up text of 4,000 repeats.
 Known and left: a code block of tildes under a line of text no longer than the tildes, such as 'SQL:' above '~~~~', is taken for a title. Its last fence then opens a block, and comments behind it stay as text. Attacks behind it are still withheld.
 a6f6ed4 corrects the note above on tildes: behind 'SQL:' and '~~~~' an attack between two such blocks was only labelled, not withheld. Tildes that can be read in two ways count as code only where both readings agree. A comment in <pre>, <script> or <style> is left out, and each comment sign whose text stays is reported and labelled: 39 of 7,077 study documents. A comment that starts its line and holds a heading or a code block still stays as text, now with that label.
+Of the four tags that run over blank lines only three are treated so: a page shows the content of <textarea> to its reader, so a comment sign in it hides nothing.
+Closed on 2026-12-25: the review of its last change named nothing in the code that is still open; the limits above stand.

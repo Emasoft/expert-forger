@@ -1,10 +1,10 @@
 ---
 trdd-id: 66E08367
 title: Remove arguments and broad grants from injected shell commands in the examples
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T13:07:07+0100
-updated: 2026-12-25T09:01:24+0100
+updated: 2026-12-25T09:43:22+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -44,6 +44,7 @@ no `$N` inside injected commands; have Claude run the command through the Bash t
 - 2026-12-23T13:07:07+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-25T02:05:44+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T02:06:16+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T09:43:22+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
@@ -52,3 +53,4 @@ b0f8caf: no guide pastes an argument into an injected command any more, and no e
 56ae47f, after the second review: examples that approved every script of a folder now name the scripts. Bash(gh:*) also stays broad, with npm, git, docker, kubectl and helm.
 d45e3f2, found when the patch was read again: three examples injected a command that they did not approve ('true' after '||', and 'date'), and an injected command never asks. A test compares the injected commands of all guides with the grants beside them.
 216eff0: the test of d45e3f2 passed over examples without an allowed-tools line and misread some. It reads whole code blocks now and found four more examples to correct. d45e3f2 itself had changed four examples, not three as its message says. Exempt are the read-only commands that the permissions page of Claude Code lists (read on 2026-12-25).
+Closed on 2026-12-25: the review of its last change named nothing in the code that is still open; the limits above stand.

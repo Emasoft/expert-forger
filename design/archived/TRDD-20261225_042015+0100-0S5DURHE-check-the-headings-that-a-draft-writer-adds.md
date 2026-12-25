@@ -1,10 +1,10 @@
 ---
 trdd-id: 0S5DURHE
 title: Check the headings that a draft writer adds
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-25T04:20:15+0100
-updated: 2026-12-25T04:35:35+0100
+updated: 2026-12-25T09:44:27+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -35,7 +35,9 @@ A heading that the skeleton does not hold stands above the block that follows it
 - 2026-12-25T04:20:15+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-25T04:34:42+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T04:35:35+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T09:44:27+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
 a96fbf3. The test fails on d74b26c and passes now. A block under a heading of the writer gets another id, so a review from before counts no longer for it.
+Closed on 2026-12-25: the review of its last change named nothing in the code that is still open; the limits above stand.

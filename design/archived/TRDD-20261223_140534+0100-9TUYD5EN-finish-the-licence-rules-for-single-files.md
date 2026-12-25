@@ -1,10 +1,10 @@
 ---
 trdd-id: 9TUYD5EN
 title: Finish the licence rules for single files
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T14:05:34+0100
-updated: 2026-12-25T09:01:12+0100
+updated: 2026-12-25T09:43:56+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -35,6 +35,7 @@ Ingest asks per file: bought formats are never quotable through a folder, a fiel
 - 2026-12-23T14:05:34+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-25T04:34:38+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T04:35:29+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T09:43:56+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
@@ -45,3 +46,4 @@ The new test file cannot be imported on 75a8953, because it needs a module that 
 fc450ee: ingest judges books and license lines by itself, so a source of an earlier version needs only a new ingest. A folder inside it that has its own LICENSE or SKILL.md is still judged only when the source is added again.
 The ending of a file decides what a book is. A project's own manual as .docx, .pptx or .odt may not be quoted either, also not with --license MIT; add it by itself for that. A bought book as .txt, .html or .rtf is not recognised.
 707f803: a folder that holds one bought book no longer passes for a source of one file, and SOURCES.md names the exceptions that ingest finds in older sources.
+Closed on 2026-12-25: the review of its last change named nothing in the code that is still open; the limits above stand.
