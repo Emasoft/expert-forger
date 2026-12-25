@@ -194,7 +194,8 @@ def stages(ws):
     if all(done for _, done, _ in rows):
         lacking = wanted(ws)
         if lacking:
-            rows[1] = ("SOURCES", False, "find sources for what is missing, or expert-forge accept TOPIC NUMBER REASON: " + "; ".join(lacking))
+            rows[1] = ("SOURCES", False, ("find sources for what is missing, or expert-forge accept TOPIC NUMBER REASON: " if not search_spent(ws) else
+                                          f"{MAX_LOOPS} rounds are spent: say for each topic where you searched, expert-forge accept TOPIC 0 REASON: ") + "; ".join(lacking))
     return rows + [
         ("DRAFT", bool(outs) and check(check_draft), "plan.json, expert-forge assemble, then expert-forge check-draft (skill forge-draft)"),
         ("CHECK", bool(outs) and all(holds(now.get(name)) for name in OUTPUT_CHECKS), "expert-forge check-plugin (skill forge-verify)"),
@@ -208,12 +209,17 @@ def holds(row):
     return bool(row) and not row.get("stale") and row["exit"] in (0, "UNAVAILABLE", "SKIPPED")
 
 
+def search_spent(ws):
+    return (read_json(ws.loops) if ws.loops.exists() else {}).get("SOURCES", 0) >= MAX_LOOPS
+
+
 def wanted(ws):
-    """What the forger should look for once more, until three rounds are spent: a firm source on each core topic, answers to its questions."""
-    if (read_json(ws.loops) if ws.loops.exists() else {}).get("SOURCES", 0) >= MAX_LOOPS:
-        return []
+    """What the forger should look for once more: a firm source on each core topic, answers to its questions.
+
+    After three rounds the questions rest, because the audit prints each with what is missing. A core topic without a firm source needs a reason even then.
+    """
     return ([f"{t['topic']} 0: no official, standard, changelog, book or paper source" for t in unfounded(ws) if t["priority"] == "core" and not t["accepted"]]
-            + [f"{q['topic']} {q['n']}: {q['question']}" for q in open_questions(ws) if q["priority"] == "core" and not q["accepted"]])
+            + [f"{q['topic']} {q['n']}: {q['question']}" for q in open_questions(ws) if q["priority"] == "core" and not q["accepted"] and not search_spent(ws)])
 
 
 def status(ws):

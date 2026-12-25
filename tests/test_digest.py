@@ -7,6 +7,7 @@ import re
 import shutil
 import unicodedata
 import unittest
+from unittest import mock
 
 from helper import MAP, ROOT, ForgeCase
 
@@ -1080,6 +1081,8 @@ class Merge(ForgeCase):
         for _ in range(3):
             audit.bump(self.ws, "SOURCES")
         self.assertNotIn("NEXT SOURCES", audit.status(self.ws))
+        with mock.patch.object(audit, "unfounded", return_value=[{"topic": "vacuum", "priority": "core", "accepted": ""}]):
+            self.assertIn("NEXT SOURCES: 3 rounds are spent: say for each topic where you searched, expert-forge accept TOPIC 0 REASON: vacuum 0: no official", audit.status(self.ws).replace(cli.runnable("expert-forge x", None)[:-1], "expert-forge "))
 
     def test_mark_below_a_table_covers_the_table(self):
         table = "| Setting | Value | Reason |\n|---|---|---|\n| scale factor | 0.01 | " + "word " * 25 + "|"
