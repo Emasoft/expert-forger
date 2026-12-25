@@ -1,9 +1,11 @@
 """Checks for defects that load without an error but break the plugin. The official validator covers the schema."""
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 from .convert import endings, text_of
@@ -11,26 +13,66 @@ from .core import NAME, as_list, frontmatter, tokens
 from .draft import TODO
 from .gate import find_secrets
 
-# Platform facts, read in the Claude Code documentation on 2026-12-23. Update this block and the date together.
+# Platform facts, read in the Claude Code documentation on FACTS_READ, each under the name of its page (https://code.claude.com/docs/en/<page>.md).
+# `python3 -B -m forgekit.validate FOLDER`, run in scripts/ on the saved pages, names what a page says differently. Update this block and the date together.
+FACTS_READ = "2026-12-25"
+STALE_AFTER = 90  # days
+# sub-agents
 COLORS = {"red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"}
-MODELS = re.compile(r"^(inherit|sonnet|opus|haiku|fable|claude-[\w.-]+)(\[1m\])?$")
-EVENTS = set("""SessionStart Setup UserPromptSubmit UserPromptExpansion PreToolUse PermissionRequest PermissionDenied PostToolUse
-PostToolUseFailure PostToolBatch Notification MessageDisplay SubagentStart SubagentStop TaskCreated TaskCompleted Stop StopFailure
+ALIASES = {"sonnet", "opus", "haiku", "fable"}
+MODELS = re.compile(rf"^(inherit|{'|'.join(sorted(ALIASES))}|claude-[\w.-]+)(\[1m\])?$")
+IGNORED_IN_PLUGIN_AGENTS = {"hooks", "mcpServers", "permissionMode", "initialPrompt"}
+# hooks
+EVENTS = set("""SessionStart Setup UserPromptSubmit UserPromptExpansion PreSkillShellCommand PreToolUse PermissionRequest PermissionDenied PostToolUse
+PostToolUseFailure PostToolBatch Notification MessageDisplay SubagentStart SubagentStop TaskCreated TaskCompleted Stop StopFailure Interrupt
 TeammateIdle InstructionsLoaded ConfigChange CwdChanged DirectoryAdded FileChanged WorktreeCreate WorktreeRemove PreCompact PostCompact
 PreModelSwitch PostModelSwitch Elicitation ElicitationResult SessionEnd""".split())
 HOOK_TYPES = {"command": ("command",), "http": ("url",), "mcp_tool": ("server", "tool"), "prompt": ("prompt",), "agent": ("prompt",)}  # each with the fields it needs
 PROMPT_EVENTS = set("""PermissionDenied PermissionRequest PostToolBatch PostToolUse PostToolUseFailure PreToolUse Stop SubagentStop TaskCompleted TaskCreated
 TeammateIdle UserPromptExpansion UserPromptSubmit""".split())  # events that take prompt hooks; all but PermissionRequest take agent hooks too
+# skills
 LISTING_CAP = 1536   # characters of description + when_to_use shown to the model
 MAX_LINES = 500      # recommended ceiling for SKILL.md
-IGNORED_IN_PLUGIN_AGENTS = {"hooks", "mcpServers", "permissionMode", "initialPrompt"}
-INLINE_SHELL = re.compile(r"(?m)(?:^|(?<=\s))!`[^`\n]+`|^\s*```!")
-SHELL_BLOCK = re.compile(r"(?ms)^\s*```!.*?^\s*```")
+INLINE_SHELL = re.compile(r"(?m)(?:^|(?<=\s))!`[^`\n]+`|^[ \t]*```!")
 EVERY_COMMAND = re.compile(r"^Bash(\(\s*\*?\s*\))?$|^Bash\((?:bash|sh|zsh|node|bun|deno|python3?|ruby|perl|npx|uvx|env|eval|xargs|sudo)(?::\*|\s+\*)?\)$")  # an interpreter runs any code: node -e
 # A value that a strict YAML reader takes whole: in quotes, one list or map, a block, or plain text without the signs that end it.
 SOUND_YAML = re.compile(r"""(?:"(?:[^"\\]|\\(?:[0abtnvfre "/\\N_LP]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}))*"|'(?:[^']|'')*'|\[(?:[^\[\]{}"'#]|"[^"]*"|'[^']*'|\[[^\[\]]*\])*\]|\{(?:[^\[\]{}"'#]|"[^"]*"|'[^']*')*\}|[|>][+-]?)(?:\s+\#.*)?$
     |(?:[^\s,\[\]{}#&*!|>'"%@`?:-]|[?:-](?=\S))(?:(?!:(?:\s|$)|\s\#).)*$""", re.X)
+SHOWN = 200          # characters of a command that a scan prints
 JUNK = {".DS_Store", "__pycache__", "node_modules", "Thumbs.db", ".git"}
+MARK = re.compile(r"[ \t]*(`{3,}(?=[^`]*$)|~{3,})(.*)")  # with a backtick behind it, the row is code inside a line
+SERVICE_HOMES = "ec2-user|git|jovyan|linuxbrew|mysql|node|postgres|redis|runner|ubuntu|vagrant|vscode|www-data"  # accounts of a service or an image, no person
+GRANTS = re.compile(r"\b(?:Bash|PowerShell|Monitor)\b(?:\([^)]*\))?")  # a list of allowed tools may be written with commas, spaces or lines
+PROGRAMS = set(".sh .bash .zsh .py .js .mjs .cjs .ts .rb .pl .ps1 .psm1 .bat .cmd .exe .dll .so .dylib .jar .wasm .mcpb .dxt".split())
+
+
+def drift(folder):
+    """What the saved pages of the documentation say differently from the facts above. A list that a page no longer shows the same way differs too."""
+    hooks, agents, skills = ((Path(folder) / f"{name}.md").read_text(encoding="utf-8") for name in ("hooks", "sub-agents", "skills"))
+
+    def part(pattern, text):
+        found = re.search(pattern, text)
+        return found[1] if found else ""
+
+    ticks = lambda text: set(re.findall(r"`([\w-]+)`", text))  # noqa: E731
+    table = part(r"(?m)^\| Event \| When it fires \|\n\|.*\n((?:\|.*\n)+)", hooks)
+    required = {}
+    for kinds, title in ((("command",), "Command"), (("http",), "HTTP"), (("mcp_tool",), "MCP tool"), (("prompt", "agent"), "Prompt and agent")):
+        fields = re.findall(r"(?m)^\| `(\w+)` +\| yes +\|", part(rf"(?ms)^#### {title} hook fields$(.*?)^##", hooks))
+        required.update({kind: fields for kind in kinds})
+    facts = (
+        ("events", "hooks", set(re.findall(r"(?m)^\| `(\w+)`", table)), EVENTS),
+        ("hook types", "hooks", set(re.findall(r'(?m)^\* \*\*\[[^\]]*\]\([^)]*\)\*\* \(`type: "(\w+)"`\)', hooks)), set(HOOK_TYPES)),
+        ("fields a hook needs", "hooks", {f"{kind}.{f}" for kind, fields in required.items() for f in fields}, {f"{kind}.{f}" for kind, fields in HOOK_TYPES.items() for f in fields}),
+        ("events of prompt hooks", "hooks", ticks(part(r"(?m)^Events that support all five hook types.*\n\n((?:\* .*\n)+)", hooks)) | set(re.findall(r"(?m)^`(\w+)` supports .*and `prompt` hooks", hooks)), PROMPT_EVENTS),
+        ("colors", "sub-agents", ticks(part(r"(?m)^\| `color` .*Accepts (.*)", agents)), COLORS),
+        ("model aliases", "sub-agents", ticks(part(r"(?m)^\* \*\*Model alias\*\*:(.*)", agents)), ALIASES),
+        ("fields ignored in plugin agents", "sub-agents", set(re.findall(r"(?m)^\| `(\w+)` .*Ignored for \[plugin subagents\]", agents)), IGNORED_IN_PLUGIN_AGENTS),
+        ("listing cap", "skills", {part(r"truncated at ([\d,]+) characters", skills).replace(",", "")} - {""}, {str(LISTING_CAP)}),
+        ("lines of SKILL.md", "skills", {part(r"Keep `SKILL.md` under (\d+) lines", skills)} - {""}, {str(MAX_LINES)}),
+    )
+    names = lambda found: ", ".join(sorted(found)) or "nothing"  # noqa: E731
+    return [f"{what} ({page}.md): only on the page: {names(there - here)}; only here: {names(here - there)}" for what, page, there, here in facts if there != here]
 
 
 def third_party(root):
@@ -66,6 +108,118 @@ def shipped(root, aside):
         folders[:] = [n for n in folders if n in keep]
         out += [Path(here) / n for n in keep]
     return sorted(out)
+
+
+def started(node):
+    """Every command, address, prompt and module that a configuration names."""
+    if isinstance(node, dict):
+        if isinstance(node.get("command"), str):
+            args = node["args"] if isinstance(node.get("args"), list) else []
+            yield " ".join([node["command"], *map(str, args)])
+        if node.get("type") == "mcp_tool":
+            yield f"the tool {node.get('server')}.{node.get('tool')}"
+        if node.get("type") in ("prompt", "agent"):
+            yield f"a {node['type']} hook: {node.get('prompt')}"
+        yield from (node[k] for k in ("url", "headersHelper") if isinstance(node.get(k), str))
+        if isinstance(node.get("modules"), list):  # a mod: its hooks are JavaScript
+            yield from map(str, node["modules"])
+        node = list(node.values())
+    if isinstance(node, list):
+        for value in node:
+            yield from started(value)
+
+
+def runs_code(root):
+    """Each part of a plugin that can run something on the machine of its user. Nothing here can judge them: somebody has to read them."""
+    root, out, programs = Path(root).resolve(), [], []
+
+    plain = lambda s: "".join(c for c in s if c.isprintable())  # noqa: E731 - names and texts of a stranger reach a terminal and a model
+
+    def say(place, text):
+        text = " ".join(str(text).split())
+        for _, a, b in sorted(find_secrets(text), key=lambda s: -s[1]):
+            text = text[:a] + "(a secret)" + text[b:]
+        text, more = plain(text), len(plain(text)) - SHOWN
+        out.append(f"{plain(place)}: '{text[:SHOWN]}'" + (f" and {more} characters more: read the file" if more > 0 else ""))
+
+    def inside(path):  # what a link leads to outside is the reader's own, and is not to be quoted
+        if path.resolve().is_relative_to(root):
+            return True
+        out.append(f"{plain(path.relative_to(root).as_posix())}: a link that leads out of the plugin")
+
+    def loaded(path):
+        try:
+            return json.loads(path.read_text(encoding="utf-8-sig")) if inside(path) else None  # also when only its folder is a link
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError, RecursionError):
+            out.append(f"{path.relative_to(root).as_posix()}: cannot be read, so what it starts is not known")
+
+    def names(node):
+        try:
+            return list(started(node))
+        except RecursionError:
+            return ["something nested too deep to be read here"]
+
+    configs = [root / n for n in ("hooks/hooks.json", ".mcp.json", ".lsp.json", "monitors/monitors.json", "settings.json")]
+    place = ".claude-plugin/plugin.json"
+    manifest = loaded(root / place)
+    manifest = manifest if isinstance(manifest, dict) else {}
+    for holder in (manifest, manifest.get("experimental")):  # the manifest holds such a configuration itself, or names its file
+        for key in ("hooks", "mcpServers", "lspServers", "monitors"):
+            value = holder.get(key) if isinstance(holder, dict) else None
+            for one in value if isinstance(value, list) else [value]:
+                if not isinstance(one, str):
+                    for found in names(one):
+                        say(place, found)
+                elif one.endswith(".json") and "://" not in one and "\0" not in one and (root / one).resolve().is_relative_to(root):
+                    configs.append((root / one).resolve())
+                else:
+                    say(place, one)  # a bundle or an address
+    for path in dict.fromkeys(configs):
+        for found in names(loaded(path)):
+            say(path.relative_to(root).as_posix(), found)
+
+    def markdown(place, grants, text):
+        if grants := GRANTS.findall(str(grants)):
+            say(f"{place}: approves without asking", ", ".join(grants))
+        for found in [m.group(0) for m in INLINE_SHELL.finditer(text) if "```" not in m.group(0)] + fenced(text)[1]:
+            say(f"{place}: runs on loading", found)
+
+    commands, loads = manifest.get("commands"), ["commands"]  # where the files lie that Claude Code loads as commands
+    for name, spec in commands.items() if isinstance(commands, dict) else ():
+        if isinstance(spec, dict):
+            markdown(f"{place}: command {name}", spec.get("allowedTools"), str(spec.get("content", "")))
+            loads.append(spec.get("source"))
+    loads += commands if isinstance(commands, list) else [commands]
+    loads = [Path(one).as_posix() for one in loads if isinstance(one, str)]  # without "./" and the last slash
+    for path in shipped(root, {".git", *(ignored(root) or ())}):
+        rel = path.relative_to(root).as_posix()
+        if path.is_symlink() and path.is_dir() and inside(path):  # Claude Code follows it, this walk does not
+            out.append(f"{plain(rel)}: a link to another folder of the plugin, whose files are loaded under this name too")
+        if not path.is_file() or path.is_symlink() and not inside(path):
+            continue
+        try:
+            with path.open("rb") as fh:
+                first = fh.read(2)
+            if path.name == "SKILL.md" or path.suffix.lower() == ".md" and any(one == "." or rel == one or rel.startswith(f"{one}/") for one in loads):  # a reference beside them is only read
+                text = path.read_text(encoding="utf-8-sig", errors="replace")
+                fields, head = frontmatter(text)[0], re.match(r"---\n(.*?)\n---", text.replace("\r\n", "\n"), re.S)
+                markdown(rel, fields.get("allowed-tools", ""), text)
+                if "hooks" in fields:
+                    say(f"{rel}: hooks of its frontmatter", fields["hooks"])
+                for key in ("hooks", "allowed-tools"):  # YAML that our reader does not follow, such as a map in braces
+                    if head and key not in fields and re.search(rf"""(?m)(?:^[ \t]*|[{{,][ \t]*)["']?{key}["']?[ \t]*:""", head[1]):
+                        out.append(f"{plain(rel)}: names '{key}' in a way that is not read here")
+        except OSError:
+            out.append(f"{rel}: cannot be read")
+            continue
+        if first == b"#!" or rel.startswith("bin/") or path.suffix.lower() in PROGRAMS or not path.suffix and first in (b"MZ", b"\x7fE", b"\xcf\xfa", b"\xca\xfe"):
+            programs.append(rel)
+    if programs:
+        more = f" and {len(programs) - 20} more" if len(programs) > 20 else ""
+        say(f"{len(programs)} files that are programs or scripts", ", ".join(programs[:20]) + more)
+    return list(dict.fromkeys(out))  # two events that start the same command are one thing to read
 
 
 class Report:
@@ -104,11 +258,55 @@ def official(root):
     return r.returncode, "; ".join(wrong[:5]) or ("valid" if r.returncode == 0 else " ".join(said.split())[-300:])
 
 
-def names_in(text, word):
-    """Names written as code right next to the word skill or agent, outside code blocks."""
-    text = re.sub(r"(?ms)^\s*(`{3,}|~{3,}).*?^\s*\1`*\s*$", "", text)
-    found = re.findall(rf"(?i)\b{word}s?\s+`([a-z0-9][\w:-]*)`|`([a-z0-9][\w:-]*)`\s+{word}\b", text)
-    return {a or b for a, b in found}
+def fenced(text):
+    """(the text without its code blocks, the blocks that run when the text is loaded). One pass over the lines: a pattern searched to the end again from every block that nobody closed.
+
+    A block that is never closed counts as text, so nothing below it goes unread. One that would run is given all the same.
+    """
+    lines, out, runs, at = text.split("\n"), [], [], 0
+    marks = [MARK.match(line) for line in lines]
+    closers = {}  # {row of signs: the lines that hold nothing else, the nearest last}: these can close a block that a row of the same signs and no more of them opened
+    for n in range(len(lines) - 1, -1, -1):
+        if marks[n] and not marks[n][2].strip():
+            closers.setdefault(marks[n][1], []).append(n)
+    while at < len(lines):
+        m, end = marks[at], None
+        if m:
+            for row, wait in closers.items():
+                while wait and wait[-1] <= at:
+                    wait.pop()
+                if wait and row.startswith(m[1]) and (end is None or wait[-1] < end):
+                    end = wait[-1]
+            if m[1] == "```" and m[2].startswith("!"):
+                runs.append("\n".join(lines[at:(at + 40 if end is None else end + 1)]))
+        if end is None:
+            out.append(lines[at])
+        at = at + 1 if end is None else end + 1
+    return "\n".join(out), runs
+
+
+def outside_code(text):
+    """The text without its code blocks and code spans. A span ends at the next row of as many signs; each row is looked at once, so a long row costs nothing."""
+    out = []
+    for line in fenced(text)[0].split("\n"):
+        rows, later, ends, at = [m.span() for m in re.finditer("`+", line)], {}, {}, 0
+        for a, b in reversed(rows):
+            ends[a], later[b - a] = later.get(b - a), b
+        for a, _ in rows:
+            if a >= at and ends[a]:
+                out.append(line[at:a])
+                at = ends[a]
+        out += [line[at:], "\n"]
+    return "".join(out[:-1])
+
+
+def names_in(text, word, lone=True):
+    """Names written as code right next to the word skill or agent, outside code blocks.
+
+    Without `lone`, a single word before it does not count: "the `walwriter` agent" speaks of a program, not of an agent of this plugin.
+    """
+    found = re.findall(rf"(?i)\b{word}s?\s+`([a-z0-9][\w:-]*)`|`([a-z0-9][\w:-]*)`\s+{word}\b", fenced(text)[0])
+    return {a or b for a, b in found if a or lone or re.search("[-:]", b)}
 
 
 def loose_yaml(text):
@@ -119,13 +317,17 @@ def loose_yaml(text):
 
 
 def check_common(rep, path, text, fields):
-    if re.search(rf"(?m)^{TODO}\b", text):
+    if re.search(rf"(?m)^{TODO}\b", text) or re.search(rf"\b{TODO}\b", outside_code(text)):  # at the head of a line also in code, elsewhere not where code speaks of it
         rep.error(path, f"{TODO} parts are not written")
-    if INLINE_SHELL.search(text) and "shell-injection: intended" not in text:
-        m = INLINE_SHELL.search(text)
-        rep.error(path, f"runs a shell command when loaded: {m.group(0).strip()[:60]} (escape the example, or note 'shell-injection: intended')")
+    m = INLINE_SHELL.search(text)
+    if m:  # only a field of the frontmatter declares it: a phrase in the text could be quoted, or planted
+        said = f"runs a shell command when loaded: {m.group(0).strip()[:60]}"
+        if fields.get("shell-injection") == "intended":
+            rep.warn(path, f"{said} (declared intended; read it)")
+        else:
+            rep.error(path, f"{said} (escape the example, or declare 'shell-injection: intended' in the frontmatter)")
     named = "".join(f"|{re.escape(n)}\\b" for n in as_list(fields.get("arguments")))
-    for run in [m.group(0) for m in INLINE_SHELL.finditer(text)] + SHELL_BLOCK.findall(text):
+    for run in [m.group(0) for m in INLINE_SHELL.finditer(text)] + fenced(text)[1]:
         if re.search(rf"(?<!\\)\$(?:\d|\{{?ARGUMENTS{named})", run):  # also where the command itself is intended: a quote in the argument ends any quoting
             rep.error(path, f"pastes an argument into a shell command that runs before anybody can look at it: {' '.join(run.split())[:80]}. Let Claude run it with the Bash tool")
             break
@@ -133,7 +335,8 @@ def check_common(rep, path, text, fields):
         rep.warn(path, "allowed-tools approves every shell command in advance, or an interpreter that runs any code; name the command or the script, as in Bash(git status:*)")
     for key in loose_yaml(text):
         rep.warn(path, f"a strict YAML reader refuses or cuts the value of '{key}'; put it in quotes")
-    if re.search(r"^[|>]", fields.get("description", "")):
+    head = re.match(r"---\n(.*?)\n---", text, re.S)  # the raw line: frontmatter() takes the sign away
+    if head and re.search(r"(?m)^description:[ \t]*[|>]", head[1]):
         rep.warn(path, "description uses a block scalar; write it on one line")
 
 
@@ -193,7 +396,7 @@ def check_skills(rep, skills):
             phrases.setdefault(q.lower(), []).append(name)
         if body.count("\n") > MAX_LINES:
             rep.warn(path, f"{body.count(chr(10))} lines; keep SKILL.md under {MAX_LINES} and move detail to references")
-        outside = re.sub(r"(?ms)^\s*(`{3,}|~{3,}).*?^\s*\1`*\s*$", "", body)
+        outside = fenced(body)[0]
         for ref in set(re.findall(r"(?<![\w/])((?:references|examples|scripts|assets)/[\w./-]+\.\w+)", outside)):
             if not (path.parent / ref).exists():
                 rep.warn(path, f"names {ref}, which does not exist")
@@ -213,8 +416,8 @@ def check_commands(rep, root):
         check_common(rep, path, text, f)
         if not f.get("description"):
             rep.warn(path, "description is missing")
-        used = {int(n) for n in re.findall(r"(?<!\\)\$(\d)\b", body)}
-        if used and 0 not in used and "$ARGUMENTS" not in body:
+        later = re.search(r"(?<!\\)\$[1-9]\b", outside_code(body))  # in code it is mostly a field of awk or of a shell script
+        if later and not re.search(r"(?<!\\)\$0\b", body) and "$ARGUMENTS" not in body:
             rep.error(path, "arguments are 0-based: $0 is the first one, and this command never reads it")
 
 
@@ -222,7 +425,6 @@ def check_hooks(rep, root):
     path = root / "hooks/hooks.json"
     if not path.exists():
         return
-    import json
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as e:
@@ -258,8 +460,8 @@ def check_hook(rep, root, path, event, hook):
             rep.error(path, f"{event}: a {kind} hook needs a text '{field}'")
     if kind in ("prompt", "agent") and event in EVENTS and (event not in PROMPT_EVENTS or kind == "agent" and event == "PermissionRequest"):
         rep.warn(path, f"{event} takes no {kind} hook")
-    if kind == "http" and event in ("SessionStart", "Setup"):
-        rep.warn(path, f"{event} takes no http hook")
+    if kind == "http" and event in ("SessionStart", "Setup") or kind == "mcp_tool" and event == "Setup":
+        rep.warn(path, f"{event} takes no {kind} hook")
     if limit is not None and (isinstance(limit, bool) or not isinstance(limit, (int, float)) or limit <= 0):
         rep.error(path, f"{event}: timeout must be a number of seconds above 0")
     args = hook.get("args", [])
@@ -300,7 +502,7 @@ def validate(root, strict=False, run_official=True):
     for path in [*agents.values(), *skills.values(), *sorted((root / "commands").rglob("*.md"))]:
         body = path.read_text(encoding="utf-8", errors="replace")
         for word, have in (("skill", skills), ("agent", agents)):
-            for n in names_in(body, word):
+            for n in names_in(body, word, lone=False):
                 if ":" in n and n.split(":")[0] != root.name and n.split(":")[0] not in body.split("name:")[0]:
                     continue
                 if n.split(":")[-1] not in skills and n.split(":")[-1] not in agents:
@@ -327,7 +529,7 @@ def validate(root, strict=False, run_official=True):
                 rep.warn(path, lack)
             for rule, a, _ in find_secrets(text):
                 rep.error(path, f"line {text.count(chr(10), 0, a) + 1}: possible secret ({rule})")
-            if re.search(r"/(Users|home)/(?!(me|user|username|name|you|dev|alice)\b)[a-z][\w.-]+/", text):
+            if re.search(rf"/(Users|home)/(?!(me|user|username|name|you|dev|alice)\b)(?!(?:{SERVICE_HOMES})/)[a-z][\w.-]+/", text):
                 rep.warn(path, "holds a home-folder path of a real machine")
             if any(names_folder(text, folder) for folder in local):
                 rep.error(path, "holds the folder of the forger or of this plugin as it is on this machine; write ${CLAUDE_PLUGIN_ROOT}, which Claude Code fills in on loading")
@@ -345,4 +547,12 @@ def validate(root, strict=False, run_official=True):
     lines += ["not looked at, because it holds a run of the forger: forge"] * bool(run)
     lines += [f"not searched for secrets, because they are no text: {endings(mute)}"] * bool(mute)
     lines += ["git gave no answer, so what it ignores was searched too"] * (unseen is None)
+    age = (date.today() - date.fromisoformat(FACTS_READ)).days
+    lines.append(f"platform facts of Claude Code: read {FACTS_READ}, {age} days ago" + f", more than {STALE_AFTER}: they may be out of date" * (age > STALE_AFTER))
     return "\n".join(lines), ok
+
+
+if __name__ == "__main__":  # for the maintainer of the forger: see the head of the platform facts
+    differences = drift(sys.argv[1])
+    print("\n".join(differences) or f"no difference from the facts of {FACTS_READ}")
+    sys.exit(1 if differences else 0)

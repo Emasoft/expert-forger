@@ -9,12 +9,12 @@ from pathlib import Path
 
 from .core import ForgeError, foreign, opening, output, plugin_name, read_json, read_jsonl, read_map, write_json, write_text  # noqa: F401 - cli asks here for `output`
 from .digest import OUT, across, check_atoms, check_merge, compared, firm_ids, halves, high_drops, no_news, open_questions, over_ceiling, pending, settled_across, standing, to_confirm, unconfirmed, unfounded, unpacked
-from .draft import beside_the_run, check_draft, check_overlap, copied_runs, restricted
+from .draft import beside_the_run, check_draft, check_overlap, copied_runs, public, restricted
 from .exam import field_gaps, field_rows, no_field, report as exam_report, ship_cases
 from .gate import steering
 from .sources import UNKNOWN
 from .state import HANDED_OUT, checked, is_made, log_check, results, stamp
-from .validate import official, validate
+from .validate import official, runs_code, validate
 
 MAX_LOOPS = 3
 SEVERITY = ("critical", "high", "medium", "low", "info")
@@ -71,8 +71,11 @@ def scan(target):
     for f in sorted(found, key=lambda f: SEVERITY.index(f["severity"]) if f["severity"] in SEVERITY else len(SEVERITY)):
         place = f"skills/{f['skill']}/{f.get('file_path') or ''}" + (f":{f['line_number']}" if f.get("line_number") else "")
         lines.append(f"{f['severity'].upper()} {place}: {f.get('title') or f.get('rule_id')}" + (f", at '{' '.join(str(f['snippet']).split())[:200]}'" if f.get("snippet") else "") + f". Remedy: {f.get('remediation') or 'none given'}")
-    ok = ok and said in NO_FAULT and code in NO_FAULT
-    silent = [f"the official validator gave no result: {why}"] * (not isinstance(said, int)) + [f"the skill scanner gave no result: {detail}"] * (code not in (0, 1))
+    runs = runs_code(plugin)
+    lines += [f"can run: {x}" for x in runs]
+    ok = ok and not runs and said in NO_FAULT and code in NO_FAULT
+    silent = [f"{len(runs)} part{'s' * (len(runs) != 1)} can run code, which no check here judges: read each"] * bool(runs)
+    silent += [f"the official validator gave no result: {why}"] * (not isinstance(said, int)) + [f"the skill scanner gave no result: {detail}"] * (code not in (0, 1))
     lines.append(", and ".join(["PASSED" if ok else "NOT PASSED", *silent]))
     return "\n".join(lines), ok
 
@@ -324,6 +327,9 @@ def audit(ws, plugin):
     accepted = {r["topic"]: r["reason"] for r in read_jsonl(ws.root / "accepted.jsonl") if r["n"] == 0}
     gaps += [f"- Topic without a firm source, community knowledge only: {t['title']} ({t['priority']})" for t in unfounded(ws)]
     gaps += [f"- The search for official confirmation of {t['title']} was given up: {accepted[t['topic']]}" for t in topics if t["topic"] in accepted]
+    verdicts = Counter(v for t in topics for v, *_ in compared(ws, t["topic"]).values())
+    if verdicts:
+        gaps.append("- Community statements that the merge compared with firm ones: " + ", ".join(f"{n} {v}" for v, n in sorted(verdicts.items())))
     unsettled = to_confirm(ws)
     gaps += [f"- No official page confirms {unsettled[t['topic']]} high-value statements on {t['title']}, and nobody has said why." for t in topics if t["topic"] in unsettled]
     texts = {a["id"]: f'"{a["text"]}"' for a in atoms}  # an id means nothing to the reader of the audit
@@ -334,7 +340,7 @@ def audit(ws, plugin):
     gaps += [f"- Question {'answered in part' if q['part'] else 'without an answer'} ({q['priority']}): {q['question']} Missing: {q['missing']}" + (f" Accepted: {q['accepted']}" if q["accepted"] else "") for q in open_questions(ws)]
     gaps += [f"- File not used ({r['status']}): {r['file']}: {'; '.join(r['notes'])}" for r in report if r["status"] != "read"]
     gaps += [f"- How a file was read: {r['file']}: {'; '.join(r['notes'])}" for r in report if r["status"] == "read" and r["notes"]]
-    gaps += [f"- Source skipped: {r['origin'] if r['origin'].startswith('http') else 'local file'}: {r['skip']}" for r in src if r.get("skip")]
+    gaps += [f"- Source skipped: {public(r['origin']) if r['origin'].startswith('http') else 'local file'}: {r['skip']}" for r in src if r.get("skip")]
     gaps += [f"- Left out of {r['title']}: {'; '.join(out[:20])}" + (f"; and {len(out) - 20} more" if len(out) > 20 else "") for r in src for out in [[x for x in r.get("left_out", []) if not x.endswith("made by a tool")]] if out]
     gaps += [f"- Out of scope by choice: {r['pattern']}: {r['reason']}" for r in read_jsonl(ws.scope)]
     gaps += unchecked(now, EXPECTED)

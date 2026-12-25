@@ -1997,9 +1997,9 @@ class Platform(ForgeCase):
             self.assertTrue(ok, text + said)
 
     def test_an_injected_command_without_arguments_may_be_intended(self):
-        text, ok = self.plugin({"commands/c.md": "---\ndescription: x\nallowed-tools: Bash(git status:*), Bash(git show *)\n---\nshell-injection: intended\n\nState: !`git status` costs $5\n\n"
-                                "Show $0 with the Bash tool, as `git show` does. Not so: `git show $0`"})
-        self.assertTrue(ok, text)
+        text = self.plugin({"commands/c.md": "---\ndescription: x\nshell-injection: intended\nallowed-tools: Bash(git status:*), Bash(git show *)\n---\nState: !`git status` costs $5\n\n"
+                            "Show $0 with the Bash tool, as `git show` does. Not so: `git show $0`"})[0]
+        self.assertIn("errors 0, warnings 1", text)
 
     def test_every_text_file_is_searched_for_secrets(self):
         """Only some endings were read, so a key in an .env file or in a script without ending passed (TRDD-R3O3QTOX)."""

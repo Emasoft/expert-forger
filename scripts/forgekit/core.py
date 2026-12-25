@@ -393,10 +393,10 @@ def frontmatter(text):
         return {}, text
     fields, key = {}, None
     for line in lines[1:end]:
-        m = re.match(r"^([A-Za-z_][\w-]*):\s*(.*)$", line)
+        m = re.match(r"""(["']?)([A-Za-z_][\w-]*)\1[ \t]*:\s*(.*)$""", line)  # YAML takes a key in quotes and a space before the colon too
         if m:
-            key = m.group(1)
-            fields[key] = m.group(2).strip()
+            key = m.group(2)
+            fields[key] = m.group(3).strip()
         elif key and line.strip():
             sep = "\n" if line.lstrip().startswith("- ") else " "
             fields[key] = (fields[key] + sep + line.strip()).strip()
