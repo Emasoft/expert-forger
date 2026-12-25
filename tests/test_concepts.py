@@ -1,6 +1,8 @@
 """Picking skills by what they are about (TRDD-YN8IX5RQ)."""
+import contextlib
 import hashlib
 import http.server
+import io
 import json
 import os
 import threading
@@ -89,7 +91,11 @@ class Search(ForgeCase):
 
     def test_several_questions_get_short_lists(self):
         """A model reads the whole answer: 25 skills for each topic of a map would be hundreds of lines."""
-        self.assertEqual([concepts.room(n) for n in (1, 2, 8, 14, 25)], [25, 20, 5, 3, 3])
+        self.assertEqual([concepts.room(n) for n in (1, 2, 8, 10, 11, 25)], [25, 20, 5, 4, 3, 3])
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said), self.assertRaises(SystemExit):
+            cli.main(["discover-local", "--help"])
+        self.assertIn("and 3 from 11 on", " ".join(said.getvalue().split()))
         self.ready()
         self.skill("skills/one", "one")
         with mock.patch.object(concepts, "work", side_effect=lambda texts, queries, top: [{"query": [], "hits": []}] * len(queries)) as work:
