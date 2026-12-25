@@ -262,7 +262,7 @@ def clean(text, trusted=False, markdown=True):
                 continue
             note(rule, "withheld", whole[max(0, m.start() - 60):])
             # The lines that open or close a code block stay, or everything after them would change its meaning.
-            parts[i] = "\n".join([f"[passage withheld by the security gate: {rule}]", *(l for l in part.split("\n") if FENCE.match(l))])
+            parts[i] = "\n".join([f"[passage withheld by the security gate: {rule}]", *(line for line in part.split("\n") if FENCE.match(line))])
             break
         else:
             for rule, pat in FLAGGED.items():

@@ -12,6 +12,7 @@ from unittest import mock
 
 from helper import ForgeCase
 
+# isort: split
 from forgekit import cli, concepts, sources
 from forgekit.core import ForgeError, write_json, write_text
 

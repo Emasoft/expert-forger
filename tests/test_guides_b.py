@@ -5,6 +5,7 @@ import unittest
 
 from helper import ROOT
 
+# isort: split
 from forgekit import validate
 from forgekit.core import frontmatter
 

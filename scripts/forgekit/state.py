@@ -9,7 +9,15 @@ import re
 import time
 from pathlib import Path
 
-from .core import ForgeError, append_jsonl, output, read_json, read_jsonl, short_hash, write_json
+from .core import (
+    ForgeError,
+    append_jsonl,
+    output,
+    read_json,
+    read_jsonl,
+    short_hash,
+    write_json,
+)
 
 FOR_PEOPLE = ("README.md", "evals")  # parts of a plugin that its expert never reads
 HANDED_OUT = {"exam-score": "EXAM", "exam-practice": "PRACTICE"}  # results about the plugin as it was when the cases were handed out, not when the result came in

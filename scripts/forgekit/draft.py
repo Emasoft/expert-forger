@@ -5,8 +5,39 @@ from collections import Counter, defaultdict
 from urllib.parse import unquote, urlsplit, urlunsplit
 
 from .convert import endings, text_of
-from .core import (ALONE, ANSWER, NAME, NUMBER, RUN, ForgeError, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, runs, short_hash, terms, weight, write_json, write_text)
-from .digest import CITE, IDENTIFIER, firm_ids, in_corpus, open_questions, paragraphs, standing, unconfirmed, unfounded_numbers, versions_of
+from .core import (
+    ALONE,
+    ANSWER,
+    NAME,
+    NUMBER,
+    RUN,
+    ForgeError,
+    frontmatter,
+    norm,
+    odd_lines,
+    read_json,
+    read_jsonl,
+    read_map,
+    review_verdicts,
+    runs,
+    short_hash,
+    terms,
+    weight,
+    write_json,
+    write_text,
+)
+from .digest import (
+    CITE,
+    IDENTIFIER,
+    firm_ids,
+    in_corpus,
+    open_questions,
+    paragraphs,
+    standing,
+    unconfirmed,
+    unfounded_numbers,
+    versions_of,
+)
 from .licence import exceptions
 from .state import made
 
@@ -361,7 +392,7 @@ def cited(text):
 
 def unwritten(text, skeleton):
     """The parts that the skeleton asks for and in which nothing stands. Whoever deletes the open line instead of writing would pass every check of the blocks."""
-    heads = {l for l in skeleton.split("\n") if re.match(r"#{1,6} ", l)}
+    heads = {row for row in skeleton.split("\n") if re.match(r"#{1,6} ", row)}
 
     def parts(whole):
         part, out = "", {"": []}
@@ -375,7 +406,7 @@ def unwritten(text, skeleton):
 
     given = parts(text)
     return [part.lstrip("# ") or "the opening" for part, lines in parts(skeleton).items()
-            if any(TODO in l for l in lines) and not re.search(r"\w", re.sub(r"(?s)<!--.*?-->", "", "\n".join(given.get(part, []))))]
+            if any(TODO in row for row in lines) and not re.search(r"\w", re.sub(r"(?s)<!--.*?-->", "", "\n".join(given.get(part, []))))]
 
 
 def draft_blocks(text, skeleton):
@@ -394,7 +425,7 @@ def draft_blocks(text, skeleton):
                 section = head.lstrip("# ").strip() if head.startswith(("# ", "## ")) else section
                 added += [head] * (head not in given)
             body = "\n".join(lines).strip()
-            if body and body != KNOWLEDGE and (TODO in body or not all(l in given for l in lines if l.strip())):
+            if body and body != KNOWLEDGE and (TODO in body or not all(line in given for line in lines if line.strip())):
                 yield section, "\n".join([*added, body])
                 added = []
     if added:
@@ -447,7 +478,7 @@ def check_draft(ws):
         if not path.exists():
             raise ForgeError(f"{path} not found; run expert-forge assemble first")
         text = path.read_text(encoding="utf-8")
-        gone = [l for l in skeleton.split("\n") if l.strip() and TODO not in l and l not in text.split("\n")]
+        gone = [line for line in skeleton.split("\n") if line.strip() and TODO not in line and line not in text.split("\n")]
         if gone:
             problems.append(f"draft/{rel}: the plan or the map changed, or a generated line was edited; put back: {' // '.join(gone[:4])}")
         for section, body in draft_blocks(text, skeleton):

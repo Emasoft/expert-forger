@@ -10,6 +10,7 @@ from unittest import mock
 
 from helper import ForgeCase, make_pdf, make_zip
 
+# isort: split
 from forgekit import convert, gate, ingest, sources
 from forgekit.core import ForgeError, read_jsonl, tokens, write_text
 

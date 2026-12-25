@@ -7,7 +7,6 @@ import unittest.mock
 from pathlib import Path
 
 import test_output
-
 from forgekit import exam
 from forgekit.core import write_text
 

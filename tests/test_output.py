@@ -13,8 +13,29 @@ from pathlib import Path
 
 from helper import ROOT, ForgeCase
 
-from forgekit import audit, cli, convert, digest, draft, exam, practice, sources, state, validate
-from forgekit.core import ForgeError, append_jsonl, frontmatter, norm, read_json, read_jsonl, write_json, write_text
+# isort: split
+from forgekit import (
+    audit,
+    cli,
+    convert,
+    digest,
+    draft,
+    exam,
+    practice,
+    sources,
+    state,
+    validate,
+)
+from forgekit.core import (
+    ForgeError,
+    append_jsonl,
+    frontmatter,
+    norm,
+    read_json,
+    read_jsonl,
+    write_json,
+    write_text,
+)
 from forgekit.state import log_check
 
 BOOK = ("# Vacuum\n\nDead rows accumulate quietly until the visibility map is stale and every index scan has to visit the heap again, "
@@ -54,7 +75,7 @@ class Built(ForgeCase):
         for f in (self.ws.root / "draft/agents/pg-expert.md", self.ws.root / "draft/skills/tune-vacuum/SKILL.md"):
             text = self.blank.setdefault(f, f.read_text())
             head, sep, tail = text.partition("## " + draft.RULES)
-            fill = lambda part, new: "\n".join(new if draft.TODO in l else l for l in part.split("\n"))  # noqa: E731
+            fill = lambda part, new: "\n".join(new if draft.TODO in row else row for row in part.split("\n"))  # noqa: E731
             write_text(f, fill(head, line) + sep + fill(tail, rule or f"- On busy tables use a scale factor of 0.01. <!-- a:{self.atom} -->"))
         draft.assemble(self.ws, False)
         return draft.check_draft(self.ws)

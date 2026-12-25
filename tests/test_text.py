@@ -6,9 +6,10 @@ import re
 import time
 import unittest
 
-import test_output
 from helper import ForgeCase
 
+# isort: split
+import test_output
 from forgekit import cli, digest, draft
 from forgekit.core import read_jsonl, write_json, write_jsonl, write_text
 
@@ -19,7 +20,7 @@ class WrittenAgent(test_output.Built):
         write_json(self.ws.plan, {**self.plan, "skills": [], "agent_topics": ["vacuum"]})
         draft.assemble(self.ws, False)
         mine = self.ws.root / "draft/agents/pg-expert.md"
-        write_text(mine, "\n".join("You are a PostgreSQL expert. <!-- method -->" if draft.TODO in l else l for l in mine.read_text().split("\n")))
+        write_text(mine, "\n".join("You are a PostgreSQL expert. <!-- method -->" if draft.TODO in line else line for line in mine.read_text().split("\n")))
         draft.assemble(self.ws, False)
         write_text(self.ws.merged / "vacuum.md", f"# Vacuum tuning\n\nWatch it after the change to 0.01. <!-- a:{self.atom} -->\n")
         out = draft.assemble(self.ws, False)
@@ -127,8 +128,8 @@ class Packets(ForgeCase):
         self.assertTrue(self.read_twice()[1])
         digest.topic_packets(self.ws, 18000)
         lines = (self.ws.topics / "vacuum.md").read_text().splitlines()
-        self.assertEqual([l for l in lines if l.startswith("## ")], ["## Atoms", "## Possible conflicts", "## Community statement: firm statements on the same matter"])
-        rows = [l for l in lines if re.match(r"\[a[0-9a-f]{8}\]", l)]
+        self.assertEqual([line for line in lines if line.startswith("## ")], ["## Atoms", "## Possible conflicts", "## Community statement: firm statements on the same matter"])
+        rows = [line for line in lines if re.match(r"\[a[0-9a-f]{8}\]", line)]
         self.assertEqual(len(rows), 1, rows)
         self.assertIn("⏎     none found", rows[0], "the line breaks and indents of code can still be told")
 

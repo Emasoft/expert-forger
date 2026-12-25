@@ -6,10 +6,17 @@ Their graders are patterns, so they cost no judge and give the same verdict ever
 import re
 import shlex
 from collections import Counter, defaultdict
-from pathlib import Path
 
 from . import digest
-from .core import NAME, ForgeError, length, named, read_json, read_jsonl, read_map, write_json, write_text
+from .core import (
+    NAME,
+    ForgeError,
+    length,
+    named,
+    read_json,
+    read_jsonl,
+    write_text,
+)
 from .draft import load_plan
 from .exam import bind, check_cases, refuse_evals, remove_cases
 from .state import stamp

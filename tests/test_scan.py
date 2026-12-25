@@ -6,6 +6,7 @@ import unittest.mock
 
 from helper import ForgeCase
 
+# isort: split
 from forgekit import audit, validate
 from forgekit.core import write_text
 

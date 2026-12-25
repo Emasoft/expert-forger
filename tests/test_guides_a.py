@@ -152,7 +152,7 @@ class Tmux(unittest.TestCase):
                             # Exit 0 keeps stderr in the debug log, so the user is told with systemMessage
                             self.assertIn("no notification sent", json.loads(r.stdout)["systemMessage"])
                         else:
-                            self.assertIn(f"|team-leader|-l|", sent[0])
+                            self.assertIn("|team-leader|-l|", sent[0])
                             self.assertIn(f"Agent {name} ", sent[0])
                         for line in sent:
                             self.assertTrue(line.endswith("|Enter|") or "|-l|" in line, line)

@@ -760,13 +760,13 @@ def from_ipynb(text):
 
 
 def from_subtitles(text):
-    lines = [l.strip() for l in text.splitlines()]
+    lines = [line.strip() for line in text.splitlines()]
     keep, last = [], None
-    for l in lines:
-        l = re.sub(r"<[^<>]+>", "", l)
-        if l and "-->" not in l and not l.isdigit() and l != "WEBVTT" and l != last:
-            keep.append(l)
-            last = l
+    for line in lines:
+        line = re.sub(r"<[^<>]+>", "", line)
+        if line and "-->" not in line and not line.isdigit() and line != "WEBVTT" and line != last:
+            keep.append(line)
+            last = line
     return " ".join(keep)
 
 
@@ -957,7 +957,7 @@ def drop_outer_lines(pages, titles, removed, first=True):
     split = [p.split("\n") for p in pages]
 
     def edges(lines):
-        filled = [i for i, l in enumerate(lines) if l.strip()]
+        filled = [i for i, row in enumerate(lines) if row.strip()]
         return set(filled[:2] + filled[-2:])
 
     def key(line):
@@ -1001,7 +1001,7 @@ def drop_outer_lines(pages, titles, removed, first=True):
         gone = {i for i in keys[n] if running(i)}
         if removed is not None:
             removed.update("page number" if keys[n][i] == "#" else re.sub(r"\d+", "#", " ".join(lines[i].lower().split())) for i in gone)
-        out.append("\n".join(l for i, l in enumerate(lines) if i not in gone))
+        out.append("\n".join(row for i, row in enumerate(lines) if i not in gone))
     return out
 
 def bookmarks(path):
@@ -1061,9 +1061,9 @@ CONTENTS = re.compile(r"(?i)^(?:table of )?(?:contents|contenido|sommaire|sommar
 
 def is_contents(page):
     """A page of the table of contents names chapters but starts none: text behind it would stand under the last one it names."""
-    lines = [l.strip() for l in page.split("\n") if l.strip()]
-    named = sum(bool(re.match(rf"(?:{PART}|{CHAPTER_WORD})\b", l)) and len(l.split()) < 14 for l in lines)
-    return any(CONTENTS.match(l) for l in lines[:2]) or named >= 3 and sum(len(l.split()) for l in lines) < 60 * named
+    lines = [line.strip() for line in page.split("\n") if line.strip()]
+    named = sum(bool(re.match(rf"(?:{PART}|{CHAPTER_WORD})\b", line)) and len(line.split()) < 14 for line in lines)
+    return any(CONTENTS.match(line) for line in lines[:2]) or named >= 3 and sum(len(line.split()) for line in lines) < 60 * named
 
 
 def is_name(line):

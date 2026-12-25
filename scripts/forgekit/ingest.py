@@ -6,7 +6,17 @@ import zlib
 from pathlib import Path
 
 from .convert import Passing, Unreadable, convert, endings, fingerprint
-from .core import ForgeError, append_jsonl, short_hash, norm, read_jsonl, runs, tokens, write_jsonl, write_text
+from .core import (
+    ForgeError,
+    append_jsonl,
+    norm,
+    read_jsonl,
+    runs,
+    short_hash,
+    tokens,
+    write_jsonl,
+    write_text,
+)
 from .gate import clean
 from .licence import IMAGES, rule_for
 from .state import stamp

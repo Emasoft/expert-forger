@@ -6,8 +6,35 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 
-from .core import (ALONE, ANSWER, NAME, NUMBER, SMALL, ForgeError, append_jsonl, content_words, length, short_hash, longest_run, measures, norm, numbers, read_json, read_jsonl,
-                   odd_lines, read_map, review_verdicts, terms, tokens, unproven, unspaced, weight, write_json, write_jsonl, write_text)
+from .core import (
+    ALONE,
+    ANSWER,
+    NAME,
+    NUMBER,
+    SMALL,
+    ForgeError,
+    append_jsonl,
+    content_words,
+    length,
+    longest_run,
+    measures,
+    norm,
+    numbers,
+    odd_lines,
+    read_json,
+    read_jsonl,
+    read_map,
+    review_verdicts,
+    short_hash,
+    terms,
+    tokens,
+    unproven,
+    unspaced,
+    weight,
+    write_json,
+    write_jsonl,
+    write_text,
+)
 from .sources import RANK
 from .state import stamp
 

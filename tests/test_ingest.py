@@ -16,8 +16,17 @@ from unittest import mock
 
 from helper import ForgeCase, make_pdf, make_zip
 
+# isort: split
 from forgekit import audit, convert, digest, draft, gate, ingest, licence, sources
-from forgekit.core import ForgeError, Workspace, read_jsonl, tokens, write_jsonl, write_text
+from forgekit.core import (
+    ForgeError,
+    Workspace,
+    read_jsonl,
+    tokens,
+    write_jsonl,
+    write_text,
+)
+
 GUIDE = """# Setup
 
 Run the installer.
@@ -711,7 +720,10 @@ class WordFiles(ForgeCase):
         level = '<w:lvl w:ilvl="{}"><w:start w:val="{}"/><w:numFmt w:val="{}"/></w:lvl>'.format
         numbering = f'<w:abstractNum w:abstractNumId="9">{level(0, 3, "decimal")}{level(1, 1, "lowerLetter")}</w:abstractNum><w:abstractNum w:abstractNumId="8">{level(0, 1, "bullet")}</w:abstractNum>' + "".join(
             f'<w:num w:numId="{n}"><w:abstractNumId w:val="{a}"/></w:num>' for n, a in ((1, 9), (2, 8)))
-        item = lambda text, n, depth=0: self.p(text, f'<w:numPr><w:ilvl w:val="{depth}"/><w:numId w:val="{n}"/></w:numPr>')
+
+        def item(text, n, depth=0):
+            return self.p(text, f'<w:numPr><w:ilvl w:val="{depth}"/><w:numId w:val="{n}"/></w:numPr>')
+
         self.assertEqual(self.read(item("a", 1) + item("b", 1, 1) + item("c", 1, 1) + item("d", 1) + item("e", 1, 1) + self.p("text") + item("f", 1) + item("g", 2) + item("h", 0), numbering=numbering),
                          "3. a\n  a. b\n  b. c\n4. d\n  a. e\n\ntext\n\n5. f\n- g\n\nh")
 
@@ -729,7 +741,10 @@ class WordFiles(ForgeCase):
         level = '<w:lvl w:ilvl="{}"><w:start w:val="1"/><w:numFmt w:val="{}"/><w:lvlText w:val="{}"/></w:lvl>'.format
         numbering = (f'<w:abstractNum w:abstractNumId="9">{level(0, "decimal", "%1.")}{level(1, "decimal", "%1.%2")}{level(2, "lowerRoman", "(%3)")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="9"/></w:num>'
                      '<w:num w:numId="2"><w:abstractNumId w:val="9"/></w:num><w:num w:numId="3"><w:abstractNumId w:val="9"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>')
-        item = lambda text, n, depth=0: self.p(text, f'<w:numPr><w:ilvl w:val="{depth}"/><w:numId w:val="{n}"/></w:numPr>')
+
+        def item(text, n, depth=0):
+            return self.p(text, f'<w:numPr><w:ilvl w:val="{depth}"/><w:numId w:val="{n}"/></w:numPr>')
+
         self.assertEqual(self.read(item("a", 1) + item("b", 1) + item("c", 1, 1) + item("d", 1, 1) + "".join(item(x, 1, 2) for x in "wxyz") + item("e", 2) + item("f", 3), numbering=numbering),
                          "1. a\n2. b\n  2.1 c\n  2.2 d\n    (i) w\n    (ii) x\n    (iii) y\n    (iv) z\n3. e\n1. f")
 
@@ -747,7 +762,7 @@ class Headings(unittest.TestCase):
     """Chapters and page headers of PDFs without bookmarks, from three real books (TRDD-HN92UDI0)."""
 
     def heads(self, *pages):
-        return [l for p in convert.nest_parts([convert.mark_headings(p) for p in pages]) for l in p.split("\n") if l.startswith("#")]
+        return [line for p in convert.nest_parts([convert.mark_headings(p) for p in pages]) for line in p.split("\n") if line.startswith("#")]
 
     def test_a_chapter_gets_its_title_from_the_next_lines(self):
         for page, want in (("PART\n\nI.\n\nFUNDAMENTAL FACTS AND DEFINITIONS.\ni\n\nCHAPTER\n\nI.\n\nTEMPERATURE.\n1.\ntext", ["# PART I. FUNDAMENTAL FACTS AND DEFINITIONS", "# CHAPTER I. TEMPERATURE"]),
@@ -764,7 +779,7 @@ class Headings(unittest.TestCase):
             with self.subTest(page):
                 self.assertEqual([re.sub("^#+ ", "", h) for h in self.heads(page)], [re.sub("^#+ ", "", w) for w in want])
         page = "PART\n\nI.\n\nBASICS.\ntext one\n\nCHAPTER II.\nHEAT.\ntext two"
-        self.assertEqual([l for l in convert.mark_headings(page).split("\n") if l], ["# PART I. BASICS", "text one", "# CHAPTER II. HEAT", "text two"], "nothing is lost and nothing stands there twice")
+        self.assertEqual([line for line in convert.mark_headings(page).split("\n") if line], ["# PART I. BASICS", "text one", "# CHAPTER II. HEAT", "text two"], "nothing is lost and nothing stands there twice")
         page = "\n9.20. Range/Multirange Functions and\nOperators\nSee the section on range types for an overview of all of the range types"
         self.assertEqual(convert.mark_headings(page).count("Operators"), 1)
 
@@ -840,9 +855,9 @@ class Collecting(ForgeCase):
         self.assertIn("GAPS (no knowledge found, add sources or change the map): indexes (common)", text)
 
     def test_licence_decides_reuse(self):
-        for licence, mode in {"MIT": "verbatim", "CC-BY-SA-4.0": "verbatim", "GPL-3.0": "summarize", "CC-BY-NC-4.0": "summarize",
+        for name, mode in {"MIT": "verbatim", "CC-BY-SA-4.0": "verbatim", "GPL-3.0": "summarize", "CC-BY-NC-4.0": "summarize",
                               "unknown": "summarize", "": "summarize", "no-AI terms": "forbidden"}.items():
-            self.assertEqual(sources.reuse_mode(licence), mode, licence)
+            self.assertEqual(sources.reuse_mode(name), mode, name)
 
     def test_private_addresses_are_refused(self):
         for url in ("http://127.0.0.1/x", "http://localhost/x", "file:///etc/passwd", "http://169.254.169.254/latest"):

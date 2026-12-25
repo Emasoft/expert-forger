@@ -11,6 +11,7 @@ from pathlib import Path
 
 from helper import ROOT
 
+# isort: split
 from forgekit import validate
 from forgekit.core import as_list
 

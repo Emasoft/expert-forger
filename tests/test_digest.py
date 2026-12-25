@@ -11,8 +11,20 @@ from unittest import mock
 
 from helper import MAP, ROOT, ForgeCase
 
+# isort: split
 from forgekit import audit, cli, digest, draft, exam, practice, sources
-from forgekit.core import ForgeError, content_words, length, norm, opening, read_json, read_jsonl, short_hash, unproven, write_text
+from forgekit.core import (
+    ForgeError,
+    content_words,
+    length,
+    norm,
+    opening,
+    read_json,
+    read_jsonl,
+    short_hash,
+    unproven,
+    write_text,
+)
 
 TEXT = ("# Vacuum\n\nThe autovacuum scale factor of 0.2 is too high for tables over 100M rows; set it to 0.01 on each large table.\n\n"
         "# Indexes\n\nA partial index suits a sparse predicate because it stores only the matching rows and stays small in memory.")

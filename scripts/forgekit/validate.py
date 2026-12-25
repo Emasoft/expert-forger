@@ -254,7 +254,7 @@ def official(root):
     said = r.stdout + r.stderr
     for place in sorted({str(root), str(given)}, key=len, reverse=True):  # the audit ships, and where the plugin lies on this machine is private
         said = said.replace(place, root.name)
-    wrong = [l.strip() for l in said.splitlines() if re.match(r"\s*(✘|✗|×)", l)]
+    wrong = [line.strip() for line in said.splitlines() if re.match(r"\s*(✘|✗|×)", line)]
     return r.returncode, "; ".join(wrong[:5]) or ("valid" if r.returncode == 0 else " ".join(said.split())[-300:])
 
 
