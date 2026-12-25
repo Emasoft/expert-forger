@@ -4,7 +4,7 @@ title: Stop the version field from serving as evidence for any number
 column: ai_review
 status: tasked
 created: 2026-12-23T12:31:31+0100
-updated: 2026-12-25T01:03:25+0100
+updated: 2026-12-25T02:04:37+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:31:31+0100
 priority: 1
-implementation-commits: [eba5849, c662eb8, e6ac01d]
+implementation-commits: [eba5849, c662eb8, e6ac01d, 55ff403]
 ---
 
 # Stop the version field from serving as evidence for any number
@@ -48,3 +48,4 @@ eba5849: the numbers of a version must stand in the section, or in the title, ve
 With the new rule the 260 statements of the SQLite run (8 with a version) and the 88 of the Chinese run (none with one) were judged again: no version is refused.
 c662eb8, after the review: until then nothing compared version_covered of the plan with the run; only its use as evidence for a number with a unit was stopped. Its numbers must now stand in the title, version or date of a source, in the version of a statement, or in the brief.
 e6ac01d, after the review: only the year of a date counts as a version, not its month and day. forge-draft and forge-source tell the rule; the third box was ticked before they did.
+55ff403, after the review: of the brief only the subject counts, not the audience and the tasks, where numbers such as '500 rows' stand.

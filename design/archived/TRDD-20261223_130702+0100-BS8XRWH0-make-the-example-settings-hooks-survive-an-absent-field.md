@@ -1,10 +1,10 @@
 ---
 trdd-id: BS8XRWH0
 title: Make the example settings hooks survive an absent field
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T13:07:02+0100
-updated: 2026-12-25T01:02:40+0100
+updated: 2026-12-25T02:06:55+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -46,6 +46,7 @@ The main agent repeated the reproduction on 2026-12-23 with the same result.
 - 2026-12-23T13:07:02+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-25T01:02:19+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T01:02:40+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T02:06:55+0100 — COMPLETE by main-agent@expert-forger. No open finding on its code after the review of 2026-12-25.
 
 ## Result
 

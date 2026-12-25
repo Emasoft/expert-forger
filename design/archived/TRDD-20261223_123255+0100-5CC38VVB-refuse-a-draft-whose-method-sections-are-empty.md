@@ -1,10 +1,10 @@
 ---
 trdd-id: 5CC38VVB
 title: Refuse a draft whose method sections are empty
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:32:55+0100
-updated: 2026-12-25T01:01:48+0100
+updated: 2026-12-25T02:06:59+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -41,6 +41,7 @@ require non-empty text under each templated heading and before `## References`.
 - 2026-12-23T12:32:55+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-25T01:01:21+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T01:01:48+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T02:06:59+0100 — COMPLETE by main-agent@expert-forger. No open finding on its code after the review of 2026-12-25.
 
 ## Result
 

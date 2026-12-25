@@ -1,10 +1,10 @@
 ---
 trdd-id: FTLWU9ZY
 title: Replace the shell validators that pass broken hooks and agents
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T13:07:12+0100
-updated: 2026-12-23T13:07:12+0100
+updated: 2026-12-25T02:06:50+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T13:07:12+0100
 priority: 1
+implementation-commits: [092ab11, 02733cd]
 ---
 
 # Replace the shell validators that pass broken hooks and agents
@@ -37,10 +38,16 @@ make unknown event, missing wrapper and non-array errors, or drop the script and
 - Own files: hooks/hooks.json passes (correct).
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T13:07:12+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T02:06:22+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-25T02:06:50+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+092ab11: both shell validators are gone, and expert-forge validate checks every group and hook. 02733cd: it also warns of frontmatter that a strict YAML reader refuses or cuts, which claude plugin validate accepts. Tried on 72 different hook files and 1839 different component files of installed plugins: no false alarm on the hooks; for the frontmatter it agrees with PyYAML. Single files outside a plugin have no validator here now; the guides name claude plugin validate.

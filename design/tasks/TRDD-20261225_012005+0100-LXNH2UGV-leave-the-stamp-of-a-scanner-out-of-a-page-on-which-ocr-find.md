@@ -1,0 +1,40 @@
+---
+trdd-id: LXNH2UGV
+title: Leave the stamp of a scanner out of a page on which OCR finds nothing
+column: ai_review
+status: tasked
+created: 2026-12-25T01:20:05+0100
+updated: 2026-12-25T02:05:38+0100
+current-owner: main-agent@expert-forger
+created-by: main-agent@expert-forger
+task-type: bugfix
+min-approval-requirement: none
+assignee: main-agent@expert-forger
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@expert-forger
+approval-datetime: 2026-12-25T01:20:05+0100
+implementation-commits: [8c3ba48]
+---
+
+# Leave the stamp of a scanner out of a page on which OCR finds nothing
+
+## Problem
+Severity low. Left over from TRDD-TM12GDUC and found by the review of 2026-12-25. Where OCR finds nothing on a stamped page, the text of the page is still the line of the scanner, for example 'Scanned with the Pocket Machine app', and goes into a chunk.
+
+## Design
+OCR has looked at such a page, so what it did not find is not there: take the page without its stamp. A page that OCR could not read, or was not asked to read, keeps its text.
+
+## Acceptance
+- [x] A blank page with a stamp gives no text after OCR
+- [x] The test fails without the fix and passes with it
+
+## Approval log
+
+- 2026-12-25T01:20:05+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T02:05:38+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+8c3ba48. Tried with pages made for the test and the real tesseract.

@@ -1,10 +1,10 @@
 ---
 trdd-id: 66E08367
 title: Remove arguments and broad grants from injected shell commands in the examples
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T13:07:07+0100
-updated: 2026-12-23T13:07:07+0100
+updated: 2026-12-25T02:06:16+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T13:07:07+0100
 priority: 1
+implementation-commits: [b0f8caf]
 ---
 
 # Remove arguments and broad grants from injected shell commands in the examples
@@ -34,10 +35,16 @@ arguments pasted into injected shell commands
 no `$N` inside injected commands; have Claude run the command through the Bash tool after validating. Narrow every `Bash(*)`.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T13:07:07+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T02:05:44+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-25T02:06:16+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+b0f8caf: no guide pastes an argument into an injected command any more, and no example approves every shell command. The validator refuses the first in every plugin and warns of the second. The changed examples were read, not run: they name scripts that do not exist. One pattern for a bare grant at the end of a line had escaped the search by hand; the test over all guides found it.
