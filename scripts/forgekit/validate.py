@@ -6,8 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import core
-from .core import NAME, as_list, endings, frontmatter, text_of, tokens
+from .convert import endings, text_of
+from .core import NAME, as_list, frontmatter, tokens
 from .draft import TODO
 from .gate import find_secrets
 
@@ -316,15 +316,15 @@ def validate(root, strict=False, run_official=True):
             rep.error(path, "does not belong in a plugin")
         elif path.is_file():
             try:
-                text, whole = text_of(path)
+                text, lack = text_of(path)
             except OSError as e:
                 rep.error(path, f"cannot be read: {e.strerror}")
                 continue
             if text is None:
                 mute.append(path)
                 continue
-            if not whole:
-                rep.warn(path, f"a very long text: only its first {core.SEARCHED // 1_000_000} MB were searched for secrets")
+            if lack:
+                rep.warn(path, lack)
             for rule, a, _ in find_secrets(text):
                 rep.error(path, f"line {text.count(chr(10), 0, a) + 1}: possible secret ({rule})")
             if re.search(r"/(Users|home)/(?!(me|user|username|name|you|dev|alice)\b)[a-z][\w.-]+/", text):

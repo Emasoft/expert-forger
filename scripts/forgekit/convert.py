@@ -29,6 +29,9 @@ PANDOC = {".odt": "odt", ".rtf": "rtf", ".fb2": "fb2"}
 HTML = {".html", ".htm", ".xhtml"}
 DOCUMENTS = TEXT - {""} | HTML | set(PANDOC) | {".pdf", ".epub", ".docx", ".pptx", ".ipynb", ".srt", ".vtt"}  # what people write to be read
 READABLE = DOCUMENTS | TEXT | set(CODE)
+SHIPPED_TEXT = TEXT - {""} | HTML | set(CODE) | {".jsonl", ".ipynb", ".srt", ".vtt", ".svg", ".cjs", ".mts", ".conf", ".env"}  # in a plugin these are text, whatever bytes they hold
+SEARCHED = 20_000_000  # bytes of one file in a plugin; the patterns for secrets took 0.2 seconds for a million
+UNPRINTED = bytes({*range(9), *range(14, 27), *range(28, 32)})
 MAX_UNZIPPED = 300 * 1024 * 1024
 SCANNED_BELOW = 40  # characters on a page; less than one line of print
 OCR_TRIES = 3  # pages in a row that fail before the rest of a file is left: each can wait for minutes
@@ -1103,6 +1106,43 @@ def not_western(data):
     """
     high, words = len(re.findall(rb"[\x80-\xff]", data)), sum(len(r) for r in BYTES.findall(data) if len(set(r)) > len(r) // 2)
     return words > 0.2 * high and words > 0.05 * len(re.findall(rb"[A-Za-z]", data))
+
+
+def valid(data):
+    """Whether bytes are UTF-8, but for a letter that is cut off at the end."""
+    try:
+        codecs.getincrementaldecoder("utf-8")().decode(data)
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def text_of(path):
+    """(text, what may be missing from it) of a file in a plugin, for a check that must overlook nothing. The text is None if the file holds none.
+
+    The ending decides first: otherwise one stray byte would hide a skill or a script. Zero bytes are taken out, so what stands around them is read,
+    also in UTF-16 without its mark, where the letters of English come out right and those of other scripts do not.
+    """
+    with path.open("rb") as f:
+        head = f.read(8192)
+        code = "utf-16" if head[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8"
+        zeros = [head[side::2].count(0) / max(1, len(head) // 2) for side in (0, 1)]
+        if code == "utf-8" and max(zeros) > 0.7 and min(zeros) < 0.05:  # of each two bytes of plain English one is zero, always the same one
+            code = "utf-16-le" if zeros[1] > zeros[0] else "utf-16-be"
+        if code == "utf-8" and path.suffix.lower() not in SHIPPED_TEXT:
+            strange = len(head) - len(head.translate(None, UNPRINTED))
+            if head.startswith(b"%PDF") or strange > max(8, len(head) * 0.02) or b"\0" in head and not valid(head):
+                return None, ""
+        text, more = (head + f.read(max(0, SEARCHED - len(head)))).decode(code, "replace"), f.read(1)
+    if more:
+        return text.replace("\0", ""), f"a very long text, of which only the first {SEARCHED // 1_000_000} MB were read"
+    return text.replace("\0", ""), "holds zero bytes: it is damaged or not written in UTF-8, so something in it can be overlooked" if "\0" in text else ""
+
+
+def endings(paths):
+    """Files counted by their ending, for a line that names what was not read: `2 .png, 1 without ending`."""
+    counted = Counter(p.suffix.lower() for p in paths)
+    return ", ".join(f"{counted[end]} {end or 'without ending'}" for end in sorted(counted, key=lambda end: (-counted[end], end)))
 
 
 def decode(data):

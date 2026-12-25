@@ -13,7 +13,7 @@ from pathlib import Path
 
 from helper import ROOT, ForgeCase
 
-from forgekit import audit, cli, core, digest, draft, exam, practice, sources, state, validate
+from forgekit import audit, cli, convert, digest, draft, exam, practice, sources, state, validate
 from forgekit.core import ForgeError, append_jsonl, frontmatter, norm, read_json, read_jsonl, write_json, write_text
 from forgekit.state import log_check
 
@@ -278,14 +278,18 @@ class Assembly(Built):
                 (self.out / name).unlink()
         for name in ("SOURCES.md", "LICENSE"):  # they name sources and give terms, whose words nobody may change
             write_text(self.out / name, copied)
-        (self.out / "a.pdf").write_bytes(b"%PDF\0" + copied.encode())
+        (self.out / "a.pdf").write_bytes(b"%PDF-1.7\n" + copied.encode())
         text, ok = draft.check_overlap(self.ws, self.out)
         self.assertTrue(ok, text)
         self.assertIn("\nnot compared, because they are no text: 1 .pdf", text)
         write_text(self.out / "a.csv", "a " * 5000)
-        with unittest.mock.patch.object(core, "SEARCHED", 9000):
+        with unittest.mock.patch.object(convert, "SEARCHED", 9000):
             text, ok = draft.check_overlap(self.ws, self.out)
-        self.assertIn("\na.csv: a very long text, and only its beginning was compared", text)
+        self.assertIn("\na.csv: a very long text, of which only the first 0 MB were read", text)
+        self.assertFalse(ok)
+        (self.out / "a.csv").write_bytes(b"one,\0two,three\n")
+        text, ok = draft.check_overlap(self.ws, self.out)
+        self.assertIn("\na.csv: holds zero bytes", text)
         self.assertFalse(ok)
 
     def test_copied_text_from_a_restricted_source_fails(self):
@@ -2001,16 +2005,31 @@ class Platform(ForgeCase):
         wide.unlink()
         self.assertNotIn("no text", self.plugin({})[0])
         for file in (picture, self.tmp / "plug/skills/do-it/b.PNG", self.tmp / "plug/tool"):
-            file.write_bytes(b"\x89PNG\0" + self.KEY.encode())
+            file.write_bytes(b"\x89PNG" + bytes(range(9)) + self.KEY.encode())
+        (self.tmp / "plug/a.pdf").write_bytes(b"%PDF-1.7\n" + b"plain words\n" * 50)
+        (self.tmp / "plug/3141").write_bytes(b"names of a cache\n" * 50 + b"\0\xff\x01")
         text, ok = self.plugin({})
         self.assertTrue(ok, text)
-        self.assertIn("\nnot searched for secrets, because they are no text: 2 .png, 1 without ending", text)
+        self.assertIn("\nnot searched for secrets, because they are no text: 2 without ending, 2 .png, 1 .pdf", text)
+
+    def test_a_zero_byte_hides_no_text(self):
+        """One such byte near the start made a skill, a script or a JSON file count as a picture, and the key in it passed (TRDD-R3O3QTOX)."""
+        for name, code in (("skills/do-it/notes.md", "utf-8"), ("skills/do-it/run", "utf-8"), ("skills/do-it/.env", "utf-8"), ("a.json", "utf-8"), ("skills/do-it/zh.md", "utf-16-le"), ("skills/do-it/zh.txt", "utf-16-be")):
+            with self.subTest(name):
+                self.plugin({name: ""})
+                file = self.tmp / "plug" / name
+                file.write_bytes(f"第一行说明文字，全部是中文，没有别的字母。\nkey {self.KEY[:7]}{self.KEY[7:]}\n".encode(code) if code != "utf-8" else f"a\0b\nkey {self.KEY[:7]}\0{self.KEY[7:]}\n".encode())
+                text, ok = self.plugin({})
+                self.assertIn(f"{name}: line 2: possible secret (aws-key)", text)
+                self.assertIn(f"{name}: holds zero bytes", text)
+                self.assertNotIn("no text", text)
+                file.unlink()
 
     def test_a_file_that_nobody_searched_is_named(self):
-        with unittest.mock.patch.object(core, "SEARCHED", 9000):
+        with unittest.mock.patch.object(convert, "SEARCHED", 9000):
             for size, said in ((9000, False), (9001, True)):
                 text, ok = self.plugin({"data.csv": "a" * size})
-                self.assertEqual(("data.csv: a very long text: only its first 0 MB were searched for secrets" in text, ok), (said, not said), text)
+                self.assertEqual(("data.csv: a very long text, of which only the first 0 MB were read" in text, ok), (said, not said), text)
             self.assertIn("data.csv: line 2: possible secret", self.plugin({"data.csv": f"a\n{self.KEY}\n" + "a" * 9000})[0])
         (self.tmp / "plug/data.csv").write_text("a,b\n")
         (self.tmp / "plug/data.csv").chmod(0)

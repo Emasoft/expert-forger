@@ -2,7 +2,8 @@
 import re
 from collections import Counter, defaultdict
 
-from .core import (ALONE, ANSWER, NAME, NUMBER, RUN, ForgeError, endings, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, runs, short_hash, terms, text_of, weight, write_json, write_text)
+from .convert import endings, text_of
+from .core import (ALONE, ANSWER, NAME, NUMBER, RUN, ForgeError, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, runs, short_hash, terms, weight, write_json, write_text)
 from .digest import CITE, IDENTIFIER, firm_ids, in_corpus, open_questions, paragraphs, standing, unconfirmed, unfounded_numbers, versions_of
 from .licence import exceptions
 from .state import made
@@ -577,9 +578,9 @@ def check_overlap(ws, plugin):
     index, covered = restricted(ws)
     found, mute, cut = [], [], []
     for f in sorted(p for p in plugin.rglob("*") if p.is_file() and p.name != ".DS_Store" and p not in (plugin / "LICENSE", plugin / "SOURCES.md")):
-        text, whole = text_of(f)
+        text, lack = text_of(f)
         mute += [f] * (text is None)
-        cut += [f"{f.relative_to(plugin)}: a very long text, and only its beginning was compared"] * (not whole)
+        cut += [f"{f.relative_to(plugin)}: {lack}"] * bool(lack)
         found += [f"{f.relative_to(plugin)}: {n} words copied from {cid}: '{start}...'" for n, cid, start in copied_runs(text or "", index)]
     lines = [f"copied passages: {len(found)} (checked against {covered})", *found[:30], *cut]
     return "\n".join(lines + [f"not compared, because they are no text: {endings(mute)}"] * bool(mute)), not found and not cut

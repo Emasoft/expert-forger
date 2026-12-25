@@ -6,7 +6,6 @@ import re
 import tempfile
 import unicodedata
 import zlib
-from collections import Counter
 from pathlib import Path
 
 
@@ -16,27 +15,6 @@ class ForgeError(Exception):
 
 NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
-
-
-SEARCHED = 20_000_000  # bytes of one file; the patterns for secrets took 0.2 seconds for a million
-
-
-def text_of(path):
-    """(the text of a file up to SEARCHED bytes, whether that is all of it), whatever its name ends in. The text is None if the file holds no text."""
-    with path.open("rb") as f:
-        head = f.read(8192)
-        code = "utf-16" if head[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8"
-        if b"\0" in head and code == "utf-8":  # UTF-16 without its mark: of each two bytes of plain English one is zero, always the same one
-            zeros = [head[side::2].count(0) / max(1, len(head) // 2) for side in (0, 1)]
-            code = "utf-16-le" if zeros[1] > 0.7 and zeros[0] < 0.05 else "utf-16-be" if zeros[0] > 0.7 and zeros[1] < 0.05 else None
-        if not code:
-            return None, True
-        return (head + f.read(max(0, SEARCHED - len(head)))).decode(code, errors="replace"), not f.read(1)
-
-
-def endings(paths):
-    """Files counted by their ending, for a line that names what was not read: `2 .png, 1 without ending`."""
-    return ", ".join(f"{n} {end or 'without ending'}" for end, n in Counter(p.suffix.lower() for p in paths).most_common())
 
 
 class Workspace:
