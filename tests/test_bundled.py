@@ -169,7 +169,7 @@ class Examples(unittest.TestCase):
         self.tmp = Path(folder.name)
 
     def run_script(self, script, *args, given="", **env):
-        return subprocess.run(["bash", str(script), *args], input=given, capture_output=True, text=True, timeout=30, env={**os.environ, **env})
+        return subprocess.run(["bash", str(script), *args], input=given, capture_output=True, text=True, timeout=120, env={**os.environ, **env})  # ends a script that hangs; a busy machine needed over 30 seconds
 
     def test_an_absent_setting_does_not_end_the_hook(self):
         """grep failed on the field that was not there, `set -e` ended the hook, and the write went ahead unguarded."""
