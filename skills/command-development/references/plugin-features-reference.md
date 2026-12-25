@@ -92,7 +92,7 @@ Reference files within your plugin:
 ```markdown
 ---
 description: Analyze using plugin script
-allowed-tools: Bash(node:*), Read
+allowed-tools: Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/analyze.js), Read
 ---
 
 Run analysis: !`node ${CLAUDE_PLUGIN_ROOT}/scripts/analyze.js`
@@ -114,7 +114,7 @@ Read template: @/path/to/plugins/plugin-name/templates/report.md
 ```markdown
 ---
 description: Run custom linter from plugin
-allowed-tools: Bash(node:*)
+allowed-tools: Bash(node ${CLAUDE_PLUGIN_ROOT}/bin/lint.js:*)
 ---
 
 Use the Bash tool to run `node ${CLAUDE_PLUGIN_ROOT}/bin/lint.js` on $0, quoted as one argument.
@@ -132,7 +132,7 @@ allowed-tools: Read, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/deploy.sh:*)
 
 Configuration: @${CLAUDE_PLUGIN_ROOT}/config/deploy-config.json
 
-Deploy application using the configuration above for $0 environment.
+Use the Bash tool to run `${CLAUDE_PLUGIN_ROOT}/scripts/deploy.sh` with $0 as one quoted argument, using the configuration above.
 ```
 
 #### 3. Accessing Plugin Resources
@@ -242,7 +242,7 @@ Deploy to $0 environment using:
 2. Current git branch: !`git branch --show-current`
 3. The version in @package.json
 
-Execute deployment and monitor progress.
+Deploy with the Bash tool: `${CLAUDE_PLUGIN_ROOT}/scripts/deploy.sh`, with $0 as one quoted argument. Monitor progress.
 ```
 
 **When to use:** Commands that need consistent settings across invocations

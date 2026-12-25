@@ -454,7 +454,7 @@ Please provide a PR number. Usage: /review-pr [number]
 
 ### Bash Commands
 
-1. **Limit scope:** Use `Bash(git:*)` not `Bash(*)`
+1. **Limit scope:** Use `Bash(git:*)` not `Bash(*)`. Name the script after an interpreter: `Bash(node:*)` approves any code, `Bash(node path/to/script.js:*)` that script
 2. **Safe commands:** Avoid destructive operations
 3. **Handle errors:** Consider command failures
 4. **Keep fast:** Long-running commands slow invocation
@@ -599,7 +599,7 @@ Plugin commands can use `<PLUGIN_ROOT>`, which Claude Code replaces with the plu
 ```markdown
 ---
 description: Analyze using plugin script
-allowed-tools: Bash(node:*)
+allowed-tools: Bash(node <PLUGIN_ROOT>/scripts/analyze.js:*)
 ---
 
 Use the Bash tool to run `node <PLUGIN_ROOT>/scripts/analyze.js` on \$0, quoted as one argument.
@@ -676,7 +676,7 @@ allowed-tools: Read, Bash(<PLUGIN_ROOT>/scripts/deploy.sh:*)
 
 Load configuration: @<PLUGIN_ROOT>/config/\$0-deploy.json
 
-Deploy to \$0 using configuration settings.
+Use the Bash tool to run `<PLUGIN_ROOT>/scripts/deploy.sh` with \$0 as one quoted argument, using these configuration settings.
 Monitor deployment and report status.
 ```
 
@@ -794,7 +794,7 @@ Combine agents, skills, and scripts:
 ---
 description: Comprehensive review workflow
 argument-hint: [file]
-allowed-tools: Bash(node:*), Read
+allowed-tools: Bash(node <PLUGIN_ROOT>/scripts/lint.js:*), Read
 ---
 
 Target: @\$0

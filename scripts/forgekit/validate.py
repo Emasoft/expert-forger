@@ -24,7 +24,7 @@ MAX_LINES = 500      # recommended ceiling for SKILL.md
 IGNORED_IN_PLUGIN_AGENTS = {"hooks", "mcpServers", "permissionMode", "initialPrompt"}
 INLINE_SHELL = re.compile(r"(?m)(?:^|(?<=\s))!`[^`\n]+`|^\s*```!")
 SHELL_BLOCK = re.compile(r"(?ms)^\s*```!.*?^\s*```")
-EVERY_COMMAND = re.compile(r"^Bash(\(\s*\*?\s*\))?$")
+EVERY_COMMAND = re.compile(r"^Bash(\(\s*\*?\s*\))?$|^Bash\((?:bash|sh|zsh|node|bun|deno|python3?|ruby|perl|npx|uvx|env|eval|xargs|sudo)(?::\*|\s+\*)?\)$")  # an interpreter runs any code: node -e
 # A value that a strict YAML reader takes whole: in quotes, one list or map, a block, or plain text without the signs that end it.
 SOUND_YAML = re.compile(r"""(?:"(?:[^"\\]|\\(?:[0abtnvfre "/\\N_LP]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}))*"|'(?:[^']|'')*'|\[(?:[^\[\]{}"'#]|"[^"]*"|'[^']*'|\[[^\[\]]*\])*\]|\{(?:[^\[\]{}"'#]|"[^"]*"|'[^']*')*\}|[|>][+-]?)(?:\s+\#.*)?$
     |(?:[^\s,\[\]{}#&*!|>'"%@`?:-]|[?:-](?=\S))(?:(?!:(?:\s|$)|\s\#).)*$""", re.X)
@@ -94,7 +94,7 @@ def check_common(rep, path, text, fields):
             rep.error(path, f"pastes an argument into a shell command that runs before anybody can look at it: {' '.join(run.split())[:80]}. Let Claude run it with the Bash tool")
             break
     if any(EVERY_COMMAND.match(t) for t in as_list(fields.get("allowed-tools"))):
-        rep.warn(path, "allowed-tools approves every shell command in advance; name the commands, as in Bash(git status:*)")
+        rep.warn(path, "allowed-tools approves every shell command in advance, or an interpreter that runs any code; name the command or the script, as in Bash(git status:*)")
     for key in loose_yaml(text):
         rep.warn(path, f"a strict YAML reader refuses or cuts the value of '{key}'; put it in quotes")
     if re.search(r"^[|>]", fields.get("description", "")):

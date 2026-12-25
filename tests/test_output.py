@@ -1724,7 +1724,7 @@ class Platform(ForgeCase):
         helper = {"agents/b.md": "---\nname: b\ndescription: Use for b.\n---\n" + "You are b. " * 20}
         named = lambda name: {"agents/b.md": f"---\nname: {name}\ndescription: Use for b.\n---\n" + "You are b. " * 20}  # noqa: E731
         for files, why in ((self.agent("color: magenta\n"), "magenta"), (named("a:b"), "name holds ':'"), (named("b" * 257), "more than 256 characters"), (named("My_Agent"), "hard to mention"),
-                           (self.agent("tools: Read, Grep\n"), "no Skill"),
+                           ({"commands/c.md": "---\ndescription: x\nallowed-tools: Bash(node:*)\n---\nDo it."}, "an interpreter that runs any code"), ({"commands/c.md": "---\ndescription: x\nallowed-tools: Read, Bash(python3 *)\n---\nDo it."}, "an interpreter"), (self.agent("tools: Read, Grep\n"), "no Skill"),
                            ({**self.agent("tools: Read, Skill\n", "Start the agent `b` for the rest."), **helper}, "no Agent tool"),
                            ({"commands/c.md": "---\ndescription: x\n---\nScan $1 now"}, "0-based"),
                            ({"commands/c.md": "---\ndescription: x\n---\nState: !`git status`"}, "runs a shell command"),

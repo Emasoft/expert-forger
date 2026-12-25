@@ -10,6 +10,9 @@ from pathlib import Path
 
 from helper import ROOT
 
+from forgekit import validate
+from forgekit.core import as_list
+
 SETTINGS, HOOKS = ROOT / "skills/plugin-settings", ROOT / "skills/hook-development"
 
 
@@ -23,8 +26,8 @@ class Examples(unittest.TestCase):
             for run in re.findall(r"(?:!|BANG)`([^`\n]+)`", text):
                 seen += 1
                 self.assertNotRegex(run, r"\$(\d|ARGUMENTS)", path)
-            for line in re.findall(r"(?m)^\s*allowed-tools:.*$", text):
-                self.assertNotRegex(line, r"\bBash\(\s*\*?\s*\)|\bBash\b(?!\()(?!.*❌)", path)
+            for line in re.findall(r"(?m)^\s*allowed-tools:(.*)$", text):
+                self.assertEqual([t for t in as_list(line) if validate.EVERY_COMMAND.match(t) and "❌" not in line], [], path)
         self.assertGreater(seen, 20)
 
     def setUp(self):
