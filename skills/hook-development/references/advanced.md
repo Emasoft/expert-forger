@@ -205,17 +205,17 @@ Since hooks run in parallel, design them to be independent:
       "hooks": [
         {
           "type": "command",
-          "command": "bash check-size.sh",      // Independent
+          "command": "bash check-size.sh",
           "timeout": 2
         },
         {
           "type": "command",
-          "command": "bash check-path.sh",      // Independent
+          "command": "bash check-path.sh",
           "timeout": 2
         },
         {
           "type": "prompt",
-          "prompt": "Check content safety",     // Independent
+          "prompt": "Check content safety",
           "timeout": 10
         }
       ]
@@ -224,7 +224,7 @@ Since hooks run in parallel, design them to be independent:
 }
 ```
 
-All three hooks run simultaneously, reducing total latency.
+All three hooks run simultaneously, and none needs the result of another.
 
 ## Cross-Event Workflows
 

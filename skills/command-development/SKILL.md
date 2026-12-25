@@ -698,7 +698,7 @@ Generate documentation for \$0 following template structure.
 ```markdown
 ---
 description: Complete build workflow
-allowed-tools: Bash(bash <PLUGIN_ROOT>/scripts/*)
+allowed-tools: Bash(bash <PLUGIN_ROOT>/scripts/build.sh), Bash(bash <PLUGIN_ROOT>/scripts/test.sh), Bash(bash <PLUGIN_ROOT>/scripts/package.sh)
 ---
 
 Build: BANG`bash <PLUGIN_ROOT>/scripts/build.sh`

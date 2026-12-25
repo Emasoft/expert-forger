@@ -82,7 +82,7 @@ check_script() {
   fi
 
   # Check 7: Hardcoded paths of one machine
-  if grep -E '^[^#]*(/home/|/Users/|/Volumes/)' "$script" | grep -q .; then
+  if grep -E '^[^#]*(/home/|/Users/|/Volumes/|/opt/|/usr/local/)' "$script" | grep -q .; then
     echo "⚠️  Hardcoded absolute paths detected"
     echo "   Use \$CLAUDE_PROJECT_DIR or \$CLAUDE_PLUGIN_ROOT"
     warnings=$((warnings+1))

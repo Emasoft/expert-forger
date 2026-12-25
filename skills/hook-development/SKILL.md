@@ -513,7 +513,7 @@ cd $CLAUDE_PROJECT_DIR
 
 ### Parallel Execution
 
-All matching hooks run **in parallel**:
+All matching hooks run **in parallel**, here all three:
 
 ```json
 {
@@ -521,9 +521,9 @@ All matching hooks run **in parallel**:
     {
       "matcher": "Write",
       "hooks": [
-        {"type": "command", "command": "check1.sh"},  // Parallel
-        {"type": "command", "command": "check2.sh"},  // Parallel
-        {"type": "prompt", "prompt": "Validate..."}   // Parallel
+        {"type": "command", "command": "check1.sh"},
+        {"type": "command", "command": "check2.sh"},
+        {"type": "prompt", "prompt": "Validate..."}
       ]
     }
   ]

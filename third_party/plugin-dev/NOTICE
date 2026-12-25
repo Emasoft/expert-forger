@@ -38,5 +38,6 @@ MODIFICATIONS:
     files that Claude Code does not load; the second passed frontmatter that a strict YAML reader refuses. The guides
     and agents/plugin-validator.md name `claude plugin validate` and this plugin's own validator instead.
     test-hook.sh takes paths with spaces and bare names, and fails on missing arguments; hook-linter.sh leaves unquoted
-    variables to shellcheck; validate-settings.sh gives a verdict for every file. An `argument-hint` of several
+    variables to shellcheck and finds none without it, and reports paths under /Users and /Volumes too, but of /usr
+    only /usr/local; validate-settings.sh gives a verdict for every file. An `argument-hint` of several
     brackets is in quotes, and three script examples with an empty branch parse now.

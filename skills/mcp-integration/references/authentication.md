@@ -299,10 +299,11 @@ EOF
 ```json
 {
   "headers": {
-    "Authorization": "Bearer <your-token>"  // NEVER write a literal token here
+    "Authorization": "Bearer <your-token>"
   }
 }
 ```
+Never write a literal token there.
 
 ❌ **Commit tokens to git**
 

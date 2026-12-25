@@ -28,7 +28,7 @@ class Examples(unittest.TestCase):
                 seen += 1
                 self.assertNotRegex(run, r"\$(\d|ARGUMENTS)", path)
             for line in re.findall(r"(?m)^\s*allowed-tools:(.*)$", text):
-                self.assertEqual([t for t in as_list(line) if validate.EVERY_COMMAND.match(t) and "❌" not in line], [], path)
+                self.assertEqual([t for t in as_list(line) if (validate.EVERY_COMMAND.match(t) or re.search(r"/\*\)$", t) and "scripts" in t) and "❌" not in line], [], path)
         self.assertGreater(seen, 20)
 
     @staticmethod
@@ -53,21 +53,38 @@ class Examples(unittest.TestCase):
                     self.assertEqual(r.returncode, 0, f"{path}: {r.stderr}")
                 elif kind == "json" and "❌" not in block and "✅" not in block:
                     seen["json"] += 1
-                    plain = re.sub(r'("(?:[^"\\]|\\.)*")|//[^\n]*', lambda m: m[1] or "", block).replace("[...]", "[]").strip()
-                    parts = [plain] if plain[:1] in "{[" else ["{%s}" % line for line in plain.split("\n") if line.strip()]  # a few lines of one entry each
-                    for part in parts:
-                        json.loads(part)
+                    plain = block.replace("[...]", "[]").strip()
+                    if plain[:1] not in "{[":  # a few lines of one entry each, with remarks; whoever copies a whole file gets no remarks with it
+                        plain = "[%s]" % ",".join("{%s}" % line for line in re.sub(r'("(?:[^"\\]|\\.)*")|//[^\n]*', lambda m: m[1] or "", plain).split("\n") if line.strip())
+                    try:
+                        json.loads(plain)
+                    except ValueError as e:
+                        self.fail(f"{path}: {e}\n{block[:400]}")
         self.assertGreater(min(seen["frontmatter"], seen["json"], seen["script"]), 40, seen)
 
     def test_the_examples_for_servers_are_json(self):
         found = [json.loads(path.read_text()) for path in ROOT.glob("skills/*/examples/*.json")]
         self.assertGreaterEqual(len(found), 3)
 
-    def test_every_script_is_run_here(self):
-        """Whoever adds a script adds a test that runs it."""
-        text = Path(__file__).read_text()
-        for path in [*ROOT.glob("skills/*/scripts/*.sh"), *ROOT.glob("skills/*/examples/*.sh")]:
-            self.assertGreaterEqual(text.count(f'"{path.parent.name}/{path.name}"') + text.count(f'{path.parent.name}/{path.name}"'), 1, path)
+    def test_every_script_on_disk_runs(self):
+        """Each script is run once so that it is content, and once so that it objects. A new script has no row here and fails."""
+        good, bad, home = self.tmp / "good.md", self.tmp / "bad.md", self.tmp / "home"
+        good.write_text("---\nenabled: true\n---\nbody\n")
+        bad.write_text("no markers\n")
+        (home / ".claude").mkdir(parents=True)
+        (home / ".claude/my-plugin.local.md").write_text(good.read_text())
+        env, write = {"CLAUDE_PROJECT_DIR": str(home), "CLAUDE_ENV_FILE": str(self.tmp / "env")}, lambda path: json.dumps({"tool_input": {"file_path": path, "command": f"ls {path}"}})
+        rows = {"hook-development/scripts/test-hook.sh": (["--help"], "", ["gone.sh", "gone.json"], "", 1), "hook-development/scripts/hook-linter.sh": ([str(HOOKS / "examples/validate-write.sh")], "", ["gone.sh"], "", 1),
+                "hook-development/examples/validate-write.sh": ([], write("a.py"), [], write("/etc/hosts"), 2), "hook-development/examples/validate-bash.sh": ([], write("a"), [], json.dumps({"tool_input": {"command": "mkfs x"}}), 2),
+                "hook-development/examples/load-context.sh": ([], "", None, "", 1), "plugin-settings/scripts/parse-frontmatter.sh": ([str(good), "enabled"], "", [str(bad)], "", 1),
+                "plugin-settings/scripts/validate-settings.sh": ([str(good)], "", [str(bad)], "", 1), "plugin-settings/examples/read-settings-hook.sh": ([], write("a.py"), [], write("/etc/hosts"), 2)}
+        found = {str(p.relative_to(ROOT / "skills")): p for p in ROOT.glob("skills/**/*.sh")}
+        self.assertEqual(found.keys(), rows.keys())
+        for name, (args, given, wrong, broken, code) in rows.items():
+            with self.subTest(name):
+                self.assertEqual(self.run_script(found[name], *args, given=given, **env).returncode, 0)
+                again = env if wrong is not None else {**env, "CLAUDE_PROJECT_DIR": str(self.tmp / "gone")}
+                self.assertEqual(self.run_script(found[name], *(wrong or []), given=broken, **again).returncode, code)
 
     def test_the_hook_tester_gives_the_verdict_of_the_hook(self):
         """A path with a space, or a bare name, made it call every hook failed, and missing arguments ended with 0 (TRDD-069332WF)."""
@@ -98,7 +115,7 @@ class Examples(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout.count("No issues found")), (0, 3), r.stdout)
         bad = self.tmp / "bad.sh"
         for text, why, code in (("#!/bin/bash\nset -euo pipefail\nx=$(cat)\necho $x\nexit 0\n", "Unquoted variables" if shutil.which("shellcheck") else "Install shellcheck", 0), ("#!/bin/bash\nif true; then\n", "Does not parse", 1),
-                                ("echo hi\n", "Missing shebang", 1), ("#!/bin/bash\ncat /Users/me/x\nexit 0\n", "Hardcoded absolute paths", 0)):
+                                ("echo hi\n", "Missing shebang", 1), ("#!/bin/bash\ncat /Users/me/x\nexit 0\n", "Hardcoded absolute paths", 0), ("#!/bin/bash\ncat /opt/x\nexit 0\n", "Hardcoded absolute paths", 0)):
             bad.write_text(text)
             bad.chmod(0o755)
             r = self.run_script(linter, str(bad))

@@ -56,7 +56,7 @@ Review the analysis output and provide:
 ---
 description: Complete code audit using plugin suite
 argument-hint: [directory]
-allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/*)
+allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/security-scan.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/perf-analyze.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/best-practices.sh:*)
 model: sonnet
 ---
 
@@ -128,7 +128,7 @@ Format output as markdown suitable for README or docs site.
 ---
 description: Execute complete release workflow
 argument-hint: [version]
-allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/*), Read
+allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/pre-release-check.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/build-release.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/run-tests.sh), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/package.sh:*), Read
 ---
 
 Release version $0. If that is no version such as 1.4.0, stop and say so.
@@ -386,7 +386,7 @@ If validations fail:
 ---
 description: Run environment-appropriate checks
 argument-hint: [environment]
-allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/*), Read
+allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/test-full.sh"), Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/security-scan.sh"), Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/perf-check.sh"), Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/compliance.sh"), Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/test-basic.sh"), Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/lint.sh"), Read
 ---
 
 Environment: $0
