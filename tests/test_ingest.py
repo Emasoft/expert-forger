@@ -953,7 +953,7 @@ class Copying(ForgeCase):
         (self.tmp / "repo/shut/SKILL.md").chmod(0)
         (self.tmp / "repo/part/LICENSE").chmod(0)
         self.assertEqual(licence.detect(self.tmp / "repo"), "MIT")
-        self.assertEqual(licence.parts(self.tmp / "repo", "MIT"), {"shut": "unknown", "part": "unknown"})
+        self.assertEqual(licence.parts(self.tmp / "repo", "MIT", self.tmp / "repo"), {"shut": "unknown", "part": "unknown"})
 
     def test_patterns_choose_the_files_of_a_repository(self):
         repo = self.tmp / "repo"
