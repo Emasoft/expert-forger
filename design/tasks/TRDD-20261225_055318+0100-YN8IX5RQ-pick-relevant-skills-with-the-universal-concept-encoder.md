@@ -4,7 +4,7 @@ title: Pick relevant skills with the universal concept encoder
 column: ai_review
 status: tasked
 created: 2026-12-25T05:53:18+0100
-updated: 2026-12-25T11:43:17+0100
+updated: 2026-12-25T12:48:15+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -65,3 +65,5 @@ The two questions 'SQLite performance' and 'SQLite' with 25 skills each found ax
 The limit of 0.76 was set on the same 17 topics on which it was tried. Two of them are doubtful: scansion of Latin poetry (0.753) has a skill on poetic meter first, and tuning prompts (0.791) one on axolotl, a tool to train models. For --everywhere it was not shown that lokii gives more than 500 files for one question.
 Evidence for the open decision on the concept tags: reports_dev/forge-concepts/ (on this machine, not tracked) with the ranked lists, judged.json and recount.py. The recount gives 54 of 80 without tags and 40 to 54 with them. The 56 for the question prompt cannot be recounted: 54 are judged as fitting and 7 skills of that list have no recorded judgement.
 Small weak point: two different skills of one name, such as the two called bun-sqlite, look like a repetition in the line 'listed above'.
+The verdict for each of the 20 skills is in reports_dev/forge-concepts/sqlite-verdicts.tsv.
+Cost of asking for the field first, for SQLite: a second call, which adds 43 lines (12 KB) to the 61 lines (12 KB) of the topics; 13 of its 38 skills stand in both lists. The time of that call was not measured; a call took 72 to 136 seconds before.
