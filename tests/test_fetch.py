@@ -233,5 +233,84 @@ class Kinds(Added):
         self.assertEqual(self.kind("a.pdf", "SKILL.md"), "skill")
 
 
+MIT = "MIT License\n\nPermission is hereby granted, free of charge, to any person"
+
+
+class BoughtBooks(Added):
+    """TRDD-IOC0GC4N: a bought book as .txt or .html took the open licence of its folder, because only its ending was looked at."""
+
+    BOOKS = {"isbn.txt": "Vacuum in depth\n\nISBN 978-1-4419-9982-5\n", "rights.html": "<p>Copyright 2020 Jo Doe.</p><p>All rights reserved.</p>",
+             "press.rtf": "{\\rtf1 Copyright (c) 2019 Example University Press\\par}", "both.md": "# Book\n\nISBN-10: 0-306-40615-2\nAll Rights Reserved.\n",
+             "entity.htm": "<footer>&copy; Packt Publishing 2021</footer>"}
+    FREE = {"manual.md": "# Manual\n\nNo license means all rights reserved, so we ship one. Do not copy copyrighted books.\n",
+            "notice.txt": "Copyright (c) 2020 Jo. All rights reserved.\n\nRedistribution and use in source and binary forms ...",
+            "number.txt": "Order ISBN 978-1-4419-9982-4 is no ISBN.", "late.md": "# Sources\n\n" + "Vacuum removes dead rows. " * 500 + "\nISBN 978-1-4419-9982-5\n",
+            "guide.md": "---\nlicense: MIT\n---\nISBN 978-1-4419-9982-5"}
+
+    def folder(self, **meta):
+        write_text(self.tmp / "repo/LICENSE", MIT)
+        for name, text in {**self.BOOKS, **self.FREE}.items():
+            write_text(self.tmp / "repo" / name, text)
+        out = sources.add(self.ws, str(self.tmp / "repo"), meta)
+        return out, read_jsonl(self.ws.sources_db)[-1]
+
+    def test_a_text_with_the_signs_of_a_book_takes_no_licence_from_its_folder(self):
+        out, row = self.folder()
+        self.assertEqual((row["license"], sorted(row["parts"])), ("MIT", sorted(self.BOOKS)))
+        self.assertIn("in new words only: ", out)
+        self.assertIn("add that file by itself with --license own", out)
+        self.ingest()
+        for chunk in read_jsonl(self.ws.chunks):
+            self.assertEqual(chunk["reuse"], "summarize" if chunk["file"] in self.BOOKS else "verbatim", chunk["file"])
+
+    def test_the_users_word_gives_the_licence_back(self):
+        _, row = self.folder(license="own")
+        self.assertNotIn("parts", row)
+        sources.add(self.ws, str(self.tmp / "repo/isbn.txt"), {"license": "own"})
+        self.assertEqual(read_jsonl(self.ws.sources_db)[-1]["reuse"], "verbatim")
+
+    def test_a_book_added_by_itself_takes_none_either(self):
+        write_text(self.tmp / "repo/LICENSE", MIT)
+        write_text(self.tmp / "repo/isbn.txt", self.BOOKS["isbn.txt"])
+        out = sources.add(self.ws, str(self.tmp / "repo/isbn.txt"), {})
+        self.assertIn("licence=unknown reuse=summarize", out)
+        self.assertIn("--license own", out)
+
+
+class LeftOut(Added):
+    """TRDD-7XAVW96C, points 4 and 5."""
+
+    def test_a_written_folder_called_build_is_read_although_a_project_file_lies_beside_it(self):
+        for name in ("docs/Makefile", "docs/build/guide.md", "docs/build/pics/a.png", "docs/build/.DS_Store", "docs/build/LICENSE",
+                     "web/package.json", "web/dist/readme.md", "web/dist/app.js", "site/package.json", "site/build/index.html", "site/build/notes.md",
+                     "c/Makefile", "c/build/CACHEDIR.TAG", "c/build/a.md"):
+            write_text(self.tmp / "repo" / name, "Text about vacuum.")
+        sources.add(self.ws, str(self.tmp / "repo"), {})
+        read = [name for name in self.copied() if name.split("/")[1] in ("build", "dist")]
+        self.assertEqual(read, ["docs/build/.DS_Store", "docs/build/LICENSE", "docs/build/guide.md", "docs/build/pics/a.png"])
+
+    def test_an_import_says_how_many_files_it_did_not_take(self):
+        for name in ("docs/a.md", "src/b.c", "src/deep/c.c", "lib/d.c", "e.lock", "skills/x/run.py"):
+            write_text(self.tmp / "repo" / name, "Text")
+        out = sources.register(self.ws, self.tmp / "repo", "https://github.com/o/r", {}, everything=False)
+        self.assertIn("files=2 ", out)
+        said = "4 files that are neither documents nor part of a skill, in src/ 2, ./ 1, lib/ 1"
+        self.assertIn(f"; not taken: {said}", out)
+        self.assertEqual(read_jsonl(self.ws.sources_db)[0]["left_out"], [f"not taken: {said}"])
+        out = sources.register(self.ws, self.tmp / "repo", "https://github.com/o/s", {}, include=["docs/*"], everything=False)
+        self.assertIn("; not taken: 5 files that no --include pattern takes, in src/ 2, ./ 1, lib/ 1 and 1 more folders", out)
+
+    def test_discovery_names_the_build_folders_that_it_passes_over(self):
+        for name in ("skills/a/SKILL.md", "skills/package.json", "skills/build/readme.js"):
+            write_text(self.tmp / name, "---\nname: a\ndescription: Tune postgres\n---\npostgres")
+        out = sources.discover_local(["postgres"], [self.tmp / "skills"], 10)
+        self.assertNotIn("not searched", out, "a project file beside the folder, not above it")
+        write_text(self.tmp / "skills/a.json", "")
+        write_text(self.tmp / "skills/web/package.json", "{}")
+        write_text(self.tmp / "skills/web/dist/app.js", "x")
+        out = sources.discover_local(["postgres"], [self.tmp / "skills"], 10)
+        self.assertRegex(out, r"# not searched, as build output beside a project file: \S+web/dist; name one with --root")
+
+
 if __name__ == "__main__":
     unittest.main()
