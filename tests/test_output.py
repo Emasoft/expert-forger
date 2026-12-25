@@ -119,6 +119,52 @@ class Assembly(Built):
         self.assertIn("left alone: README.md", draft.assemble(self.ws, False))
         self.assertEqual((self.out / "README.md").read_text(), "mine")
 
+    def plan_skills(self, **skills):
+        write_json(self.ws.plan, {**self.plan, "skills": [{"name": name.replace("_", "-"), "description": f"Use for {name}.", "topics": topics} for name, topics in skills.items()]})
+        return draft.assemble(self.ws, False)
+
+    def shipped(self):
+        return sorted(str(p.relative_to(self.out / "skills")) for p in (self.out / "skills").rglob("*"))
+
+    def test_a_skill_that_left_the_plan_leaves_the_plugin(self):
+        """After a new plan the old skills shipped on, with old knowledge (TRDD-JRVYM6I4)."""
+        write_text(self.ws.merged / "indexes.md", f"# Indexes\n\nUse 0.01 there too. <!-- a:{self.atom} -->\n")
+        write_text(self.ws.merged / "indexes.questions.tsv", f"1\tanswered\t{self.atom}\n")
+        self.plan_skills(tune_vacuum=["vacuum"], pick_index=["indexes"])
+        self.finish()
+        written = (self.ws.root / "draft/skills/tune-vacuum/SKILL.md").read_text()
+        out = self.plan_skills(all_in_one=["vacuum", "indexes"])
+        self.assertEqual(self.shipped(), ["all-in-one", "all-in-one/SKILL.md", "all-in-one/references", "all-in-one/references/indexes.md", "all-in-one/references/vacuum.md"])
+        self.assertIn("taken out, because the plan names them no more: skills/pick-index/SKILL.md, skills/pick-index/references/indexes.md, skills/tune-vacuum/SKILL.md, skills/tune-vacuum/references/vacuum.md.", out)
+        self.assertNotIn("but not in the plan", out)
+        self.assertEqual((self.ws.root / "draft/skills/tune-vacuum/SKILL.md").read_text(), written, "what somebody wrote is no rendering")
+        self.assertFalse((self.ws.root / "draft/skills/pick-index").exists(), "nobody wrote in this one")
+        self.assertNotIn("taken out", draft.assemble(self.ws, False))
+        self.plan_skills(tune_vacuum=["vacuum", "indexes"])
+        self.assertIn("You are a PostgreSQL expert", (self.out / "skills/tune-vacuum/SKILL.md").read_text(), "a skill that comes back finds its text")
+
+    def test_work_of_a_person_stays_and_is_named(self):
+        self.plan_skills(tune_vacuum=["vacuum"])
+        self.finish()
+        ref, own = "skills/tune-vacuum/references/vacuum.md", "skills/tune-vacuum/scripts/run.sh"
+        write_text(self.out / ref, "my own words")
+        write_text(self.out / own, "echo")
+        for turn in range(2):
+            out = self.plan_skills(all_in_one=["vacuum"])
+            self.assertIn(f"but not in the plan: {ref}, {own}. Nobody checks these files, and they ship", out, turn)
+        self.assertEqual((self.out / ref).read_text(), "my own words")
+        self.assertFalse((self.out / "skills/tune-vacuum/SKILL.md").exists())
+        draft.assemble(self.ws, True)
+        self.assertEqual((self.out / ref).read_text(), "my own words", "--force deletes no work either")
+
+    def test_two_skills_of_one_name_are_refused(self):
+        """The second replaced the first, whose reference nobody named any more (TRDD-CHNSMGJS)."""
+        skill = {"name": "tune-vacuum", "description": "Use for vacuum.", "topics": ["vacuum"]}
+        write_json(self.ws.plan, {**self.plan, "skills": [skill, skill]})
+        with self.assertRaisesRegex(ForgeError, "2 skills are called tune-vacuum: each would replace the one before it"):
+            draft.assemble(self.ws, False)
+        self.assertFalse(self.out.exists())
+
     def test_assembling_again_without_changes_touches_nothing(self):
         draft.assemble(self.ws, False)
         os.utime(self.out / "README.md", (1000, 1000))

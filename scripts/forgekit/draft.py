@@ -1,6 +1,6 @@
 """Assemble the plugin from merged topics and drafts, tie the drafts to evidence, and enforce source licences on the output."""
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from .core import (ALONE, ANSWER, NAME, NUMBER, RUN, ForgeError, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, runs, short_hash, terms, weight, write_json, write_text)
 from .digest import CITE, IDENTIFIER, firm_ids, in_corpus, open_questions, paragraphs, standing, unconfirmed, unfounded_numbers, versions_of
@@ -149,6 +149,9 @@ def load_plan(ws):
             problems.append(f"skill {s.get('name')}: description and topics are required")
         for t in s.get("topics", []):
             placed[t].append(s.get("name"))
+    for name, n in Counter(s.get("name") for s in plan.get("skills", [])).items():
+        if n > 1:
+            problems.append(f"{n} skills are called {name}: each would replace the one before it. Put their topics into one, or give them names of their own")
     for t in plan.get("agent_topics", []):
         placed[t].append("agent")
     merged, alive = {p.stem for p in ws.merged.glob("*.md")}, in_corpus(ws)
