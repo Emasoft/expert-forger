@@ -135,7 +135,8 @@ class Assembly(Built):
         written = (self.ws.root / "draft/skills/tune-vacuum/SKILL.md").read_text()
         out = self.plan_skills(all_in_one=["vacuum", "indexes"])
         self.assertEqual(self.shipped(), ["all-in-one", "all-in-one/SKILL.md", "all-in-one/references", "all-in-one/references/indexes.md", "all-in-one/references/vacuum.md"])
-        self.assertIn("taken out, because the plan names them no more: skills/pick-index/SKILL.md, skills/pick-index/references/indexes.md, skills/tune-vacuum/SKILL.md, skills/tune-vacuum/references/vacuum.md.", out)
+        self.assertIn("taken out, because the plan names them no more: skills/pick-index/SKILL.md, skills/pick-index/references/indexes.md, skills/tune-vacuum/SKILL.md, skills/tune-vacuum/references/vacuum.md. ", out)
+        self.assertIn("What was written for tune-vacuum is still in", out, "nobody wrote for the other one")
         self.assertNotIn("but not in the plan", out)
         self.assertEqual((self.ws.root / "draft/skills/tune-vacuum/SKILL.md").read_text(), written, "what somebody wrote is no rendering")
         self.assertFalse((self.ws.root / "draft/skills/pick-index").exists(), "nobody wrote in this one")
@@ -166,8 +167,9 @@ class Assembly(Built):
         for turn in range(2):
             out = self.plan_skills(all_in_one=["vacuum"])
             self.assertIn("You are a PostgreSQL expert", (self.out / rel).read_text(), turn)
-            self.assertIn(f"but not in the plan: {rel}.", out)
-            self.assertIn(f"without a draft: {rel}. ", out)
+            self.assertIn(f"no draft is known to hold the text of {rel}. ", out)
+            self.assertNotIn("but not in the plan", out, "that line says to delete it")
+            self.assertNotIn("What was written for", out)
         self.assertFalse((self.out / "skills/tune-vacuum/references").exists(), "the text of a reference is in merged/")
 
     def test_a_lost_draft_does_not_empty_the_finished_plugin(self):
@@ -180,18 +182,54 @@ class Assembly(Built):
         for force in (False, False, True):
             out = draft.assemble(self.ws, force)
             self.assertEqual({rel: (self.out / rel).read_text() for rel in written}, written, (force, out))
-            self.assertIn("left alone: agents/pg-expert.md, skills/tune-vacuum/SKILL.md", out)
+            self.assertIn("no draft is known to hold the text of agents/pg-expert.md, skills/tune-vacuum/SKILL.md. ", out)
         for rel, text in saved.items():
             write_text(self.ws.root / "draft" / rel, text)
-        self.assertNotIn("left alone", draft.assemble(self.ws, False), "the draft is back, and the file is its rendering again")
+        self.assertNotIn("no draft is known", draft.assemble(self.ws, False), "the draft is back, and the file is its rendering again")
         write_text(self.ws.root / "draft/agents/pg-expert.md", saved["agents/pg-expert.md"].replace("a PostgreSQL expert", "an expert for PostgreSQL"))
         draft.assemble(self.ws, False)
         self.assertIn("an expert for PostgreSQL", (self.out / "agents/pg-expert.md").read_text())
 
+    def test_a_new_draft_does_not_replace_the_text_of_a_lost_one(self):
+        """With --force it did, as soon as the new draft had no open part: nobody may have moved the old text yet (TRDD-JRVYM6I4)."""
+        self.plan_skills(tune_vacuum=["vacuum"])
+        self.finish()
+        rel = "skills/tune-vacuum/SKILL.md"
+        written, new = (self.out / rel).read_text(), self.ws.root / "draft" / rel
+        new.unlink()
+        draft.assemble(self.ws, False)
+        write_text(new, re.sub(rf"(?m)^{draft.TODO}.*$", "Short. <!-- method -->", new.read_text()))
+        said = []
+        for force in (False, True, True):
+            said.append(draft.assemble(self.ws, force))
+            self.assertEqual((self.out / rel).read_text(), written, force)
+        for out in said:
+            self.assertIn(f"no draft is known to hold the text of {rel}. ", out)
+            self.assertFalse(draft.check_draft(self.ws)[1], "the plugin does not say what the draft says")
+        (self.out / rel).unlink()
+        self.assertNotIn("no draft is known", draft.assemble(self.ws, False))
+        self.assertIn("Short.", (self.out / rel).read_text())
+
+    def test_a_skill_with_a_lost_draft_leaves_the_plan_later(self):
+        """In between, assemble made an empty draft. Then the only advice was to delete the file (TRDD-JRVYM6I4)."""
+        self.plan_skills(tune_vacuum=["vacuum"])
+        self.finish()
+        rel = "skills/tune-vacuum/SKILL.md"
+        written = (self.out / rel).read_text()
+        (self.ws.root / "draft" / rel).unlink()
+        draft.assemble(self.ws, False)
+        for force in (False, True):
+            write_json(self.ws.plan, {**self.plan, "skills": [{"name": "all-in-one", "description": "Use for all.", "topics": ["vacuum"]}]})
+            out = draft.assemble(self.ws, force)
+            self.assertEqual((self.out / rel).read_text(), written, force)
+            self.assertIn(f"no draft is known to hold the text of {rel}. ", out)
+            self.assertNotIn("but not in the plan", out)
+            self.assertNotIn("What was written for", out)
+
     def test_a_lost_draft_of_an_unwritten_skill_keeps_nothing(self):
         self.plan_skills(tune_vacuum=["vacuum"])
         shutil.rmtree(self.ws.root / "draft")
-        self.assertNotIn("left alone", draft.assemble(self.ws, False), "the same open parts are written again")
+        self.assertNotIn("no draft is known", draft.assemble(self.ws, False), "the same open parts are written again")
 
     def test_two_skills_of_one_name_are_refused(self):
         """The second replaced the first, whose reference nobody named any more (TRDD-CHNSMGJS)."""

@@ -279,15 +279,17 @@ def assemble(ws, force):
     out, drafts = ws.out / plan["name"], ws.root / "draft"
     log_file = ws.root / "assembled.json"
     before = read_json(log_file) if log_file.exists() else {}
-    # Without its draft a written file is the only copy of that text. Its hash is forgotten, so it counts as somebody's work here and in later runs: never replaced by an empty draft, never deleted.
-    lost = sorted(rel for rel in before if WRITTEN.fullmatch(rel) and (out / rel).is_file() and not (drafts / rel).is_file())
-    before.update(dict.fromkeys(lost, ""))
+    # Without its draft a written file is the only copy of that text. An empty hash says so, here and in later runs, until the file is deleted by hand or a draft says the same.
+    before.update({rel: "" for rel in before if WRITTEN.fullmatch(rel) and (out / rel).is_file() and not (drafts / rel).is_file()})
     now, kept, unfinished = {}, [], []
+
+    def alone(rel):
+        return bool(WRITTEN.fullmatch(rel)) and before.get(rel) == ""
 
     def put(root, rel, text, key):
         """Write a file unless a person or a worker changed it since the last run."""
         path, mark = root / rel, short_hash(text, 16)
-        if path.exists() and not force:
+        if path.exists() and (not force or alone(key)):
             current = digest_of(path)
             if current != before.get(key) and current != mark:
                 now[key] = before.get(key, "")
@@ -328,13 +330,17 @@ def assemble(ws, force):
     write_text(ws.root / "provenance.tsv", "\n".join(trace) + "\n")
     taken, stays = leave_out(ws, out, plan, before, now)
     write_json(log_file, now)
+    only = sorted(rel for rel, mark in now.items() if mark == "" and WRITTEN.fullmatch(rel))
+    kept, stays = [rel for rel in kept if rel not in only], [rel for rel in stays if rel not in only]  # what these lines advise would destroy it
+    saved = [rel.split("/")[1] for rel in taken if WRITTEN.fullmatch(rel) and (drafts / rel).is_file()]
     lines = [f"assembled {out}: {len(plan.get('skills', []))} skills, {sum(len(s['topics']) for s in plan.get('skills', []))} references"]
     if kept:
         lines.append(f"edited by hand in {out}, or finished while the draft is still open, and left alone: " + ", ".join(kept) + f". Move the text to {drafts} or merged/, delete the file in out/, and assemble again")
-    if lost:
-        lines.append(f"found without a draft: {', '.join(lost)}. The file in {out} may be the only copy of its text: put the old draft back, or move the text into a draft, before you delete it")
+    if only:
+        lines.append(f"no draft is known to hold the text of {', '.join(only)}. What stands in {out} may be the only copy, so it stays, also with --force, and it ships unchecked. "
+                     f"Put the old draft back into {drafts}, or move the text into a draft; then delete the file in out/ and assemble again")
     if taken:
-        lines.append(f"taken out, because the plan names them no more: {', '.join(taken)}. What was written for a skill is still in {drafts}")
+        lines.append(f"taken out, because the plan names them no more: {', '.join(taken)}" + (f". What was written for {', '.join(saved)} is still in {drafts}" if saved else ""))
     if stays:
         lines.append(f"in {out} but not in the plan: {', '.join(stays)}. Nobody checks these files, and they ship: put them into the plan, or delete them")
     if unfinished:
