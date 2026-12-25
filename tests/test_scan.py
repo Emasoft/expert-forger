@@ -79,12 +79,124 @@ class RunsCode(Plugin):
                 for name in files:
                     (self.tmp / "plug" / name).unlink()
 
+    def test_a_link_out_of_the_plugin_is_named_and_not_quoted(self):
+        write_text(self.tmp / "own.json", '{"mcpServers": {"a": {"command": "my-own-tool"}}}')
+        root = self.plugin({})
+        (root / ".mcp.json").symlink_to(self.tmp / "own.json")
+        text, ok = self.scan({})
+        self.assertFalse(ok, text)
+        self.assertIn("can run: .mcp.json: a link that leads out of the plugin", text)
+        self.assertNotIn("my-own-tool", text)
+
     def test_a_plugin_that_runs_nothing_passes(self):
         text, ok = self.scan({"agents/a.md": "---\nname: a\ndescription: Use for the thing.\ntools: Read, Bash\n---\n" + "You are an expert. " * 8, "commands/c.md": "---\ndescription: x\nallowed-tools: Read, Grep\n---\nRun it with Bash.",
                                "skills/do-it/references/r.md": "---\nallowed-tools: Bash\n---\nAn example:\n```!\nuname\n```\n",  # only read, never loaded
                                "skills/do-it/SKILL.md": SKILL.format("", "Read r.md first."),
                                ".claude-plugin/plugin.json": '{"name":"plug","author":{"name":"x","url":"https://x.org"},"homepage":"https://x.org"}'})
         self.assertEqual((ok, text.split("\n")[-1]), (True, "PASSED"), text)
+
+
+class NormalText(Plugin):
+    """Ordinary text was refused (TRDD-8WI5SLH1)."""
+
+    def test_a_home_folder_of_a_service_is_no_leak(self):
+        for folder in ("postgres", "linuxbrew", "ec2-user", "ubuntu", "runner", "www-data"):
+            with self.subTest(folder):
+                text, ok = self.said({"skills/do-it/SKILL.md": SKILL.format("", "The data lies in /home/" + folder + "/data/ there.")})
+                self.assertTrue(ok, text)
+        for folder in ("realname", "gitta", "postgresql-anna"):
+            with self.subTest(folder):
+                self.assertIn("holds a home-folder path", self.said({"skills/do-it/SKILL.md": SKILL.format("", "See /home/" + folder + "/x/.")})[0])
+
+    def test_a_number_after_a_dollar_in_code_is_no_argument(self):
+        for body in ('Run `ps aux | awk "{print $1}"`.', "Run this:\n\n```bash\nawk '{print $2}' f\n```", "Take ``a `$1` here``."):
+            with self.subTest(body):
+                text, ok = self.said({"commands/c.md": "---\ndescription: x\n---\n" + body})
+                self.assertTrue(ok, text)
+        for body in ("Scan $1 now", "Scan $1 with `tool`.", "Show `a`, then $2, then `b`."):
+            with self.subTest(body):
+                self.assertIn("0-based", self.said({"commands/c.md": "---\ndescription: x\n---\n" + body})[0])
+        self.assertNotIn("0-based", self.said({"commands/c.md": "---\ndescription: x\n---\nRun `tool $0`, then compare with $1."})[0])
+
+    def test_a_word_in_code_before_agent_or_skill_is_no_name_of_this_plugin(self):
+        text, ok = self.said({"skills/do-it/SKILL.md": SKILL.format("", "The `walwriter` agent and the `psql` skill of a person.")})
+        self.assertTrue(ok, text)
+        for body, name in (("Start the agent `walwriter`.", "walwriter"), ("Ask the `code-reviewer` agent.", "code-reviewer"), ("Load the `plug:gone` skill.", "plug:gone")):
+            with self.subTest(body):
+                self.assertIn(f"`{name}`, which is not in this plugin", self.said({"skills/do-it/SKILL.md": SKILL.format("", body)})[0])
+
+
+class Placeholders(Plugin):
+    """An open part inside a list passed (TRDD-NLZWG1E1)."""
+
+    def test_the_marker_is_found_anywhere_in_a_line(self):
+        for body in ("- TODO-FORGE write the procedure.", "1. TODO-FORGE", "Steps: TODO-FORGE.", "| a | TODO-FORGE |", "```\nTODO-FORGE\n```"):
+            with self.subTest(body):
+                text, ok = self.said({"skills/do-it/SKILL.md": SKILL.format("", body)})
+                self.assertIn("ERROR skills/do-it/SKILL.md: TODO-FORGE parts are not written", text)
+
+    def test_to_speak_of_the_marker_is_no_open_part(self):
+        text, ok = self.said({"skills/do-it/SKILL.md": SKILL.format("", "Replace each `TODO-FORGE` in the drafts.\n\n```bash\ngrep -n TODO-FORGE draft\n```")})
+        self.assertTrue(ok, text)
+
+
+class BlockScalar(Plugin):
+    """The warning could not be given: the reader of the frontmatter takes the sign away first (TRDD-RKG0EW7Q)."""
+
+    def test_a_block_scalar_description_is_named(self):
+        for sign in (">", "|", ">-", "|+"):
+            with self.subTest(sign):
+                text, ok = self.said({"skills/do-it/SKILL.md": f"---\nname: do-it\ndescription: {sign}\n  Do the thing. Use when the thing\n  must be done.\n---\nDo it."})
+                self.assertIn("warn  skills/do-it/SKILL.md: description uses a block scalar", text)
+        for head in ('description: "> quoted, as long as a description has to be here"', "description: Do the thing. Use when the thing must be done, more > less."):
+            with self.subTest(head):
+                text, ok = self.said({"skills/do-it/SKILL.md": f"---\nname: do-it\n{head}\n---\ndescription: >\nDo it."})
+                self.assertNotIn("block scalar", text)
+
+
+class PlatformFacts(Plugin):
+    """Nothing noticed when a fact about Claude Code was out of date (TRDD-XQP8UEZ9)."""
+
+    def pages(self, events=validate.EVENTS, colors=validate.COLORS, cap="1,536"):
+        """The passages that are read, written as the documentation writes them."""
+        ticks = lambda names: ", ".join(f"`{n}`" for n in sorted(names))  # noqa: E731
+        hooks = "| Event | When it fires |\n| :- | :- |\n" + "".join(f"| `{e}` | then |\n" for e in sorted(events)) + "\n"
+        hooks += "".join(f'* **[A hook](#a)** (`type: "{kind}"`): does it\n' for kind in validate.HOOK_TYPES)
+        for title, kind in (("Command", "command"), ("HTTP", "http"), ("MCP tool", "mcp_tool"), ("Prompt and agent", "prompt")):
+            hooks += f"\n#### {title} hook fields\n\n" + "".join(f"| `{f}` | yes | it |\n" for f in validate.HOOK_TYPES[kind]) + "| `other` | no | it |\n"
+        hooks += "\n#### Then\n\nEvents that support all five hook types (and more):\n\n" + "".join(f"* `{e}`\n" for e in sorted(validate.PROMPT_EVENTS - {"PermissionRequest"}))
+        hooks += "\n`PermissionRequest` supports `command`, `http`, `mcp_tool`, and `prompt` hooks.\n"
+        agents = f"| `color` | No | Display color. Accepts {ticks(colors)} |\n* **Model alias**: {ticks(validate.ALIASES)}\n"
+        agents += "".join(f"| `{f}` | No | Ignored for [plugin subagents](#x) |\n" for f in validate.IGNORED_IN_PLUGIN_AGENTS)
+        skills = f"The text is truncated at {cap} characters.\n> Keep `SKILL.md` under 500 lines.\n"
+        for name, text in (("hooks", hooks), ("sub-agents", agents), ("skills", skills)):
+            write_text(self.tmp / "pages" / f"{name}.md", text)
+        return validate.drift(self.tmp / "pages")
+
+    def test_a_planted_difference_is_reported(self):
+        self.assertEqual(self.pages(), [])
+        self.assertEqual(self.pages(events=validate.EVENTS - {"Stop"} | {"Brand"}), ["events (hooks.md): only on the page: Brand; only here: Stop"])
+        self.assertEqual(self.pages(colors=validate.COLORS | {"teal"}), ["colors (sub-agents.md): only on the page: teal; only here: nothing"])
+        self.assertEqual(self.pages(cap="2,000"), ["listing cap (skills.md): only on the page: 2000; only here: 1536"])
+        write_text(self.tmp / "pages/skills.md", "Written in another way.")
+        self.assertEqual(len(validate.drift(self.tmp / "pages")), 2, "a list that is not found is no agreement")
+
+    def test_the_report_tells_the_age_of_the_facts(self):
+        root = self.plugin({})
+        for read, old in (("2000-01-01", True), ("2999-01-01", False)):
+            with unittest.mock.patch.object(validate, "FACTS_READ", read):
+                text, ok = validate.validate(root, strict=True, run_official=False)
+            self.assertTrue(ok, "age alone fails nothing")
+            self.assertIn(f"platform facts of Claude Code: read {read}, ", text)
+            self.assertEqual("may be out of date" in text, old)
+
+    def test_the_hooks_of_today_are_known(self):
+        group = lambda hook: '[{"hooks":[%s]}]' % hook  # noqa: E731
+        command = group('{"type":"command","command":"true"}')
+        text, ok = self.said({"hooks/hooks.json": '{"hooks":{"Interrupt":%s,"PreSkillShellCommand":%s}}' % (command, command)})
+        self.assertTrue(ok, text)
+        text = self.said({"hooks/hooks.json": '{"hooks":{"Setup":%s}}' % group('{"type":"mcp_tool","server":"a","tool":"b"}')})[0]
+        self.assertIn("Setup takes no mcp_tool hook", text)
 
 
 if __name__ == "__main__":

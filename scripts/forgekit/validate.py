@@ -141,9 +141,14 @@ def runs_code(root):
             text = text[:a] + "(a secret)" + text[b:]
         out.append(f"{plain(place)}: '{plain(text)[:200]}'")
 
+    def inside(path):  # what a link leads to outside is the reader's own, and is not to be quoted
+        if path.resolve().is_relative_to(root):
+            return True
+        out.append(f"{plain(path.relative_to(root).as_posix())}: a link that leads out of the plugin")
+
     def loaded(path):
         try:
-            return json.loads(path.read_text(encoding="utf-8-sig"))
+            return json.loads(path.read_text(encoding="utf-8-sig")) if not path.is_symlink() or inside(path) else None
         except FileNotFoundError:
             return None
         except (OSError, ValueError):
@@ -182,13 +187,13 @@ def runs_code(root):
     loads += commands if isinstance(commands, list) else [commands]
     loads = [Path(one).as_posix() for one in loads if isinstance(one, str)]  # without "./" and the last slash
     for path in shipped(root, {".git", *(ignored(root) or ())}):
-        if not path.is_file():
+        if not path.is_file() or path.is_symlink() and not inside(path):
             continue
         rel = path.relative_to(root).as_posix()
         try:
             with path.open("rb") as fh:
                 first = fh.read(2)
-            if path.name == "SKILL.md" or path.suffix.lower() == ".md" and any(rel == one or rel.startswith(f"{one}/") for one in loads):  # a reference beside them is only read
+            if path.name == "SKILL.md" or path.suffix.lower() == ".md" and any(one == "." or rel == one or rel.startswith(f"{one}/") for one in loads):  # a reference beside them is only read
                 text = path.read_text(encoding="utf-8-sig", errors="replace")
                 fields = frontmatter(re.sub(r"""(?m)^(["'])([\w-]+)\1[ \t]*:""", r"\2:", text))[0]  # a quoted key counts too
                 markdown(rel, fields.get("allowed-tools", ""), text)
