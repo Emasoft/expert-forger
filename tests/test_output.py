@@ -265,6 +265,29 @@ class Assembly(Built):
             with self.assertRaisesRegex(ForgeError, why):
                 draft.assemble(self.ws, False)
 
+    def test_a_copy_is_found_in_every_text_file(self):
+        """Five endings were read, and no file called SOURCES.md or LICENSE, wherever it stood (TRDD-637CTNLD)."""
+        draft.assemble(self.ws, False)
+        copied = BOOK.split("\n\n")[1]
+        for name in ("skills/tune-vacuum/scripts/a.sql", "skills/tune-vacuum/scripts/a.js", "skills/tune-vacuum/assets/a.yaml", "skills/tune-vacuum/run", "skills/tune-vacuum/references/SOURCES.md", "skills/tune-vacuum/LICENSE", "NOTES.TXT"):
+            with self.subTest(name):
+                write_text(self.out / name, f"One line before.\n{copied}\n")
+                text, ok = draft.check_overlap(self.ws, self.out)
+                self.assertFalse(ok)
+                self.assertRegex(text, rf"copied passages: 1 .*\n{name}: \d+ words copied")
+                (self.out / name).unlink()
+        for name in ("SOURCES.md", "LICENSE"):  # they name sources and give terms, whose words nobody may change
+            write_text(self.out / name, copied)
+        (self.out / "a.pdf").write_bytes(b"%PDF\0" + copied.encode())
+        text, ok = draft.check_overlap(self.ws, self.out)
+        self.assertTrue(ok, text)
+        self.assertIn("\nnot compared, because they are no text: 1 .pdf", text)
+        write_text(self.out / "a.csv", "a " * 5000)
+        with unittest.mock.patch.object(core, "SEARCHED", 9000):
+            text, ok = draft.check_overlap(self.ws, self.out)
+        self.assertIn("\na.csv: a very long text, and only its beginning was compared", text)
+        self.assertFalse(ok)
+
     def test_copied_text_from_a_restricted_source_fails(self):
         draft.assemble(self.ws, False)
         self.assertTrue(draft.check_overlap(self.ws, self.out)[1])

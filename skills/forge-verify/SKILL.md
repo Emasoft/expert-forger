@@ -12,7 +12,7 @@ description: Check a forged plugin, examine its expert against a baseline, try w
 expert-forge check-plugin
 ```
 It runs the draft check, the validator of the forger, `claude plugin validate`, the licence check against copied text, and the Cisco skill scanner when installed. Fix every error and warning, then run it again. A tool that is missing does not stop the run: the audit names it as a gap.
-- `copied passages`: reword them in `merged/` or `draft/`, never in the output, then run `assemble`.
+- `copied passages`: reword them in `merged/` or `draft/`, never in the output, then run `assemble`. In a script or data file that you added, write that part anew. Files that are no text, such as a PDF, are named and not compared: ship none that comes from a source.
 - Scanner findings in a plugin about security can be the subject itself. Read the line, decide, and record false alarms in the final report.
 - `UNAVAILABLE` is not a pass. Say so.
 

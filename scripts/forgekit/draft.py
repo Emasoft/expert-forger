@@ -2,7 +2,7 @@
 import re
 from collections import Counter, defaultdict
 
-from .core import (ALONE, ANSWER, NAME, NUMBER, RUN, ForgeError, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, runs, short_hash, terms, weight, write_json, write_text)
+from .core import (ALONE, ANSWER, NAME, NUMBER, RUN, ForgeError, endings, frontmatter, norm, odd_lines, read_json, read_jsonl, read_map, review_verdicts, runs, short_hash, terms, text_of, weight, write_json, write_text)
 from .digest import CITE, IDENTIFIER, firm_ids, in_corpus, open_questions, paragraphs, standing, unconfirmed, unfounded_numbers, versions_of
 from .licence import exceptions
 from .state import made
@@ -573,8 +573,13 @@ def copied_runs(text, index):
 
 
 def check_overlap(ws, plugin):
-    """Find text copied from sources whose licence allows only a summary."""
+    """Find text copied from sources whose licence allows only a summary, in every text file. The two at the top that give titles and terms keep the words of others."""
     index, covered = restricted(ws)
-    files = sorted(p for p in plugin.rglob("*") if p.suffix in (".md", ".json", ".py", ".sh", ".txt") and p.name not in ("LICENSE", "SOURCES.md"))
-    found = [f"{f.relative_to(plugin)}: {n} words copied from {cid}: '{start}...'" for f in files for n, cid, start in copied_runs(f.read_text(encoding="utf-8", errors="replace"), index)]
-    return "\n".join([f"copied passages: {len(found)} (checked against {covered})", *found[:30]]), not found
+    found, mute, cut = [], [], []
+    for f in sorted(p for p in plugin.rglob("*") if p.is_file() and p.name != ".DS_Store" and p not in (plugin / "LICENSE", plugin / "SOURCES.md")):
+        text, whole = text_of(f)
+        mute += [f] * (text is None)
+        cut += [f"{f.relative_to(plugin)}: a very long text, and only its beginning was compared"] * (not whole)
+        found += [f"{f.relative_to(plugin)}: {n} words copied from {cid}: '{start}...'" for n, cid, start in copied_runs(text or "", index)]
+    lines = [f"copied passages: {len(found)} (checked against {covered})", *found[:30], *cut]
+    return "\n".join(lines + [f"not compared, because they are no text: {endings(mute)}"] * bool(mute)), not found and not cut
