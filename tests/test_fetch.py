@@ -12,6 +12,7 @@ from helper import ForgeCase
 
 from forgekit import sources
 from forgekit.core import ForgeError, read_jsonl, write_text
+from forgekit.licence import published
 
 
 class Added(ForgeCase):
@@ -225,12 +226,20 @@ class Kinds(Added):
         return read_jsonl(self.ws.sources_db)[-1]["kind"]
 
     def test_a_folder_of_books_is_a_book(self):
-        self.assertEqual(self.kind("Internals.pdf", "more/Tuning.EPUB", "cover.jpg", "LICENSE"), "book")
+        self.assertEqual(self.kind("Internals.pdf", "more/Tuning.EPUB", "cover.jpg", "LICENSE", ".DS_Store"), "book")
 
     def test_any_other_text_or_code_makes_it_a_repository(self):
-        for names in (("a.pdf", "README.md"), ("a.pdf", "main.py"), ("a.md",), ("logo.png", "Makefile")):
+        for names in (("a.pdf", "README.md"), ("a.pdf", "main.py"), ("a.md",), ("logo.png", "Makefile"),
+                      ("a.pdf", "Dockerfile"), ("a.pdf", "README"), ("a.pdf", "main.zig"), ("a.pdf", "app.vue"), ("a.pdf", "x.m")):
             self.assertEqual(self.kind(*names), "repo", names)
         self.assertEqual(self.kind("a.pdf", "SKILL.md"), "skill")
+
+    def test_code_that_was_not_taken_still_makes_it_a_repository(self):
+        for name in ("src/main.c", "include/a.h", "Makefile", "docs/manual.pdf"):
+            write_text(self.tmp / "repo" / name, "Text")
+        for origin, how in (("https://github.com/o/r", {"everything": False}), ("https://github.com/o/s", {"include": ["*.pdf"]})):
+            sources.register(self.ws, self.tmp / "repo", origin, {}, **how)
+            self.assertEqual(read_jsonl(self.ws.sources_db)[-1]["kind"], "repo", how)
 
 
 MIT = "MIT License\n\nPermission is hereby granted, free of charge, to any person"
@@ -241,11 +250,16 @@ class BoughtBooks(Added):
 
     BOOKS = {"isbn.txt": "Vacuum in depth\n\nISBN 978-1-4419-9982-5\n", "rights.html": "<p>Copyright 2020 Jo Doe.</p><p>All rights reserved.</p>",
              "press.rtf": "{\\rtf1 Copyright (c) 2019 Example University Press\\par}", "both.md": "# Book\n\nISBN-10: 0-306-40615-2\nAll Rights Reserved.\n",
-             "entity.htm": "<footer>&copy; Packt Publishing 2021</footer>"}
+             "entity.htm": "<footer>&copy; Packt Publishing 2021</footer>",
+             "named.txt": "Copyright 2020 Example Press. All rights reserved.\nThe code is under the MIT License.\nISBN 978-1-4419-9982-5\n"}
     FREE = {"manual.md": "# Manual\n\nNo license means all rights reserved, so we ship one. Do not copy copyrighted books.\n",
             "notice.txt": "Copyright (c) 2020 Jo. All rights reserved.\n\nRedistribution and use in source and binary forms ...",
             "number.txt": "Order ISBN 978-1-4419-9982-4 is no ISBN.", "late.md": "# Sources\n\n" + "Vacuum removes dead rows. " * 500 + "\nISBN 978-1-4419-9982-5\n",
-            "guide.md": "---\nlicense: MIT\n---\nISBN 978-1-4419-9982-5"}
+            "guide.md": "---\nlicense: MIT\n---\nISBN 978-1-4419-9982-5",
+            "LICENSE.md": "MIT\n\nCopyright (c) 2024 Acme Media\n",
+            "README.md": "# Tool\n\nCopyright (c) 2024 Acme Media. Released under the MIT License.\n",
+            "footer.md": "# Tool\n\n(c) 2024 Jo. All rights reserved. Released under the MIT License.\n",
+            "header.md": "Copyright 2020 The Go Authors. All rights reserved.\nUse of this source code is governed by a BSD-style\nlicense that can be found in the LICENSE file.\n"}
 
     def folder(self, **meta):
         write_text(self.tmp / "repo/LICENSE", MIT)
@@ -262,6 +276,17 @@ class BoughtBooks(Added):
         self.ingest()
         for chunk in read_jsonl(self.ws.chunks):
             self.assertEqual(chunk["reuse"], "summarize" if chunk["file"] in self.BOOKS else "verbatim", chunk["file"])
+
+    def test_only_a_copyright_line_names_a_publisher(self):
+        page = self.tmp / "in/n.md"
+        for text in ("Options: (a) wait, (b) retry, (c) since 2023 use the Media queries API.", "(c) In 2024 the key moved; Press Ctrl+K.",
+                     "Copyright law changed in 2019 for online Media."):
+            write_text(page, text)
+            self.assertFalse(published(page), text)
+        for text in ("Copyright © 2018 by Pearson Education, Inc.", "© 2021 O'Reilly Media", "Copyright (c) 2023 by John Wiley & Sons",
+                     "Copyright © 2019 by the MIT Press", "Copyright 2015-2019 Manning", "© Springer Nature Switzerland AG 2021"):
+            write_text(page, text)
+            self.assertTrue(published(page), text)
 
     def test_the_users_word_gives_the_licence_back(self):
         _, row = self.folder(license="own")

@@ -24,14 +24,23 @@ TEXTS = [("unknown", r"proprietary|commons clause|do not (copy|distribute)|may n
          ("AGPL-3.0", r"GNU AFFERO"), ("LGPL-3.0", r"GNU LESSER"), ("GPL-3.0", r"GNU GENERAL PUBLIC"), ("MPL-2.0", r"Mozilla Public License"),
          ("Unlicense", r"This is free and unencumbered"), ("BSD-3-Clause", r"Redistribution and use in source and binary forms"), ("ISC", r"\bISC License")]
 BOUGHT = {".pdf", ".epub", ".docx", ".doc", ".pptx", ".ppt", ".odt", ".mobi", ".azw3", ".fb2"}  # a book does not take the licence of its folder
-# What a published book says of itself near its start, for a book that the ending of its file does not give away. An ISBN, a reserved
-# right that no grant in the same text takes back, or the copyright line of a publisher. Lower case "all rights reserved" is mostly prose.
+# What a published book says of itself near its start, for a book that the ending of its file does not give away. An ISBN, or else a
+# reserved right or the copyright line of a publisher in a text that names no open licence: a company that writes software can be called
+# Media too. Lower case "all rights reserved" is mostly prose.
 NEAR = 10_000  # characters; the list of sources of a paper stands at its end
 ISBN = re.compile(r"\bISBN(?:-1[03])?\b\s*(?:\([^)\n]{0,30}\))?\s*[:#]?\s*((?:97[89][ -]?)?\d(?:[ -]?\d){8}[ -]?[\dXx])\b")
 RESERVED = re.compile(r"All [Rr]ights [Rr]eserved|ALL RIGHTS RESERVED")
-GRANT = re.compile(r"Redistribution and use|Permission (?:is hereby granted|is granted to|to use, copy)|Apache License")
-PUBLISHER = re.compile(r"(?:©|\([Cc]\)|Copyright|COPYRIGHT)(?=[^\n]{0,100}\b(?:19|20)\d\d\b)[^\n]{0,80}"
-                       r"\b(?:Press|Publishing|Publications|Publishers|Books|Media|Education|Wiley|Springer|Apress|Addison-Wesley|Manning|Packt)\b")
+GRANT = re.compile(r"Redistribution and use|Permission (?:is hereby granted|is granted to|to use, copy)|Apache License"
+                   r"|\b(?:MIT|ISC|BSD(?:-style)?|Mozilla Public)\s+[Ll]icen[sc]e\b")  # the header of a source file breaks the line anywhere
+# A copyright line: the mark, then the name with the year before or after it. The name is a run of capitalised words, so that prose such as
+# "(c) since 2023 use the Media queries API" is none. A word like Press needs a name before it, a known house does not.
+YEAR = r"(?:19|20)\d\d(?:[ \t]*[-–,][ \t]*(?:19|20)?\d\d)*"
+WORD = r"[A-Z][\w'’&.-]*,?[ \t]+(?:(?:of|and|&|the|for)[ \t]+)?"
+HOUSE = r"(?:Press|Publishing|Publications|Publishers|Books|Media|Education)"
+KNOWN = r"(?:Wiley|Springer|Apress|Addison-Wesley|Manning|Packt)"
+PUBLISHER = re.compile(rf"(?:©|\([Cc]\)|Copyright|COPYRIGHT)(?:[ \t]*(?:©|\([Cc]\)))?[ \t]*(?:"
+                       rf"{YEAR}[ \t.,]*(?:(?:by|the)[ \t]+)*(?:(?:{WORD}){{1,6}}{HOUSE}|(?:{WORD}){{0,6}}{KNOWN})\b|"
+                       rf"(?:(?:by|the)[ \t]+)*(?:(?:{WORD}){{1,6}}{HOUSE}|(?:{WORD}){{0,6}}{KNOWN})\b[^\n\d]{{0,30}}?\b(?:19|20)\d\d\b)")
 MODES = ("verbatim", "summarize", "forbidden")  # from free to strict
 IMAGES = {".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico"}
 
@@ -78,8 +87,8 @@ def isbn(number):
 
 
 def published(path):
-    """Whether the start of a text file shows the signs of a published book."""
-    if path.suffix.lower() not in DOCUMENTS - BOUGHT or not path.is_file():
+    """Whether the start of a text file shows the signs of a published book. A file that states a licence is none."""
+    if path.suffix.lower() not in DOCUMENTS - BOUGHT or is_licence(path.name) or not path.is_file():
         return False
     try:
         with path.open(encoding="utf-8", errors="replace") as f:
@@ -89,7 +98,7 @@ def published(path):
     if path.suffix.lower() in (".html", ".htm", ".xhtml"):
         text = html.unescape(re.sub(r"(?is)<(script|style)\b.*?</\1>|<[^>]*>", " ", text))
     text = text[:NEAR]
-    return bool(any(isbn(m.group(1)) for m in ISBN.finditer(text)) or RESERVED.search(text) and not GRANT.search(text) or PUBLISHER.search(text))
+    return any(isbn(m.group(1)) for m in ISBN.finditer(text)) or bool(not GRANT.search(text) and (RESERVED.search(text) or PUBLISHER.search(text)))
 
 
 def a_book(path):
