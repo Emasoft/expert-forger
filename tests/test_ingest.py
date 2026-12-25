@@ -443,6 +443,7 @@ class Formats(ForgeCase):
         for page, line in zip(pages, lines[:2]):
             self.assertIn(line, " ".join(page.split()))
             self.assertNotIn("Pocket", page)
+        self.assertEqual(pages[2].strip(), "", "the stamp alone is no text")
         self.assertIn("ocr:1 pages", notes)
         self.assertIn("empty:2 of 3 pages", notes, "two words and nothing at all")
         self.assertEqual(convert.unstamped("Scanned wlth the Pocket Machlne app\nChapter 3", {"Scanned with the Pocket Machine app"}), "Chapter 3")

@@ -974,7 +974,9 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
         texts = {i: unstamped(t, stamps) for i, t in texts.items()}
         read = [i for i in texts if solid(texts[i]) > solid(bare[i])]
         for i in read:
-            pages[i] = bare[i] = texts[i]
+            bare[i] = texts[i]
+        for i in texts:  # OCR has seen these: what it did not find is not there, and a stamp alone is no text
+            pages[i] = bare[i]
         if failed:
             problem = (f"OCR failed on page {', '.join(str(i + 1) for i in failed[:20])}{' and others' if len(failed) > 20 else ''} ({error})"
                        + (f"; gave up, {untried} more pages without text were not tried" if untried else "") + f". Ingest again when {'the machine is less busy' if error == 'no answer in time' else 'this is solved'}: pages that were read are kept")
