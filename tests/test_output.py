@@ -1746,6 +1746,15 @@ class Official(ForgeCase):
         self.assertEqual(self.said('#!/bin/sh\necho "Checking $3"\necho "  ✘ $3/agents/a.md: no name"\nexit 1\n'), (1, "✘ plug/agents/a.md: no name"))
         self.assertEqual(self.said('#!/bin/sh\necho "cannot read $3/x"\nexit 3\n'), (3, "cannot read plug/x"))
 
+    def test_a_plugin_can_be_named_from_where_the_reader_stands(self):
+        """The dot of "." was cut out of every word of the answer."""
+        self.said('#!/bin/sh\necho "$3: version 1.2.0 in a.md"\nexit 1\n')
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.tmp / "work of me/plug")
+        with unittest.mock.patch.dict(os.environ, PATH=f"{self.tmp}/bin:/usr/bin:/bin"):
+            for root in (".", Path("."), Path("../plug")):
+                self.assertEqual(validate.official(root), (1, "plug: version 1.2.0 in a.md"), root)
+
     def test_a_program_that_is_missing_or_does_not_start_is_no_result(self):
         self.assertEqual(self.said("not a program", 0o644)[0], "UNAVAILABLE")
         self.assertEqual(self.said("#!/no/such/shell\n"), ("NO RESULT", "claude does not start: FileNotFoundError"))

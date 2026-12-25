@@ -60,6 +60,7 @@ def official(root):
     """The Claude Code CLI is the authority on schemas. Absence is reported, never counted as a pass."""
     if not shutil.which("claude"):
         return "UNAVAILABLE", "claude, the command of Claude Code, is not on PATH"
+    given, root = Path(root).absolute(), Path(root).resolve()  # never "." or "plugins/x", which would be cut out of any word
     try:
         r = subprocess.run(["claude", "plugin", "validate", str(root)], capture_output=True, text=True, timeout=120)
     except subprocess.TimeoutExpired:
@@ -67,8 +68,8 @@ def official(root):
     except OSError as e:
         return "NO RESULT", f"claude does not start: {type(e).__name__}"
     said = r.stdout + r.stderr
-    for place in sorted({str(root), str(Path(root).resolve())}, key=len, reverse=True):  # the audit ships, and where the plugin lies on this machine is private
-        said = said.replace(place, Path(root).name)
+    for place in sorted({str(root), str(given)}, key=len, reverse=True):  # the audit ships, and where the plugin lies on this machine is private
+        said = said.replace(place, root.name)
     wrong = [l.strip() for l in said.splitlines() if re.match(r"\s*(✘|✗|×)", l)]
     return r.returncode, "; ".join(wrong[:5]) or ("valid" if r.returncode == 0 else " ".join(said.split())[-300:])
 
