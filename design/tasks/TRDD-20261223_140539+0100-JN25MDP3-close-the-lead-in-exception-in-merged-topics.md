@@ -40,4 +40,4 @@ Bold labels: at most 6 words. Lead-ins with an order or an absolute word need a 
 ## Result
 
 d74b26c: a line with a colon may have 12 words and a bold one 6. Neither may hold a word such as not, never, only or often that its block and statements lack, and a bold label must share a word with its block. Headings are compared with the statements of the file for the same words. A test compares the two limits with the text of forge-merger.
-Measured on the merged topics of the trials: 3 of 32 such lines are refused, all with claims of their own, and none of 143 headings. Not seen by the rule: a plain order with a colon, such as 'Restart the server:'. No model has merged a topic under the new rule yet.
+Measured on the merged topics of the trials: 4 of 32 such lines are refused, and none of 143 headings. Three are too long and make claims of their own; the fourth, 'Count connections in each state:', is harmless and falls for the word each. The message of d74b26c says three, which is wrong. Not seen by the rule: a plain order with a colon, such as 'Restart the server:'. No model has merged a topic under the new rule yet.
