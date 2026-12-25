@@ -1,4 +1,5 @@
 """Create a workspace, find knowledge sources (local skills, GitHub, files, URLs) and copy them in with provenance."""
+import collections
 import contextlib
 import filecmp
 import fnmatch
@@ -28,7 +29,7 @@ from .convert import CODE, DOCUMENTS as DOC_EXT, READABLE, WESTERN, encoding, no
 from .core import (NAME, ForgeError, short_hash, frontmatter, plugin_name, read_json, read_jsonl, tokens, write_json,
                    write_jsonl, write_text)
 from .gate import HIDDEN, clean, redact
-from .licence import MODES, a_book, published, detect, exceptions, licence_file, parts, reuse_mode
+from .licence import IMAGES, MODES, a_book, published, detect, exceptions, is_licence, licence_file, parts, reuse_mode
 from .state import content
 
 # Authority, highest first. DIGEST and MERGE rank conflicting claims by it.
@@ -105,6 +106,20 @@ def project_beside(folder):
     return next((name for name in PROJECT_FILES if (folder.parent / name).exists()), None) if folder.name in OUTPUT_DIRS else None
 
 
+WRITTEN = {".md", ".mdx", ".markdown", ".rst", ".adoc", ".txt"}
+
+
+def written(folder):
+    """Whether only what somebody writes lies in it, with pictures and a licence: a build leaves pages, programs or archives."""
+    found = False
+    for f in folder.rglob("*"):
+        if f.suffix.lower() in WRITTEN:
+            found = True
+        elif f.is_file() and f.suffix.lower() not in IMAGES and not is_licence(f.name) and f.name != ".DS_Store":
+            return False
+    return found
+
+
 def generated(folder):
     """Why nobody wrote what lies in this folder for a reader, or None."""
     if folder.name in TOOL_DIRS:
@@ -114,7 +129,7 @@ def generated(folder):
     if folder.name == "venv" and (folder / "pyvenv.cfg").exists():
         return "a Python environment"
     beside = project_beside(folder)
-    if not beside or not (folder / "CACHEDIR.TAG").exists() and any(folder.rglob("SKILL.md")):
+    if not beside or not (folder / "CACHEDIR.TAG").exists() and (any(folder.rglob("SKILL.md")) or written(folder)):
         return None
     return f"build output beside {beside}, {sum(f.suffix.lower() in DOC_EXT for f in folder.rglob('*'))} documents in it"
 
@@ -147,18 +162,19 @@ def refuse_secret(real, name):
 def copy_in(src, dst, include=None, everything=True):
     """Copy regular files only. A symlink in an untrusted repository can point at any private file on this machine.
 
-    Returns the number of files and what was left out, with the reason: folders that a reader may miss come first.
+    Returns the number of files, what was left out with the reason (folders that a reader may miss come first), and how many
+    files of each top folder the choice of files did not take.
     """
-    copied, skipped, tools = 0, [], []
+    copied, skipped, tools, rest = 0, [], [], collections.Counter()
     src = Path(src)
     if src.is_file():
         if src.is_symlink():
             src = src.resolve()
         if CONTROL.search(src.name):
-            return 0, [(CONTROL.sub(" ", src.name), ODD)]
+            return 0, [(CONTROL.sub(" ", src.name), ODD)], rest
         dst.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst / src.name)
-        return 1, skipped
+        return 1, skipped, rest
     left, into = [], dst.parent.resolve()
 
     def closed(error):
@@ -192,7 +208,9 @@ def copy_in(src, dst, include=None, everything=True):
                 (dst / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(f, dst / rel)
                 copied += 1
-    return copied, [(CONTROL.sub(" ", name), why) for name, why in left + skipped + tools]
+            else:
+                rest[f"{rel.parts[0]}/" if len(rel.parts) > 1 else "./"] += 1
+    return copied, [(CONTROL.sub(" ", name), why) for name, why in left + skipped + tools], rest
 
 
 BOOKS = {".pdf", ".epub"}
@@ -264,7 +282,7 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
         return f"{sid} skipped: the licence forbids this use" + ("; its copy is gone, run ingest again" if old else "")
     shutil.rmtree(fresh, ignore_errors=True)
     try:
-        copied, skipped = copy_in(src, fresh, include, everything)
+        copied, skipped, rest = copy_in(src, fresh, include, everything)
         if not copied:
             raise ForgeError(f"{told(origin)}: no usable file found" + "".join(f"; {told(a)} ({b})" for a, b in skipped[:3]))
         row = {"sid": sid, "origin": origin, "kind": known.get("kind") or guess_kind(src, fresh), "title": CONTROL.sub(" ", known.get("title") or Path(src).name),
@@ -273,8 +291,14 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
         stricter = parts(src, licence, fresh)
         if stricter:
             row["parts"] = stricter
-        if skipped:
-            row["left_out"] = [f"{a}: {b}" for a, b in skipped]
+        not_taken = ""
+        if rest:
+            why = "that no --include pattern takes" if include else "that are neither documents nor part of a skill"
+            where = ", ".join(f"{told(top)} {n}" for top, n in rest.most_common(3))
+            more_folders = f" and {len(rest) - 3} more folders" if len(rest) > 3 else ""
+            not_taken = f"not taken: {sum(rest.values())} files {why}, in {where}{more_folders}"
+        if skipped or rest:
+            row["left_out"] = [f"{a}: {b}" for a, b in skipped] + [not_taken] * bool(rest)
         if known.get("commit"):
             row["commit"] = known["commit"]
         row["given"] = [k for k in GIVEN if k in said or k in kept]  # also when empty: without it, a list counts as one from an older version
@@ -298,6 +322,7 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
     hint = "; a book takes no licence from its folder: to quote a text that you wrote, add that file by itself with --license own" if own_way else ""
     more = len(skipped) - 8
     note = f"; left out {len(skipped)}: " + ", ".join(f"{told(a)} ({b})" for a, b in skipped[:8]) + (f" and {more} more, listed in {ws.sources_db.name}" if more > 0 else "") if skipped else ""
+    note += f"; {not_taken}" if not_taken else ""
     return f"{sid} {row['kind']} '{told(row['title'])}' files={copied} licence={licence} reuse={reuse}{news}{note}{exceptions(stricter)}{hint}"
 
 
@@ -471,7 +496,21 @@ def put_away(name):
     return name.lower() in (".trash", ".trashes", ".trashcan") or "quarantine" in name.lower()
 
 
-def local_items(roots):
+def left_aside(folder, passed):
+    """Whether discovery passes a folder over; build output is noted, so that the output can name it."""
+    why = generated(folder)
+    if why and folder.name in OUTPUT_DIRS and passed is not None:
+        passed.add(folder)
+    return why
+
+
+def not_searched(passed):
+    names = sorted(map(str, passed))
+    more = f" and {len(names) - 3} more" if len(names) > 3 else ""
+    return [f"# not searched, as build output beside a project file: {', '.join(told(n) for n in names[:3])}{more}; name one with --root to search it"] * bool(names)
+
+
+def local_items(roots, passed=None):
     done = set()  # a folder that was walked on its own is not walked again as a part of a larger one
     for root in roots:
         root = Path(root).expanduser()
@@ -490,7 +529,7 @@ def local_items(roots):
                     dirs[:] = []
                     continue
                 # `generated` looks into a folder, and here are 80,000 of them: ask only where the name gives a reason to.
-                dirs[:] = sorted(d for d in dirs if d not in TOOL_DIRS and not put_away(d) and here / d not in before and (d not in {*OUTPUT_DIRS, "venv"} or not generated(here / d)))
+                dirs[:] = sorted(d for d in dirs if d not in TOOL_DIRS and not put_away(d) and here / d not in before and (d not in {*OUTPUT_DIRS, "venv"} or not left_aside(here / d, passed)))
                 if "SKILL.md" in files:
                     dirs[:] = []
                     yield "skill", here, here / "SKILL.md"
@@ -564,10 +603,10 @@ def measured(folder):
     return str(size // 4)
 
 
-def told_skills(roots, agents):
+def told_skills(roots, agents, passed=None):
     """{key: (kind, path, name, description, what is encoded)} of all skills in these folders. Of two with the same name and description the first counts."""
     out = {}
-    for kind, path, doc in local_items(roots):
+    for kind, path, doc in local_items(roots, passed):
         if kind == "skill" or agents:
             try:
                 meta, body = frontmatter(doc.read_text(encoding="utf-8", errors="replace"))
@@ -590,11 +629,11 @@ def index_skills(extra_roots, agents):
     return f"{len(found)} different skills, {len(fresh)} of them encoded now; next: expert-forge discover-local \"what the expert is about\""
 
 
-def by_concepts(terms, roots, agents, limit):
+def by_concepts(terms, roots, agents, limit, passed):
     """Rank skills by what they are about, for each question by itself. Returns the lines, or a note why the words have to do."""
     if not concepts.ready():
         return None, "# ranked by the words of the query only: a skill that uses other words is missing. The concept search finds it; expert-forge setup-concepts says what it needs"
-    found = told_skills(roots, agents)
+    found = told_skills(roots, agents, passed)
     fresh = found.keys() - concepts.encoded()
     if len(fresh) > concepts.AT_ONCE:
         return None, f"# ranked by the words of the query only: {len(fresh)} of {len(found)} skills are not encoded yet. Run expert-forge index-skills once, in the background, then search again"
@@ -624,12 +663,13 @@ def discover_local(terms, extra_roots, limit=None, agents=False, everywhere=Fals
     words = [t.lower() for t in terms]
     single = list(dict.fromkeys(w for t in words for w in t.split() if len(w) > 1)) or words  # a query can be one phrase
     seen, near, beyond, usual = set(), [], [], extra_roots or local_roots()
-    ranked, why = by_concepts(terms, usual, agents, limit)
+    passed = set()
+    ranked, why = by_concepts(terms, usual, agents, limit, passed)
     if ranked and not everywhere:
-        return "\n".join(ranked)
+        return "\n".join([*ranked, *not_searched(passed)])
     more, notes = elsewhere(words, [Path(r).expanduser().resolve() for r in usual]) if everywhere else ([], [])
     notes += [why + ("; and all questions were taken together" if len(terms) > 1 else "")] if why else []
-    for rows, (kind, path, doc) in itertools.chain(((near, item) for item in local_items(usual)), ((beyond, item) for item in more)):  # of two copies the first counts
+    for rows, (kind, path, doc) in itertools.chain(((near, item) for item in local_items(usual, passed)), ((beyond, item) for item in more)):  # of two copies the first counts
         if kind != "skill" and not agents:
             continue
         try:
@@ -670,7 +710,7 @@ def discover_local(terms, extra_roots, limit=None, agents=False, everywhere=Fals
         lines += [f"# {len(others) - room} more outside them; raise --limit or add a term"] * (len(others) > room)
     if same:
         lines.append(f"# {len(same)} left out, because a skill of the same name is listed: {', '.join(told(r[2]) for r in same[:5])}" + (f" and {len(same) - 5} more" if len(same) > 5 else ""))
-    return "\n".join([*(lines if near or others else ["# no local skill, agent or command matches"]), *notes])
+    return "\n".join([*(lines if near or others else ["# no local skill, agent or command matches"]), *notes, *not_searched(passed)])
 
 
 # ---------------------------------------------------------------- GitHub

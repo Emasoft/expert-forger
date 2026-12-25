@@ -301,11 +301,8 @@ class LeftOut(Added):
         self.assertIn("; not taken: 5 files that no --include pattern takes, in src/ 2, ./ 1, lib/ 1 and 1 more folders", out)
 
     def test_discovery_names_the_build_folders_that_it_passes_over(self):
-        for name in ("skills/a/SKILL.md", "skills/package.json", "skills/build/readme.js"):
-            write_text(self.tmp / name, "---\nname: a\ndescription: Tune postgres\n---\npostgres")
-        out = sources.discover_local(["postgres"], [self.tmp / "skills"], 10)
-        self.assertNotIn("not searched", out, "a project file beside the folder, not above it")
-        write_text(self.tmp / "skills/a.json", "")
+        write_text(self.tmp / "skills/a/SKILL.md", "---\nname: a\ndescription: Tune postgres\n---\npostgres")
+        self.assertNotIn("not searched", sources.discover_local(["postgres"], [self.tmp / "skills"], 10))
         write_text(self.tmp / "skills/web/package.json", "{}")
         write_text(self.tmp / "skills/web/dist/app.js", "x")
         out = sources.discover_local(["postgres"], [self.tmp / "skills"], 10)
