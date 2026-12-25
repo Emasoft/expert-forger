@@ -292,6 +292,18 @@ class Assembly(Built):
         self.assertIn("\na.csv: holds zero bytes", text)
         self.assertFalse(ok)
 
+    def test_a_copy_is_found_however_the_file_writes_it(self):
+        """In lines of a few words, each escape for a line break or a tag cut the passage below the limit (TRDD-637CTNLD)."""
+        draft.assemble(self.ws, False)
+        words = BOOK.split("\n\n")[1].split()
+        lines = [" ".join(words[i:i + 6]) for i in range(0, len(words), 6)]
+        for name, text in {"a.json": json.dumps({"a": "\n".join(lines)}), "a.py": "x = '" + "\\n".join(lines) + "'", "a.html": "<br/>\n".join(lines), "b.html": "".join(f'<li class="x">{line}</li>' for line in lines),
+                           "a.sql": "\n".join(f"-- {line}" for line in lines), "c.html": "&nbsp;".join(words), "z.md": "\0 ".join(words)}.items():
+            with self.subTest(name):
+                write_text(self.out / name, text)
+                self.assertRegex(draft.check_overlap(self.ws, self.out)[0], rf"\n{name}: \d+ words copied")
+                (self.out / name).unlink()
+
     def test_copied_text_from_a_restricted_source_fails(self):
         draft.assemble(self.ws, False)
         self.assertTrue(draft.check_overlap(self.ws, self.out)[1])

@@ -1,4 +1,5 @@
 """Assemble the plugin from merged topics and drafts, tie the drafts to evidence, and enforce source licences on the output."""
+import html
 import re
 from collections import Counter, defaultdict
 
@@ -573,6 +574,12 @@ def copied_runs(text, index):
     return found
 
 
+def as_shown(text):
+    """The text as a reader of a web page or of a finished string sees it. An escape or a tag between two words would end a copied passage."""
+    text = re.sub(r"\\u([0-9a-fA-F]{4})|\\([nrt\"'/\\])", lambda m: chr(int(m[1], 16)) if m[1] else m[2] if m[2] in "\"'/\\" else " ", text)
+    return html.unescape(re.sub(r"</?[A-Za-z][^<>\n]{0,300}>", " ", text))
+
+
 def check_overlap(ws, plugin):
     """Find text copied from sources whose licence allows only a summary, in every text file. The two at the top that give titles and terms keep the words of others."""
     index, covered = restricted(ws)
@@ -581,6 +588,7 @@ def check_overlap(ws, plugin):
         text, lack = text_of(f)
         mute += [f] * (text is None)
         cut += [f"{f.relative_to(plugin)}: {lack}"] * bool(lack)
-        found += [f"{f.relative_to(plugin)}: {n} words copied from {cid}: '{start}...'" for n, cid, start in copied_runs(text or "", index)]
+        ways = [copied_runs(t, index) for t in dict.fromkeys((text or "", as_shown(text or "")))]
+        found += [f"{f.relative_to(plugin)}: {n} words copied from {cid}: '{start}...'" for n, cid, start in max(ways, key=lambda way: sum(n for n, *_ in way))]
     lines = [f"copied passages: {len(found)} (checked against {covered})", *found[:30], *cut]
     return "\n".join(lines + [f"not compared, because they are no text: {endings(mute)}"] * bool(mute)), not found and not cut
