@@ -325,8 +325,11 @@ def unwritten(text, skeleton):
 
 
 def draft_blocks(text, skeleton):
-    """Yield (section, block) for what a model wrote: one paragraph, table, code block or list item at a time."""
-    given, section = set(skeleton.split("\n")), ""
+    """Yield (section, block) for what a model wrote: one paragraph, table, code block or list item at a time.
+
+    A heading that the writer added stands above its block, so that it is checked and read with it.
+    """
+    given, section, added = set(skeleton.split("\n")), "", []
     body = re.sub(rf"\n\s*\n(?={METHOD.pattern})", "\n", frontmatter(text)[1])  # a mark on its own line belongs to the block above
     for para in paragraphs(body):
         parts = [para] if re.match(r"\s*(```|~~~)", para) else re.split(r"\n(?=(?:[-*+]|\d+[.)])\s)", para)
@@ -335,15 +338,19 @@ def draft_blocks(text, skeleton):
             while lines and re.match(r"#{1,6} ", lines[0]):
                 head = lines.pop(0)
                 section = head.lstrip("# ").strip() if head.startswith(("# ", "## ")) else section
+                added += [head] * (head not in given)
             body = "\n".join(lines).strip()
             if body and body != KNOWLEDGE and (TODO in body or not all(l in given for l in lines if l.strip())):
-                yield section, body
+                yield section, "\n".join([*added, body])
+                added = []
+    if added:
+        yield section, "\n".join(added)
 
 
 def evidence_problem(section, body, atoms, own, version):
     """Why this block may not stand, or None. `own` holds the names the plugin itself defines."""
-    ids, text = cited(body), METHOD.sub("", CITE.sub("", body)).strip()
-    if text.startswith(TODO) or re.match(rf"(?:[-*+]|\d+[.)])\s+{TODO}", text):
+    ids, text = cited(body), re.sub(r"(?m)^#{1,6} (\d+[.)] )?", "", METHOD.sub("", CITE.sub("", body))).strip()  # the number of a heading counts nothing
+    if re.search(rf"(?m)^(?:(?:[-*+]|\d+[.)])\s+)?{TODO}", text):
         return "not written yet"
     if not ids and not METHOD.search(body):
         return "no mark: cite the statements it rests on, <!-- a:id,id -->, or write <!-- method --> if it states no fact"

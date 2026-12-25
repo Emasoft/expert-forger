@@ -309,6 +309,15 @@ class DraftEvidence(Built):
         self.assertEqual(re.findall("nothing stands under '(.*)'", self.write("Ask which tables bloat. <!-- method -->", " ")[0]), [draft.RULES])
         self.assertNotIn("nothing stands", self.write("### Steps\n\nAsk which tables bloat. <!-- method -->")[0])
 
+    def test_a_heading_of_the_writer_is_checked_and_read(self):
+        a = f"<!-- a:{self.atom} -->"
+        self.assertIn("numbers without evidence: 45", self.write(f"### Wait 45 minutes\n\nUse 0.01. {a}")[0])
+        self.assertIn("'### Never restart': no mark", self.write(f"Use 0.01. {a}\n\n### Never restart")[0].replace("...'", "'"))
+        self.assertIn("without evidence or wrong 0", self.write(f"### 2. Never restart\n\nUse 0.01. {a}")[0])
+        sheet = (self.ws.root / "draft-review.md").read_text()
+        self.assertIn("FACT\n### 2. Never restart\nUse 0.01.\n--- statements", sheet)
+        self.assertNotIn("# pg-expert", sheet, "generated headings are nobody's claim")
+
     def test_the_day_of_a_source_is_no_version(self):
         write_json(self.ws.plan, {**self.plan, "version_covered": "17 (pages of 2026-12-23)"})
         self.assertIn("numbers without evidence: 12", self.write("Say that release 12 is covered. <!-- method -->")[0])
