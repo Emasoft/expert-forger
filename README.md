@@ -23,7 +23,7 @@ A forge costs millions of tokens, see [Cost](#cost). The forger tells you what i
 
 **This is an early release.** One small forge ran from start to audit, from about 24,500 tokens of source text. Nobody has forged a whole book with it yet. Begin with a chapter or a few skills.
 
-Other commands: `/expert-forger:forge-status`, `/expert-forger:forge-audit [plugin]`, `/expert-forger:forge-scan <plugin>`.
+Other commands: `/expert-forger:forge-status`, `/expert-forger:forge-audit [plugin]`, `/expert-forger:forge-scan <plugin>`. The scan lists each part of a plugin that can run something on your machine, and a plugin with such a part does not pass until you have judged it yourself.
 
 `forge-audit` also takes a plugin that was not forged here. It gets the checks, an exam on its field with answers from official pages, and an audit in the workspace. Nothing is written into the plugin, and it is not loaded. The sources it was built from are not at hand, so three things stay open, and the audit says so: whether its rules rest on evidence, whether it uses its corpus, and whether it copies text that it may not.
 
@@ -32,12 +32,12 @@ Other commands: `/expert-forger:forge-status`, `/expert-forger:forge-audit [plug
 1. **Map.** What the expert must know, as topics with the questions a senior would ask.
 2. **Collect.** Installed skills, GitHub, books, official docs. Each source keeps its date, version and licence. A concept encoder that runs on your machine picks the relevant skills among thousands by what they are about, for no tokens; it shows why it picked each.
 3. **Digest.** Workers turn the text into single statements, each with an exact quote. A script rejects a statement if its quote is not in the source, or if a number or its unit is not in the same section. A refused statement of high value stays on the list until a worker corrects it or the forger gives it up with a reason, which the audit shows. The script cannot judge meaning: a second worker reads each packet that holds a high-value statement or hardly any statement, and decides on every statement that a script finds doubtful, for example because only one side says "not".
-4. **Merge.** All statements on a topic, from all sources, become one reference. Conflicts are decided by rank and version. A script proves that each statement is used or dropped with a reason, and that each paragraph cites statements and uses their words; a second reader checks the reasons. It also puts each setting with different values in several topics side by side; the forger must say why both can stand, or correct one. Values and rules that only community sources give are checked against official pages where these exist, and marked *(unconfirmed)* where not. Questions of the map without an answer send the run back for sources, or are named in the expert and the audit.
+4. **Merge.** All statements on a topic, from all sources, become one reference. Conflicts are decided by rank and version. A script proves that each statement is used or dropped with a reason, and that each paragraph cites statements and uses their words; a second reader checks the reasons. It also puts each setting with different values in several topics side by side; the forger must say why both can stand, or correct one. Values and rules that only community sources give are checked against official pages where these exist, and marked *(unconfirmed)* where not. A line that tells the reader to run a script, or to change a file such as CLAUDE.md, stays only with your yes. Questions of the map without an answer send the run back for sources, or are named in the expert and the audit.
 5. **Draft.** An agent with a way of working, skills per task, references for the facts. Each block names the statements it rests on; a script checks numbers and names, a second reader the meaning.
 6. **Verify.** Validator, licence check, security scan, then an exam against the same model without the plugin. One part tests what the expert makes of its corpus; the other asks what the field demands, with answers from official pages the expert was not built from. In the first part a lead passes only when chance is an unlikely explanation (95% interval above zero); otherwise the result is "not decided". The score also says how few changed verdicts would take a pass back. In the second the expert must reach 60% and may not trail the bare model. Two graders read every answer without knowing who wrote it, with control answers mixed in; a third decides where they disagree. Answers whose words show that their writer had the plugin are refused before the grading; one or two that hint at it are named. Optional practice cases load the plugin and try whether its skills start on the right requests and whether it does small tasks.
-7. **Audit.** `AUDIT.md`, generated from what was measured: score, gain, the models used, every hand-out of the exam and its scores, gaps, tools that did not run, and checks that never ran or whose result is not about the files as they are now.
+7. **Audit.** `AUDIT.md`, generated from what was measured: score, gain, the models used, every hand-out of the exam and its scores, which answer files were the plugin's, gaps, tools that did not run, and checks that never ran or whose result is not about the files as they are now.
 
-Everything happens in `./forge/<name>/`, which ignores itself in git. The result is in `./forge/<name>/out/<name>/`.
+Everything happens in `./forge/<name>/`, which ignores itself in git. An exam by subagents also makes two folders `./forge/arm-<random>/`, one for each arm, with only what that arm may read; the next hand-out removes them, and they are no sandbox. The result is in `./forge/<name>/out/<name>/`.
 
 ## Requirements
 
@@ -48,6 +48,8 @@ Python 3.9 or later; no packages. These are used when present, and reported as g
 | `pdftotext` (poppler) or `pypdf` | PDF |
 | `tesseract` and `pdftoppm` | scanned PDF |
 | `pandoc` | odt, rtf, fb2 |
+| LibreOffice (`soffice`); for .doc also `textutil` of macOS | doc, ppt, xls |
+| Calibre (`ebook-convert`) | mobi, azw3 |
 | `gh`, `git` | GitHub search and import |
 | [`uv`](https://docs.astral.sh/uv/), or a Python from 3.12 to 3.14 | the concept search over installed skills, see below |
 | [`lokii`](https://github.com/huangy7/lokii) with its app running (macOS) | finding skills outside `~/.claude`, on request |
@@ -56,7 +58,7 @@ Python 3.9 or later; no packages. These are used when present, and reported as g
 
 The concept search uses [`klpeng/uce-gemma`](https://huggingface.co/klpeng/uce-gemma), a universal concept encoder (Apache-2.0). After your yes it downloads 1.5 GB once into the plugin's data folder: the model from huggingface.co, and `numpy`, `onnxruntime` and `tokenizers` from pypi.org. Each of these files is checked by its hash and nothing is compiled; where `uv` finds no Python 3.13, it fetches one too. Your skills are read on your machine only. It was tried on a Mac with Apple silicon. For Linux (glibc) and Windows there are ready-made files, but nobody has tried them; for Macs with Intel and for Alpine Linux there is no ready-made `onnxruntime`. The text model inside UCE sets the order; the concepts are shown as the reason. Without the model the words of the query decide, and the output says so. The way to run the model fast on a CPU comes from [`uce-fast`](https://github.com/Heman10x-NGU/uce-fast).
 
-Markdown, reStructuredText, epub, docx, pptx, html, notebooks, subtitles and source code need nothing. Protected (DRM) books are not read. Text inside pictures is read in scanned PDF pages only. Text files and web pages in other encodings than UTF-8 are read when they, or the server, name the encoding. Otherwise they are read as Western European with a note, or, if their letters are clearly others, named as a gap.
+Markdown, reStructuredText, AsciiDoc, org, TeX, epub, docx, pptx, xlsx, html, notebooks, subtitles and source code need nothing. Of ppt, xls, mobi and azw3 no real file has been tried. Licence files and pictures are not read, and a text file over 50 MB is a gap. Protected (DRM) books are not read. Text inside pictures is read in scanned PDF pages only. Text files and web pages in other encodings than UTF-8 are read when they, or the server, name the encoding. Otherwise they are read as Western European with a note, or, if their letters are clearly others, named as a gap.
 
 ## Cost
 
@@ -80,7 +82,8 @@ The run took two sessions on two versions of the plugin, and a review tool of th
 - Statements are checked against their source, not against the truth: a wrong book gives a wrong statement.
 - The script compares numbers with the section, not with the sentence, and it reads English signs of a changed meaning only. The rest depends on the second reader, a small model that can overlook an error. The same goes for the limit on copied words in statements: lists of names and values may stand as they are, and a script tells prose from them only roughly.
 - Chinese, Japanese, Thai and other text without spaces between words is compared by characters. The signs of a changed meaning are known in English only, so a second reader checks every statement from such a source, which costs more.
-- The guard hook stops everybody from running corpus files by mistake, and everybody but the workers from reading them: Claude in your own conversation too, while the run lies in a `forge/` folder. You can open the files yourself. It is not a sandbox.
+- The guard hook stops everybody from running corpus files by mistake, and everybody but the workers from reading them: Claude in your own conversation too, wherever the run lies. Only commands that are known to look at files may name a corpus file, and a search with content from above a run must leave the run out (`--exclude-dir=forge`). The workers write into the workspace only, and never into its `out/` folder. You can open the files yourself. It is not a sandbox: a script of your own that is given a corpus file can still run it. The hook starts Python for each Bash, Monitor, Grep, Write and Edit call in every project, which took about 60 ms of processor time.
+- Keys and passwords are replaced by `[REDACTED:...]` in the corpus, as far as their form is known. Personal data, such as names, e-mail addresses and phone numbers, is kept: take it out of private notes before you add them.
 - The forger needs a machine with Python and a shell: Claude Code, not the web chat.
 
 ## Licence

@@ -63,7 +63,7 @@ def build():
     cmd("exam-sheet", "write the questions without the answers", ("--harmless", {"metavar": "REASON", "help": "let a worker act on a plugin from elsewhere although it holds passages that look like orders; the audit repeats the reason"}))
     cmd("exam-grade", "write the sheets for the graders of an exam by subagents, and check what they wrote", ("--not-blind", {"metavar": "REASON", "help": "grade answers that show who wrote them; the audit repeats the reason"}))
     cmd("exam-export", "write official eval cases", ("plugin", {"nargs": "?"}))
-    cmd("exam-score", "score the exam", ("--result", {"help": "aggregate-result.json of claude plugin eval; default: exam/grades.jsonl"}), ("--expert", {"default": "a", "help": "arm of the plugin in grades.jsonl"}),
+    cmd("exam-score", "score the exam", ("--result", {"help": "aggregate-result.json of claude plugin eval; default: exam/grades.jsonl"}), ("--expert", {"default": "a", "help": "without --result: letter of the plugin's answer files; exam-sheet makes it a"}),
         ("--model", {"help": "without --result: the model that all examinees ran on"}), ("--grader", {"help": "without --result: the agent and model that graded"}),
         ("--sources", {"help": "arm that had the raw sources instead of the plugin, if there was one"}))
     cmd("exam-practice", "try whether the skills start and the tasks are done", ("--result", {"action": "append", "help": "result files of the eval commands it prints"}), ("--plugin", {}))
