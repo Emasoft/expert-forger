@@ -34,7 +34,7 @@ Never let a model or a worker read the installed skills to choose among them: th
 
 1. The first time, `expert-forge setup-concepts` says what has to be downloaded (1.5 GB). Ask the user, then run it with `--yes`.
 2. `expert-forge index-skills` encodes the skills once, from their names and descriptions. Run it in the background: 7,908 skills took 82 minutes on a very busy Mac with Apple silicon. It can be stopped and goes on where it was. Later only new skills are encoded.
-3. Ask for the field first, in a call of its own with long lists: `expert-forge discover-local "PostgreSQL performance" "PostgreSQL" --limit 25`. The short lists of the next step miss skills about the field as a whole: 20 topics of SQLite brought neither of two skills on SQLite in Apple apps that these two questions found.
+3. Ask for the field first, in a call of its own with long lists: `expert-forge discover-local "PostgreSQL performance" "PostgreSQL" --limit 25`. The short lists of the next step miss skills about the field as a whole: for SQLite, 20 topics brought neither of two skills on databases in Apple apps that two such questions found.
 4. Then ask for all topics of the map in one call, each as a phrase in quotes that names the field: `expert-forge discover-local "speed up slow PostgreSQL queries" "PostgreSQL vacuum and table bloat"`. Without the field, "vacuum and bloat" was read as household and health. Each question gets its own list, and the line above it says what the model took it to be about: if that is another field, ask in other words. A call takes a minute or so, a further question in it about two seconds.
 5. Show the user the lists with the column `concepts`, which says why a skill was picked, and your choice from it. Read only what you add.
 
