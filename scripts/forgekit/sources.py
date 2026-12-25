@@ -411,6 +411,23 @@ def elsewhere(words, usual):
     return skills, notes
 
 
+def measured(folder):
+    """The tokens of a skill, roughly: only what `add` would copy and `ingest` can read. "over" where not all of it was counted."""
+    seen = size = 0
+    for here, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if not generated(Path(here) / d)]
+        for name in files:
+            f = Path(here) / name
+            seen += 1
+            if seen > MEASURED:
+                return f"over {size // 4}"
+            if f.suffix.lower() in READABLE and not f.is_symlink():
+                with contextlib.suppress(OSError):  # it is gone by now, or closed
+                    size += f.stat().st_size
+        seen += len(dirs)
+    return str(size // 4)
+
+
 def discover_local(terms, extra_roots, limit):
     words = [t.lower() for t in terms]
     seen, near, beyond, usual = set(), [], [], extra_roots or local_roots()
@@ -440,10 +457,7 @@ def discover_local(terms, extra_roots, limit):
 
     def shown(score, kind, path, size, desc, _):
         """Size and licence need a look into other folders, which can be huge: only for what is shown."""
-        if path.is_dir():
-            inside = [*itertools.islice(path.rglob("*"), MEASURED)]
-            size = ("over " if len(inside) == MEASURED else "") + str(sum(f.stat().st_size for f in inside if f.is_file()) // 4)
-        return "\t".join([f"{score:.1f}", kind, str(size), detect(path, look), str(path), desc])
+        return "\t".join([f"{score:.1f}", kind, measured(path) if path.is_dir() else str(size), detect(path, look), str(path), desc])
 
     lines = ["score\tkind\ttokens\tlicence\tpath\tdescription", *(shown(*r) for r in near[:limit])]
     if len(near) > limit:

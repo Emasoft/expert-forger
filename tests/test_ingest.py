@@ -865,6 +865,20 @@ class Collecting(ForgeCase):
         with mock.patch.object(sources, "MEASURED", 10):
             self.assertRegex(size(), r"^over \d{3,4}$")
 
+    def test_the_size_of_a_skill_is_what_would_be_read(self):
+        """Four megabytes in node_modules made a skill of ten tokens look like a million (TRDD-4UHOK5PH)."""
+        root = self.tmp / "skills/tune"
+        write_text(root / "SKILL.md", "---\nname: tune\ndescription: Tune postgres\n---\n" + "x" * 400)
+        size = lambda: sources.discover_local(["postgres"], [self.tmp / "skills"], 5).split("\n")[1].split("\t")[2]  # noqa: E731
+        small = size()
+        self.assertEqual(small, str((root / "SKILL.md").stat().st_size // 4))
+        for name in ("node_modules/big.js", ".git/objects/pack", "assets/logo.png", "__pycache__/a.txt"):
+            write_text(root / name, "x" * 40000)
+        (root / "far.md").symlink_to(root / "node_modules/big.js")
+        self.assertEqual(size(), small)
+        write_text(root / "references/more.md", "x" * 4000)
+        self.assertEqual(int(size()), int(small) + 1000)
+
     def test_lokii_finds_skills_outside_the_usual_folders(self):
         """A stand-in for the program: it writes down what it is asked and gives what the test says."""
         skill = "---\nname: {}\ndescription: Tune postgres\n---\nText of {}"

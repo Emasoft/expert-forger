@@ -30,7 +30,7 @@ Show the map to the user when you can; it is the cheapest moment to change direc
 | Files and folders the user names | `expert-forge add <path> --kind book --license "..."` |
 | Web | search, then `expert-forge add <url> --kind official --version 17 --date 2026-09-25` |
 
-Search several times with different words: the field, its tools, its main tasks. Read the descriptions, not only the score. `discover-local` walks the folders where Claude Code and Codex keep skills. If `lokii` is installed, it also lists skills from anywhere else on the disk with one of your words in their path, below a line that says so: these can be old copies or work of others, so look at one and its licence before you add it. Lines that start with `#` say what was not searched or not shown. Never search the whole disk with `find`.
+Search several times with different words: the field, its tools, its main tasks. Read the descriptions, not only the score. The size counts what the forger would read, not images or installed packages. `discover-local` walks the folders where Claude Code and Codex keep skills. If `lokii` is installed, it also lists skills from anywhere else on the disk with one of your words in their path, below a line that says so: these can be old copies or work of others, so look at one and its licence before you add it. Lines that start with `#` say what was not searched or not shown. Never search the whole disk with `find`.
 
 ```bash
 expert-forge add ~/.claude/skills/postgresql-best-practices
