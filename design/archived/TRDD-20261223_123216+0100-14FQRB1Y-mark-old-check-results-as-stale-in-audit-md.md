@@ -1,10 +1,10 @@
 ---
 trdd-id: 14FQRB1Y
 title: Mark old check results as stale in AUDIT.md
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:32:16+0100
-updated: 2026-12-25T00:30:12+0100
+updated: 2026-12-25T01:07:21+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -42,6 +42,7 @@ store a content hash of checked inputs with each check; audit prints STALE and a
 - 2026-12-23T12:32:16+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-25T00:02:25+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T00:02:42+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T01:07:21+0100 — COMPLETE by main-agent@expert-forger. No open finding on its code after the reviews of 2026-12-25.
 
 ## Result
 

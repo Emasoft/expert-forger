@@ -1,10 +1,10 @@
 ---
 trdd-id: BS8XRWH0
 title: Make the example settings hooks survive an absent field
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T13:07:02+0100
-updated: 2026-12-23T13:07:02+0100
+updated: 2026-12-25T01:02:40+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T13:07:02+0100
 priority: 1
+implementation-commits: [cdb45e0]
 ---
 
 # Make the example settings hooks survive an absent field
@@ -36,10 +37,16 @@ The main agent repeated the reproduction on 2026-12-23 with the same result.
 `{ grep ... || true; }` in every extraction (validate-agent.sh already does this).
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T13:07:02+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T01:02:19+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-25T01:02:40+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+cdb45e0: all examples of the skill plugin-settings read a field with sed alone. A test runs the example hook and the parser, another looks through every example of the skill.

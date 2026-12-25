@@ -1,10 +1,10 @@
 ---
 trdd-id: I575PTHN
 title: Reject verifier lines that are wrong or incomplete
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:33:33+0100
-updated: 2026-12-24T23:15:00+0100
+updated: 2026-12-25T01:07:02+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -41,6 +41,7 @@ reject unknown verdict, missing reason, unknown atom id; count only real removal
 - 2026-12-23T12:33:33+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T21:19:18+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T21:19:36+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T01:07:02+0100 — COMPLETE by main-agent@expert-forger. No open finding on its code after the reviews of 2026-12-25.
 
 ## Result
 

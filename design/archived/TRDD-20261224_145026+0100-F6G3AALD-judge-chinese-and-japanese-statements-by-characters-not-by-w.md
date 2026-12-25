@@ -1,10 +1,10 @@
 ---
 trdd-id: F6G3AALD
 title: Judge Chinese and Japanese statements by characters, not by words
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-24T14:50:26+0100
-updated: 2026-12-24T23:15:06+0100
+updated: 2026-12-25T01:07:06+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -48,6 +48,7 @@ Count and compare runs of Chinese and Japanese characters by character: a floor 
 - 2026-12-24T14:50:26+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T21:55:59+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T22:24:50+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T01:07:06+0100 — COMPLETE by main-agent@expert-forger. No open finding on its code after the reviews of 2026-12-25.
 
 ## Result
 
