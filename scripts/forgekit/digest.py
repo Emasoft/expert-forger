@@ -1128,6 +1128,8 @@ def open_questions(ws):
 
 def accept(ws, topic, n, reason):
     """Record that a question stays open. The audit and the expert say so."""
+    if not reason.strip():
+        raise ForgeError("say where you searched and what is missing; the audit gives the reason")
     if n == 0:  # not a question: the topic as a whole has no firm source
         if topic not in {t["topic"] for t in unfounded(ws)} | to_confirm(ws).keys():
             raise ForgeError(f"{topic} has nothing left to confirm")

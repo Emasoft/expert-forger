@@ -183,10 +183,12 @@ def stages(ws):
         ("MERGE", check(lambda w: check_merge(w, save=False)), "merge topics, then expert-forge check-merge, which names what is left"),
     ]
     # Confirm before the merge: a merge is the expensive step, and an official page changes it.
-    if all(done for _, done, _ in rows[:6]) and (read_json(ws.loops) if ws.loops.exists() else {}).get("CONFIRM", 0) < MAX_LOOPS:
+    if all(done for _, done, _ in rows[:6]):
         open_topics = to_confirm(ws)
-        if open_topics:
-            rows[1] = ("SOURCES", False, f"confirm what only community sources say, listed in {ws.root / 'unconfirmed.md'}: add and digest one official page per topic, or expert-forge accept TOPIC 0 REASON: "
+        if open_topics:  # counted rounds alone prove no search, so each topic that is left needs a reason, which the audit prints
+            spent = (read_json(ws.loops) if ws.loops.exists() else {}).get("CONFIRM", 0) >= MAX_LOOPS
+            rows[1] = ("SOURCES", False, (f"{MAX_LOOPS} rounds are spent: say for each topic where you searched and what is missing, expert-forge accept TOPIC 0 REASON: " if spent else
+                                          f"confirm what only community sources say, listed in {ws.root / 'unconfirmed.md'}: add and digest one official page per topic, or expert-forge accept TOPIC 0 REASON: ")
                        + ", ".join(f"{t} ({n})" for t, n in open_topics.items()))
     # Only a finished digest says what is missing.
     if all(done for _, done, _ in rows):
@@ -309,6 +311,8 @@ def audit(ws, plugin):
     accepted = {r["topic"]: r["reason"] for r in read_jsonl(ws.root / "accepted.jsonl") if r["n"] == 0}
     gaps += [f"- Topic without a firm source, community knowledge only: {t['title']} ({t['priority']})" for t in unfounded(ws)]
     gaps += [f"- The search for official confirmation of {t['title']} was given up: {accepted[t['topic']]}" for t in topics if t["topic"] in accepted]
+    unsettled = to_confirm(ws)
+    gaps += [f"- No official page confirms {unsettled[t['topic']]} high-value statements on {t['title']}, and nobody has said why." for t in topics if t["topic"] in unsettled]
     texts = {a["id"]: f'"{a["text"]}"' for a in atoms}  # an id means nothing to the reader of the audit
     gaps += [f"- {'High-value statement' if a['value'] == 'high' else 'Statement'} dropped at merge: {a['text']} Reason: " + re.sub(r"\ba[0-9a-f]{8}\b", lambda m: texts.get(m.group(), m.group()), why) for a, why in high_drops(ws, {a["id"]: a for a in atoms})]
     gaps += [f"- Overruled in part at merge, the words at [...] are left out: {texts[one]} Overruled by {texts.get(other, other)}" for _, one, other, _, rest in halves(ws, {a["id"]: a for a in read_jsonl(ws.atoms)}) if rest]

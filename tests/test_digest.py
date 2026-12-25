@@ -952,6 +952,16 @@ class Merge(ForgeCase):
         write_text(self.ws.atoms, self.ws.atoms.read_text().replace("Set the autovacuum scale factor to 0.05 on large tables.", "Restart 0.05 often."))
         self.assertIn(f"shown as confirmed: {self.two};", self.merged(both, compared="")[0])
 
+    def test_any_firm_statement_of_the_topic_may_decide_and_none_of_another(self):
+        atoms = read_jsonl(self.ws.atoms)
+        far = {**next(a for a in atoms if a["id"] == self.one), "id": "a0000beef", "text": "Freeze old rows before the wraparound limit."}
+        write_text(self.ws.atoms, "".join(json.dumps(r) + "\n" for r in [*atoms, far]))
+        self.assertEqual([others for _, others in digest.counterparts([*atoms, far], digest.firm_ids(self.ws))], [[self.one]], "it is not on the list of the packet")
+        text = f"Set the scale factor to 0.01. <!-- a:{self.one} -->\n\nSome use 0.05. <!-- a:{self.two} -->\n\nFreeze old rows before the wraparound limit. <!-- a:a0000beef -->"
+        self.assertNotIn("has no verdict", self.merged(text, compared=f"{self.two}\tapart\ta0000beef\tone is about freezing\n")[0])
+        write_text(self.ws.atoms, "".join(json.dumps(r) + "\n" for r in [*atoms, {**far, "topic": "indexes"}]))
+        self.assertIn("has no verdict", self.merged(text, compared=f"{self.two}\tapart\ta0000beef\tone is about freezing\n")[0])
+
     def test_each_comparison_needs_a_verdict_that_the_text_follows(self):
         one, two = self.one, self.two
         both, apart = f"Set the scale factor to 0.01, not 0.05. <!-- a:{one},{two} -->", f"Set the scale factor to 0.01. <!-- a:{one} -->\n\nSome set the scale factor to 0.05. <!-- a:{two} -->"
@@ -1304,8 +1314,14 @@ class Progress(ForgeCase):
         self.assertIn("confirm what only", audit.status(self.ws), "a round for open questions confirms nothing")
         for _ in range(3):
             audit.bump(self.ws, "CONFIRM")
-        self.assertNotIn("confirm what only", audit.status(self.ws))
-        self.ws.loops.unlink()
+        self.assertIn("NEXT SOURCES: 3 rounds are spent: say for each topic where you searched", audit.status(self.ws), "three counted rounds prove no search")
+        self.assertIn("accept TOPIC 0 REASON: vacuum (1)", audit.status(self.ws))
+        write_text(self.ws.out / "x/.claude-plugin/plugin.json", "{}")
+        audit.audit(self.ws, self.ws.out / "x")
+        self.assertIn("- No official page confirms 1 high-value statements on Vacuum tuning, and nobody has said why.", (self.ws.out / "x/AUDIT.md").read_text())
+        shutil.rmtree(self.ws.out / "x")
+        with self.assertRaisesRegex(ForgeError, "say where you searched"):
+            digest.accept(self.ws, "vacuum", 0, " ")
         with self.assertRaisesRegex(ForgeError, "has nothing left to confirm"):
             digest.accept(self.ws, "indexes", 0, "x")
         digest.accept(self.ws, "vacuum", 0, "nobody documents it")
@@ -1315,6 +1331,7 @@ class Progress(ForgeCase):
         text = (self.ws.out / "x/AUDIT.md").read_text()
         self.assertIn("community knowledge only: Vacuum tuning (core)", text)
         self.assertIn("official confirmation of Vacuum tuning was given up: nobody documents it", text)
+        self.assertNotIn("nobody has said why", text)
         self.assertIn("## Not confirmed", text)
         self.assertIn("- Vacuum tuning: Set the scale factor to 0.01 on large tables.", text)
 
