@@ -1,4 +1,5 @@
 """Checks for defects that load without an error but break the plugin. The official validator covers the schema."""
+import json
 import os
 import re
 import shutil
@@ -31,6 +32,8 @@ EVERY_COMMAND = re.compile(r"^Bash(\(\s*\*?\s*\))?$|^Bash\((?:bash|sh|zsh|node|b
 SOUND_YAML = re.compile(r"""(?:"(?:[^"\\]|\\(?:[0abtnvfre "/\\N_LP]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}))*"|'(?:[^']|'')*'|\[(?:[^\[\]{}"'#]|"[^"]*"|'[^']*'|\[[^\[\]]*\])*\]|\{(?:[^\[\]{}"'#]|"[^"]*"|'[^']*')*\}|[|>][+-]?)(?:\s+\#.*)?$
     |(?:[^\s,\[\]{}#&*!|>'"%@`?:-]|[?:-](?=\S))(?:(?!:(?:\s|$)|\s\#).)*$""", re.X)
 JUNK = {".DS_Store", "__pycache__", "node_modules", "Thumbs.db", ".git"}
+GRANTS = re.compile(r"\b(?:Bash|PowerShell|Monitor)\b(?:\([^)]*\))?")  # a list of allowed tools may be written with commas, spaces or lines
+PROGRAMS = set(".sh .bash .zsh .py .js .mjs .cjs .ts .rb .pl .ps1 .psm1 .bat .cmd .exe .dll .so .dylib .jar .wasm .mcpb .dxt".split())
 
 
 def third_party(root):
@@ -66,6 +69,101 @@ def shipped(root, aside):
         folders[:] = [n for n in folders if n in keep]
         out += [Path(here) / n for n in keep]
     return sorted(out)
+
+
+def started(node):
+    """Every command, address, prompt and module that a configuration names."""
+    if isinstance(node, dict):
+        if isinstance(node.get("command"), str):
+            args = node["args"] if isinstance(node.get("args"), list) else []
+            yield " ".join([node["command"], *map(str, args)])
+        if node.get("type") == "mcp_tool":
+            yield f"the tool {node.get('server')}.{node.get('tool')}"
+        if node.get("type") in ("prompt", "agent"):
+            yield f"a {node['type']} hook: {node.get('prompt')}"
+        yield from (node[k] for k in ("url", "headersHelper") if isinstance(node.get(k), str))
+        if isinstance(node.get("modules"), list):  # a mod: its hooks are JavaScript
+            yield from map(str, node["modules"])
+        node = list(node.values())
+    if isinstance(node, list):
+        for value in node:
+            yield from started(value)
+
+
+def runs_code(root):
+    """Each part of a plugin that can run something on the machine of its user. Nothing here can judge them: somebody has to read them."""
+    root, out, programs = Path(root).resolve(), [], []
+
+    plain = lambda s: "".join(c for c in s if c.isprintable())  # noqa: E731 - names and texts of a stranger reach a terminal and a model
+
+    def say(place, text):
+        text = " ".join(str(text).split())
+        for _, a, b in sorted(find_secrets(text), key=lambda s: -s[1]):
+            text = text[:a] + "(a secret)" + text[b:]
+        out.append(f"{plain(place)}: '{plain(text)[:200]}'")
+
+    def loaded(path):
+        try:
+            return json.loads(path.read_text(encoding="utf-8-sig"))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError):
+            out.append(f"{path.relative_to(root).as_posix()}: cannot be read, so what it starts is not known")
+
+    configs = [root / n for n in ("hooks/hooks.json", ".mcp.json", ".lsp.json", "monitors/monitors.json", "settings.json")]
+    place = ".claude-plugin/plugin.json"
+    manifest = loaded(root / place)
+    manifest = manifest if isinstance(manifest, dict) else {}
+    for holder in (manifest, manifest.get("experimental")):  # the manifest holds such a configuration itself, or names its file
+        for key in ("hooks", "mcpServers", "lspServers", "monitors"):
+            value = holder.get(key) if isinstance(holder, dict) else None
+            for one in value if isinstance(value, list) else [value]:
+                if not isinstance(one, str):
+                    for found in started(one):
+                        say(place, found)
+                elif one.endswith(".json") and "://" not in one and (root / one).resolve().is_relative_to(root):
+                    configs.append((root / one).resolve())
+                else:
+                    say(place, one)  # a bundle or an address
+    for path in dict.fromkeys(configs):
+        for found in started(loaded(path)):
+            say(path.relative_to(root).as_posix(), found)
+
+    def markdown(place, grants, text):
+        if grants := GRANTS.findall(str(grants)):
+            say(f"{place}: approves without asking", ", ".join(grants))
+        for found in [m.group(0) for m in INLINE_SHELL.finditer(text) if "```" not in m.group(0)] + SHELL_BLOCK.findall(text):
+            say(f"{place}: runs on loading", found)
+
+    commands, loads = manifest.get("commands"), ["commands"]  # where the files lie that Claude Code loads as commands
+    for name, spec in commands.items() if isinstance(commands, dict) else ():
+        if isinstance(spec, dict):
+            markdown(f"{place}: command {name}", spec.get("allowedTools"), str(spec.get("content", "")))
+            loads.append(spec.get("source"))
+    loads += commands if isinstance(commands, list) else [commands]
+    loads = [Path(one).as_posix() for one in loads if isinstance(one, str)]  # without "./" and the last slash
+    for path in shipped(root, {".git", *(ignored(root) or ())}):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(root).as_posix()
+        try:
+            with path.open("rb") as fh:
+                first = fh.read(2)
+            if path.name == "SKILL.md" or path.suffix.lower() == ".md" and any(rel == one or rel.startswith(f"{one}/") for one in loads):  # a reference beside them is only read
+                text = path.read_text(encoding="utf-8-sig", errors="replace")
+                fields = frontmatter(re.sub(r"""(?m)^(["'])([\w-]+)\1[ \t]*:""", r"\2:", text))[0]  # a quoted key counts too
+                markdown(rel, fields.get("allowed-tools", ""), text)
+                if "hooks" in fields:
+                    say(f"{rel}: hooks of its frontmatter", fields["hooks"])
+        except OSError:
+            out.append(f"{rel}: cannot be read")
+            continue
+        if first == b"#!" or rel.startswith("bin/") or path.suffix.lower() in PROGRAMS or not path.suffix and first in (b"MZ", b"\x7fE", b"\xcf\xfa", b"\xca\xfe"):
+            programs.append(rel)
+    if programs:
+        more = f" and {len(programs) - 20} more" if len(programs) > 20 else ""
+        say(f"{len(programs)} files that are programs or scripts", ", ".join(programs[:20]) + more)
+    return list(dict.fromkeys(out))  # two events that start the same command are one thing to read
 
 
 class Report:
@@ -121,9 +219,13 @@ def loose_yaml(text):
 def check_common(rep, path, text, fields):
     if re.search(rf"(?m)^{TODO}\b", text):
         rep.error(path, f"{TODO} parts are not written")
-    if INLINE_SHELL.search(text) and "shell-injection: intended" not in text:
-        m = INLINE_SHELL.search(text)
-        rep.error(path, f"runs a shell command when loaded: {m.group(0).strip()[:60]} (escape the example, or note 'shell-injection: intended')")
+    m = INLINE_SHELL.search(text)
+    if m:  # only a field of the frontmatter declares it: a phrase in the text could be quoted, or planted
+        said = f"runs a shell command when loaded: {m.group(0).strip()[:60]}"
+        if fields.get("shell-injection") == "intended":
+            rep.warn(path, f"{said} (declared intended; read it)")
+        else:
+            rep.error(path, f"{said} (escape the example, or declare 'shell-injection: intended' in the frontmatter)")
     named = "".join(f"|{re.escape(n)}\\b" for n in as_list(fields.get("arguments")))
     for run in [m.group(0) for m in INLINE_SHELL.finditer(text)] + SHELL_BLOCK.findall(text):
         if re.search(rf"(?<!\\)\$(?:\d|\{{?ARGUMENTS{named})", run):  # also where the command itself is intended: a quote in the argument ends any quoting
@@ -222,7 +324,6 @@ def check_hooks(rep, root):
     path = root / "hooks/hooks.json"
     if not path.exists():
         return
-    import json
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as e:
