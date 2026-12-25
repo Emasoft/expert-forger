@@ -298,7 +298,7 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
             more_folders = f" and {len(rest) - 3} more folders" if len(rest) > 3 else ""
             not_taken = f"not taken: {sum(rest.values())} files {why}, in {where}{more_folders}"
         if skipped or rest:
-            row["left_out"] = [f"{a}: {b}" for a, b in skipped] + [not_taken] * bool(rest)
+            row["left_out"] = [not_taken] * bool(rest) + [f"{told(a)}: {b}" for a, b in skipped]  # first, so that the audit's cut of a long list does not lose it
         if known.get("commit"):
             row["commit"] = known["commit"]
         row["given"] = [k for k in GIVEN if k in said or k in kept]  # also when empty: without it, a list counts as one from an older version
@@ -318,12 +318,12 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
         shutil.rmtree(fresh, ignore_errors=True)
     enter(row)
     # A book of somebody else and a manual of one's own look the same from here: say what the user can do.
-    own_way = any(a_book(home / part) for part in stricter) or licence == "unknown" and published(Path(src))
+    own_way = not origin.startswith("http") and (any(a_book(home / part) for part in stricter) or licence == "unknown" and published(Path(src)))
     hint = "; a book takes no licence from its folder: to quote a text that you wrote, add that file by itself with --license own" if own_way else ""
     more = len(skipped) - 8
     note = f"; left out {len(skipped)}: " + ", ".join(f"{told(a)} ({b})" for a, b in skipped[:8]) + (f" and {more} more, listed in {ws.sources_db.name}" if more > 0 else "") if skipped else ""
     note += f"; {not_taken}" if not_taken else ""
-    return f"{sid} {row['kind']} '{told(row['title'])}' files={copied} licence={licence} reuse={reuse}{news}{note}{exceptions(stricter)}{hint}"
+    return f"{sid} {row['kind']} '{told(row['title'])}' files={copied} licence={licence} reuse={reuse}{news}{note}{exceptions({told(part): lic for part, lic in stricter.items()})}{hint}"
 
 
 def add(ws, target, meta):
