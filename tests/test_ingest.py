@@ -442,7 +442,7 @@ class Formats(ForgeCase):
         pages = text.split("\f")
         self.assertEqual(pages[0].strip().split("\n")[0], "Scanned with the Pocket Machine app")
         self.assertEqual(text.count("Pocket"), 1, "kept once, because nobody can be sure that it is a stamp")
-        self.assertIn("stands on most pages, so it was kept once only: Scanned with the Pocket Machine app; page 1", notes)
+        self.assertIn("stands on most pages, so each wording was kept once only: Scanned with the Pocket Machine app; page 1 (2 more with other numbers left out)", notes)
         for page, line in zip(pages, lines[:2]):
             self.assertIn(line, " ".join(page.split()))
         self.assertEqual(pages[2].strip(), "", "the stamp alone is no text")
@@ -460,12 +460,13 @@ class Formats(ForgeCase):
         make_pdf(self.tmp / "slides.pdf", [(slide, picture) for slide in slides], 200)
         with mock.patch.object(convert, "ocr_page", side_effect=lambda path, page, lang: slides[page - 1]):
             text, notes = convert.convert(self.tmp / "slides.pdf")
-        self.assertEqual(text.count("Never restart the server"), 1)
+        for n in range(1, 5):
+            self.assertEqual(text.count(line.format(n)), 1, "another step is another fact, although the number runs with the pages")
         for word in ("Memory", "Disk", "Network", "Power"):
             self.assertIn(f"{word} check", text)
-        self.assertIn("stands on most pages, so it was kept once only: " + line.format(1), notes)
+        self.assertIn("stands on most pages, so each wording was kept once only: " + "; ".join(map(line.format, (1, 2, 3))) + "; and 1 more", notes)
         pages, whole = ["", "", "", "text"], ["Limit of the copy: 5 MB\nSheet 7", "Limit of the copy: 7 MB\nSheet 8", "Limit of the copy: 5 MB\nSheet 9", "text"]
-        self.assertEqual(convert.repeated_once(whole, pages, {"Limit of the copy: # MB", "Sheet #"}), ["Limit of the copy: 5 MB", "Limit of the copy: 7 MB", "Sheet 7"], "another number is another fact")
+        self.assertEqual(convert.repeated_once(whole, pages, {"Limit of the copy: # MB", "Sheet #"}), ["Limit of the copy: 5 MB", "Limit of the copy: 7 MB", "Sheet 7 (2 more with other numbers left out)"], "another number is another fact")
         self.assertEqual(pages, ["Limit of the copy: 5 MB\nSheet 7\n", "Limit of the copy: 7 MB\n", "", "text"])
 
     @unittest.skipUnless(all(map(shutil.which, ("pdftotext", "pdftoppm", "tesseract"))), "needs poppler and tesseract")

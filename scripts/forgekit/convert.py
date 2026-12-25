@@ -691,8 +691,9 @@ def unstamped(text, stamps):
 def repeated_once(whole, pages, stamps):
     """Put each line that was taken for a stamp back where it stood first, unless some page still has it. Returns these lines.
 
-    Nobody can tell the name of a scanner from a short sentence that an author repeats on every page: once, it does no harm, and nothing is lost.
-    Lines that differ in a number are different lines ("Limit: 5 MB"), unless the number runs with the pages.
+    Nobody can tell the name of a scanner from a short sentence that an author repeats on every page: once, it does no harm, and it is not lost.
+    Lines that differ in a number are different lines ("Limit: 5 MB", "Restart it after step 2"). Only page numbers, of at most two words
+    and with a number that runs with the pages ("page 3 of 9"), are left out from the second one on, and counted.
     """
     there, found = {line.strip() for p in pages for line in p.split("\n")}, {}
     for i, p in enumerate(whole):
@@ -702,14 +703,15 @@ def repeated_once(whole, pages, stamps):
     back = []
     for places in found.values():
         numbers = [[int(n) for n in re.findall(r"\d+", line)] for _, line in places]
-        runs = all(len({n[k] for n in numbers}) == 1 or len({n[k] - i for n, (i, _) in zip(numbers, places)}) == 1 for k in range(len(numbers[0])))
+        runs = len(re.findall(r"[^\W\d_]{2,}", places[0][1])) < 3 and all(len({n[k] for n in numbers}) == 1 or len({n[k] - i for n, (i, _) in zip(numbers, places)}) == 1 for k in range(len(numbers[0])))
         first = {}
         for i, line in places:
             first.setdefault(unnumbered(line) if runs else line, (i, line))
-        back += [] if runs and there & {line for _, line in places} else [(i, line) for i, line in first.values() if line not in there]
-    for i, line in reversed(back):
+        more = len({line for _, line in places}) - len(first)
+        back += [] if runs and there & {line for _, line in places} else [(i, line, more) for i, line in first.values() if line not in there]
+    for i, line, _ in reversed(back):
         pages[i] = f"{line}\n{pages[i]}"
-    return [line for _, line in back]
+    return [line + (f" ({more} more with other numbers left out)" if more else "") for _, line, more in back]
 
 def pictured(path):
     """Whether a PDF holds pictures, or nobody can tell."""
@@ -1002,7 +1004,7 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
             pages[i] = bare[i]
         once = repeated_once(whole, pages, stamps)
         if once:
-            flags.append(f"stands on most pages, so it was kept once only: {'; '.join(once[:3])}" + (f"; and {len(once) - 3} more" if len(once) > 3 else ""))
+            flags.append(f"stands on most pages, so each wording was kept once only: {'; '.join(once[:3])}" + (f"; and {len(once) - 3} more" if len(once) > 3 else ""))
         if failed:
             problem = (f"OCR failed on page {', '.join(str(i + 1) for i in failed[:20])}{' and others' if len(failed) > 20 else ''} ({error})"
                        + (f"; gave up, {untried} more pages without text were not tried" if untried else "") + f". Ingest again when {'the machine is less busy' if error == 'no answer in time' else 'this is solved'}: pages that were read are kept")
