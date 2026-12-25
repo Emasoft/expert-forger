@@ -155,10 +155,10 @@ def parts(root, licence, copy):
 def rule_for(rel, source, path):
     """(how one file of a source may be used, the licence that says so): the strictest of what the source, the folders on the way and the file say.
 
-    The file is asked again, because a source that an earlier version added has no word on its files. If it is all there is, what was said of the source was said of it.
+    The file is asked again, because a source that an earlier version added has no word on its files. If the source is this file, what was said of the source was said of it.
     """
     said = [lic for part, lic in source.get("parts", {}).items() if rel == part or rel.startswith(part + "/")]
-    if source.get("files", 1) > 1:
+    if not source.get("alone", Path(source.get("origin", "")).suffix.lower() == path.suffix.lower()):  # an older row does not say whether it was one file, but its address does
         said.append(of_file(path, recognise(source.get("license")) == "own"))
     return max([(source["reuse"], source.get("license", "")), *((reuse_mode(lic), lic) for lic in said if lic)], key=lambda s: MODES.index(s[0]))
 

@@ -469,7 +469,12 @@ def with_standing(text, weak, firm):
 def sources_table(ws):
     """Only sources whose knowledge is in the output are listed, with what their licence allowed."""
     used = {a["chunk"] for a in read_jsonl(ws.atoms)}
-    sids = {c["sid"] for c in read_jsonl(ws.chunks) if c["id"] in used}
+    chunks = read_jsonl(ws.chunks)
+    sids = {c["sid"] for c in chunks if c["id"] in used}
+    closed = {}  # what ingest saw in single files, which the row of an older source does not name
+    for c in chunks:
+        if c["reuse"] == "summarize":
+            closed.setdefault(c["sid"], {})[c["file"]] = "unknown"
     rows = ["# Sources", "", "| Title | Kind | Version | Date | Licence | Use | Origin |", "|---|---|---|---|---|---|---|"]
     for r in read_jsonl(ws.sources_db):
         if r["sid"] in sids:
@@ -478,7 +483,10 @@ def sources_table(ws):
             if r.get("commit") and r["commit"][:8] not in origin:
                 origin += f" at {r['commit'][:12]}"
             use = "quoted with attribution" if r["reuse"] == "verbatim" else "facts in new words"
-            use += exceptions(r.get("parts", {}), licences=False)
+            parts = r.get("parts", {})
+            if r["reuse"] == "verbatim":
+                parts = {**parts, **{f: lic for f, lic in closed.get(r["sid"], {}).items() if not any(f == p or f.startswith(p + "/") for p in parts)}}
+            use += exceptions(parts, licences=False)
             rows.append(f"| {' | '.join(str(x or '-').replace('|', '/') for x in (r['title'], r['kind'], r['version'], r['date'], r['license'], use, origin))} |")
     return "\n".join(rows) + "\n"
 

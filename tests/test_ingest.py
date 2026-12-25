@@ -1448,8 +1448,15 @@ class Licences(ForgeCase):
         self.reuse({"LICENSE": "MIT License\n", "a.md": "Open words.", "b.fb2": book, "c.md": "---\nname: c\ndescription: x\nlicense: Proprietary\n---\nClosed words."})
         rows = read_jsonl(self.ws.sources_db)
         self.assertIn("parts", rows[0])
-        write_jsonl(self.ws.sources_db, [{k: v for k, v in rows[0].items() if k != "parts"}])
+        earlier = lambda row: {k: v for k, v in row.items() if k not in ("parts", "alone")}  # noqa: E731
+        write_jsonl(self.ws.sources_db, [earlier(rows[0])])
         self.assertEqual({c["file"]: c["reuse"] for c in self.ingest()[1]}, {"LICENSE": "verbatim", "a.md": "verbatim", "b.fb2": "summarize", "c.md": "summarize"})
+        write_jsonl(self.ws.atoms, [{"chunk": c["id"]} for c in read_jsonl(self.ws.chunks)])
+        self.assertIn("| quoted with attribution; in new words only: b.fb2, c.md |", draft.sources_table(self.ws))
+        one = {**earlier(rows[0]), "sid": "s00one", "origin": "/repo/books", "files": 1}
+        for origin, source, want in (("/repo/books", one, "summarize"), ("/repo/b.fb2", {**one, "origin": "/repo/b.fb2"}, "verbatim"), ("said by the user", {**one, "origin": "Shelf 3", "alone": True}, "verbatim")):
+            with self.subTest(origin):
+                self.assertEqual(licence.rule_for("b.fb2", source, self.tmp / "repo0/b.fb2")[0], want)
         write_text(self.tmp / "alone.fb2", book.replace("Words", "Free words"))
         sid = sources.add(self.ws, str(self.tmp / "alone.fb2"), {"license": "MIT"}).split()[0]
         self.assertEqual([c["reuse"] for c in self.ingest()[1] if c["sid"] == sid], ["verbatim"], "this was said of the book itself")

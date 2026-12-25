@@ -219,7 +219,7 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
             raise ForgeError(f"{origin}: no usable file found")
         row = {"sid": sid, "origin": origin, "kind": known.get("kind") or guess_kind(src), "title": known.get("title") or Path(src).name,
                "date": known.get("date", ""), "version": known.get("version", ""), "license": licence, "reuse": reuse,
-               "files": copied, "content": content(fresh), "added": time.strftime("%Y-%m-%d")}
+               "files": copied, "alone": Path(src).is_file(), "content": content(fresh), "added": time.strftime("%Y-%m-%d")}
         stricter = parts(src, licence, fresh)
         if stricter:
             row["parts"] = stricter
