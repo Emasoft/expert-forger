@@ -1,10 +1,10 @@
 ---
 trdd-id: 637CTNLD
 title: Check all text files for copied passages
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:36:08+0100
-updated: 2026-12-23T12:36:08+0100
+updated: 2026-12-25T13:20:10+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:36:08+0100
 priority: 2
+implementation-commits: [d31db0f]
 ---
 
 # Check all text files for copied passages
@@ -30,10 +31,16 @@ medium. Licence check skips files. draft.py:224
 scan all text files; exclude only root LICENSE and SOURCES.md.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:36:08+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T13:19:42+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-25T13:20:10+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+d31db0f: every text file of the plugin is compared; only LICENSE and SOURCES.md at the top are left out. Seven places from the reproduction and its neighbours fail on the old code. The two trial plugins on SQLite give the same result as before (0 and 1 passages). Files that are no text are named, not compared; text in a JSON file is compared as it stands there, with its escapes.
