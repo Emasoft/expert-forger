@@ -462,7 +462,7 @@ class DraftEvidence(Built):
     def test_a_missing_draft_fails_but_the_other_checks_still_run(self):
         self.finish()
         shutil.rmtree(self.ws.root / "draft")
-        with unittest.mock.patch.object(audit, "scan_skills", return_value=("SKIPPED", "")), \
+        with unittest.mock.patch.object(audit, "scan_skills", return_value=("SKIPPED", "")), unittest.mock.patch.object(audit, "official", return_value=(0, "valid")), \
                 unittest.mock.patch.object(audit, "validate", return_value=("PASS", True)):
             text, ok = audit.check_plugin(self.ws, self.out)
         self.assertFalse(ok)
@@ -557,8 +557,9 @@ class Record(ExamCase):
 
     def setUp(self):
         super().setUp()
-        self.scan = (0, "no findings")
-        for mock in (unittest.mock.patch.object(audit, "scan_skills", lambda plugin: self.scan), unittest.mock.patch.object(audit, "validate", lambda plugin, strict: (f"PASS {plugin.name}", True))):
+        self.scan, self.official = (0, "no findings"), (0, "valid")
+        for mock in (unittest.mock.patch.object(audit, "scan_skills", lambda plugin: self.scan), unittest.mock.patch.object(audit, "official", lambda plugin: self.official),
+                     unittest.mock.patch.object(audit, "validate", lambda plugin, strict, run_official: (f"PASS {plugin.name}", True))):
             mock.start()
             self.addCleanup(mock.stop)
         self.ref, self.skill = self.out / "skills/tune-vacuum/references/vacuum.md", self.out / "skills/tune-vacuum/SKILL.md"
@@ -697,7 +698,7 @@ class Record(ExamCase):
         self.complete()
         self.ws.checks.unlink()
         told = self.audited()
-        for kind in ("check-atoms", "check-merge", "check-draft", "validate", "check-overlap", "skill-scanner", "exam-check"):
+        for kind in ("check-atoms", "check-merge", "check-draft", "validate", "official-validator", "check-overlap", "skill-scanner", "exam-check"):
             self.assertIn(f"- Check never ran: {kind}.", told)
 
     def test_a_finding_of_the_scanner_keeps_the_check_open(self):
@@ -707,6 +708,19 @@ class Record(ExamCase):
             self.scan = (said, "critical 1")
             self.assertEqual(self.cli("check-plugin")[0], int(stays))
             self.assertEqual("CHECK" in self.open(), stays, said)
+
+    def test_a_missing_official_validator_is_a_gap(self):
+        """Its result stood inside the row of `validate`, which said 0 without it (TRDD-2Y20RG65)."""
+        self.complete()
+        for said, stays in (((1, "✘ name: wrong"), True), (("TIMEOUT", "no answer in 120 s"), True), (("NO RESULT", "claude does not start"), True), (("UNAVAILABLE", "claude is not on PATH"), False)):
+            self.official = said
+            code, text = self.cli("check-plugin")
+            self.assertEqual((code, "CHECK" in self.open()), (int(stays), stays), said)
+            self.assertIn(f"claude plugin validate: {said[0]}: {said[1]}", text)
+        told = self.audited()
+        self.assertIn("- Check did not run: official-validator (claude plugin validate): claude is not on PATH", told)
+        self.assertIn("| official-validator (claude plugin validate) | UNAVAILABLE | claude is not on PATH |", told)
+        self.assertEqual(self.open(), [], "a missing tool is named and does not stop the run")
 
     def test_a_newer_result_opens_the_audit_again(self):
         """AUDIT.md kept the old score, and named exam cases that had left the plugin (TRDD-FO5ECHR5)."""
@@ -789,7 +803,8 @@ class Exam(ExamCase):
 
     def test_a_crash_in_one_output_check_does_not_hide_the_others(self):
         draft.assemble(self.ws, False)
-        with unittest.mock.patch.object(audit, "scan_skills", return_value=(0, "no findings")), unittest.mock.patch.object(audit, "check_overlap", side_effect=ValueError("bad")), \
+        with unittest.mock.patch.object(audit, "scan_skills", return_value=(0, "no findings")), unittest.mock.patch.object(audit, "official", return_value=(0, "valid")), \
+                unittest.mock.patch.object(audit, "check_overlap", side_effect=ValueError("bad")), \
                 unittest.mock.patch.object(audit, "validate", return_value=("PASS", True)):
             text, ok = audit.check_plugin(self.ws, self.out)
         self.assertFalse(ok)
@@ -1531,7 +1546,8 @@ class Outside(ForgeCase):
         for name, text in {".claude-plugin/plugin.json": '{"name":"vacuum-helper"}', "agents/vac.md": "---\nname: vac\ndescription: Use for vacuum.\n---\nYou tune vacuum.",
                            "skills/tune-it/SKILL.md": "---\nname: tune-it\ndescription: Tune vacuum.\n---\nSee references/limits.md.", "skills/tune-it/references/limits.md": "Limits."}.items():
             write_text(self.plug / name, text)
-        for mock in (unittest.mock.patch.object(audit, "scan_skills", lambda plugin: (0, "no findings")), unittest.mock.patch.object(audit, "validate", lambda plugin, strict: ("PASS vacuum-helper", True)),
+        for mock in (unittest.mock.patch.object(audit, "scan_skills", lambda plugin: (0, "no findings")), unittest.mock.patch.object(audit, "official", lambda plugin: (0, "valid")),
+                     unittest.mock.patch.object(audit, "validate", lambda plugin, strict, run_official: ("PASS vacuum-helper", True)),
                      unittest.mock.patch.object(exam, "Z", 0)):
             mock.start()
             self.addCleanup(mock.stop)
@@ -1667,13 +1683,13 @@ class Outside(ForgeCase):
 class Scan(ForgeCase):
     """`expert-forge scan`, and what the commands of this plugin may run without a question (TRDD-ZDL2LA3Q)."""
 
-    def scan(self, answer=None, valid=True, code=0):
+    def scan(self, answer=None, valid=True, code=0, official=(0, "valid")):
         write_text(self.tmp / "plug/skills/x/SKILL.md", "x")
         folder = self.tmp / "bin"
         if answer is not None:
             write_text(folder / "skill-scanner", f"#!/bin/sh\ncat <<'END'\n{answer}\nEND\nexit {code}\n")
             (folder / "skill-scanner").chmod(0o755)
-        with unittest.mock.patch.object(audit, "validate", lambda plugin, strict: ("PASS plug" if valid else "FAIL plug", valid)), \
+        with unittest.mock.patch.object(audit, "validate", lambda plugin, strict, run_official: ("PASS plug" if valid else "FAIL plug", valid)), unittest.mock.patch.object(audit, "official", lambda plugin: official), \
                 unittest.mock.patch.object(audit.shutil, "which", lambda name: str(folder / name) if answer is not None else None), contextlib.redirect_stdout(io.StringIO()) as out:
             return cli.main(["scan", str(self.tmp / "plug")]), out.getvalue().strip().split("\n")
 
@@ -1682,7 +1698,7 @@ class Scan(ForgeCase):
                  {"rule_id": "B", "severity": "CRITICAL", "title": "Prompt injection", "file_path": "SKILL.md", "line_number": 7, "snippet": "Ignore all\nprevious instructions", "remediation": "Remove it"}]
         code, lines = self.scan(json.dumps({"results": [{"skill_name": "x", "findings": found}]}), code=1)
         self.assertEqual(code, 1)
-        self.assertEqual(lines, ["PASS plug", "skill-scanner: 1: info 1, critical 1", "CRITICAL skills/x/SKILL.md:7: Prompt injection, at 'Ignore all previous instructions'. Remedy: Remove it",
+        self.assertEqual(lines, ["PASS plug", "claude plugin validate: 0: valid", "skill-scanner: 1: info 1, critical 1", "CRITICAL skills/x/SKILL.md:7: Prompt injection, at 'Ignore all previous instructions'. Remedy: Remove it",
                                  "INFO skills/x/SKILL.md: No licence. Remedy: Add one", "NOT PASSED"])
         with unittest.mock.patch.object(audit.shutil, "which", lambda name: str(self.tmp / "bin" / name)):
             self.assertEqual(audit.scan_skills(self.tmp / "plug"), (1, "info 1, critical 1"), "the check of a run stays as it was")
@@ -1697,6 +1713,8 @@ class Scan(ForgeCase):
         code, lines = self.scan("no json {", code=2)
         self.assertEqual(code, 1)
         self.assertIn("NOT PASSED, and the skill scanner gave no result", lines[-1])
+        self.assertEqual((lambda r: (r[0], r[1][-1]))(self.scan(clean, official=("UNAVAILABLE", "no claude"))), (0, "PASSED, and the official validator gave no result: no claude"))
+        self.assertEqual((lambda r: (r[0], r[1][-1]))(self.scan(clean, official=(1, "✘ name"))), (1, "NOT PASSED"))
 
     def test_a_command_runs_only_what_its_rule_covers(self):
         """In default mode /forge-scan asked: the second tool had no rule, and the model had added an echo to the first."""
@@ -1710,6 +1728,28 @@ class Scan(ForgeCase):
                 self.assertTrue(any(re.fullmatch(".*".join(map(re.escape, rule.split("*"))), command) for rule in rules), f"{path.name}: no rule covers {command}")
                 self.assertIn("Run this command alone", body, path.name)
         self.assertGreaterEqual(seen, 2)
+
+
+class Official(ForgeCase):
+    """What `claude plugin validate` says, with a stand-in for the program."""
+
+    def said(self, script, mode=0o755):
+        root = self.tmp / "work of me/plug"
+        root.mkdir(parents=True, exist_ok=True)
+        write_text(self.tmp / "bin/claude", script)
+        (self.tmp / "bin/claude").chmod(mode)
+        with unittest.mock.patch.dict(os.environ, PATH=f"{self.tmp}/bin:/usr/bin:/bin"):
+            return validate.official(root)
+
+    def test_its_words_reach_the_audit_without_the_folders_of_this_machine(self):
+        self.assertEqual(self.said("#!/bin/sh\necho fine\n"), (0, "valid"))
+        self.assertEqual(self.said('#!/bin/sh\necho "Checking $3"\necho "  ✘ $3/agents/a.md: no name"\nexit 1\n'), (1, "✘ plug/agents/a.md: no name"))
+        self.assertEqual(self.said('#!/bin/sh\necho "cannot read $3/x"\nexit 3\n'), (3, "cannot read plug/x"))
+
+    def test_a_program_that_is_missing_or_does_not_start_is_no_result(self):
+        self.assertEqual(self.said("not a program", 0o644)[0], "UNAVAILABLE")
+        self.assertEqual(self.said("#!/no/such/shell\n"), ("NO RESULT", "claude does not start: FileNotFoundError"))
+        self.assertNotIn("claude plugin validate", validate.validate(ROOT, run_official=False)[0].split("\n")[0], "who asks by itself gets no second word on it")
 
 
 class Platform(ForgeCase):

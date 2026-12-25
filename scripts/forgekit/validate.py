@@ -59,13 +59,18 @@ class Report:
 def official(root):
     """The Claude Code CLI is the authority on schemas. Absence is reported, never counted as a pass."""
     if not shutil.which("claude"):
-        return "UNAVAILABLE", "claude CLI not on PATH"
+        return "UNAVAILABLE", "claude, the command of Claude Code, is not on PATH"
     try:
         r = subprocess.run(["claude", "plugin", "validate", str(root)], capture_output=True, text=True, timeout=120)
     except subprocess.TimeoutExpired:
         return "TIMEOUT", "no answer in 120 s"
-    wrong = [l.strip() for l in (r.stdout + r.stderr).splitlines() if re.match(r"\s*(✘|✗|×)", l)]
-    return r.returncode, "; ".join(wrong[:5]) or ("valid" if r.returncode == 0 else (r.stdout + r.stderr).strip()[-300:])
+    except OSError as e:
+        return "NO RESULT", f"claude does not start: {type(e).__name__}"
+    said = r.stdout + r.stderr
+    for place in sorted({str(root), str(Path(root).resolve())}, key=len, reverse=True):  # the audit ships, and where the plugin lies on this machine is private
+        said = said.replace(place, Path(root).name)
+    wrong = [l.strip() for l in said.splitlines() if re.match(r"\s*(✘|✗|×)", l)]
+    return r.returncode, "; ".join(wrong[:5]) or ("valid" if r.returncode == 0 else " ".join(said.split())[-300:])
 
 
 def names_in(text, word):
@@ -246,6 +251,7 @@ def names_folder(text, folder):
 
 
 def validate(root, strict=False, run_official=True):
+    """Return (report, ok). Without `run_official` the caller asks the official validator by itself, and the report does not speak of it."""
     here, root, given = Path(__file__).parents[2], Path(root).resolve(), str(Path(root).absolute())
     rep = Report(root)
     called = Path(sys.argv[0]).absolute()
@@ -297,6 +303,6 @@ def validate(root, strict=False, run_official=True):
         rep.errors.append(f"claude plugin validate: exit {code}: {detail}")
     ok = not rep.errors and not (strict and rep.warnings)
     lines = [f"{'PASS' if ok else 'FAIL'} {root.name}: agents {len(agents)}, skills {len(skills)}, errors {len(rep.errors)}, warnings {len(rep.warnings)}, "
-             f"notes on bundled parts {len(rep.notes)}; claude plugin validate: {code if code != 0 else 'exit 0'}"]
+             f"notes on bundled parts {len(rep.notes)}" + (f"; claude plugin validate: {code if code != 0 else 'exit 0'}" if run_official else "")]
     lines += [f"ERROR {x}" for x in rep.errors] + [f"warn  {x}" for x in rep.warnings]
     return "\n".join(lines), ok

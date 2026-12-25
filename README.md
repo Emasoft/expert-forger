@@ -40,6 +40,7 @@ Python 3.9 or later; no packages. These are used when present, and reported as g
 | `gh`, `git` | GitHub search and import |
 | [`uv`](https://docs.astral.sh/uv/), or a Python from 3.12 to 3.14 | the concept search over installed skills, see below |
 | [`lokii`](https://github.com/huangy7/lokii) with its app running (macOS) | finding skills outside `~/.claude`, on request |
+| `claude` on the PATH | the official check of the plugin format |
 | `skill-scanner` (Cisco) | security scan of the result; runs locally |
 
 The concept search uses [`klpeng/uce-gemma`](https://huggingface.co/klpeng/uce-gemma), a universal concept encoder (Apache-2.0). After your yes it downloads 1.5 GB once into the plugin's data folder: the model from huggingface.co, and `numpy`, `onnxruntime` and `tokenizers` from pypi.org. Each of these files is checked by its hash and nothing is compiled; where `uv` finds no Python 3.13, it fetches one too. Your skills are read on your machine only. It was tried on a Mac with Apple silicon. For Linux (glibc) and Windows there are ready-made files, but nobody has tried them; for Macs with Intel and for Alpine Linux there is no ready-made `onnxruntime`. The text model inside UCE sets the order; the concepts are shown as the reason. Without the model the words of the query decide, and the output says so. The way to run the model fast on a CPU comes from [`uce-fast`](https://github.com/Heman10x-NGU/uce-fast).

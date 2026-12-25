@@ -14,11 +14,12 @@ from .exam import field_gaps, field_rows, no_field, report as exam_report, ship_
 from .gate import steering
 from .sources import UNKNOWN
 from .state import HANDED_OUT, checked, is_made, log_check, results, stamp
-from .validate import validate
+from .validate import official, validate
 
 MAX_LOOPS = 3
 SEVERITY = ("critical", "high", "medium", "low", "info")
-OUTPUT_CHECKS = ("validate", "check-overlap", "skill-scanner")
+OUTPUT_CHECKS = ("validate", "official-validator", "check-overlap", "skill-scanner")
+NO_FAULT = (0, "UNAVAILABLE", "SKIPPED")  # it passed, or the tool is missing: then the audit names it as a gap
 EXPECTED = ("check-atoms", "check-merge", "check-draft", *OUTPUT_CHECKS, "exam-check")  # an audit without one of these says so
 FROM_OUTSIDE = ("steering", *OUTPUT_CHECKS, "exam-check")
 
@@ -63,14 +64,16 @@ def scan_skills(plugin):
 def scan(target):
     """Every check that needs no workspace, in one command: a permission rule covers one command, not what a model strings together."""
     plugin = Path(target).expanduser().resolve()
-    text, ok = validate(plugin, strict=True)
+    text, ok = validate(plugin, strict=True, run_official=False)
+    said, why = official(plugin)
     code, detail, found = scanned(plugin)
-    lines = [text, f"skill-scanner: {code}: {detail}"]
+    lines = [text, f"claude plugin validate: {said}: {why}", f"skill-scanner: {code}: {detail}"]
     for f in sorted(found, key=lambda f: SEVERITY.index(f["severity"]) if f["severity"] in SEVERITY else len(SEVERITY)):
         place = f"skills/{f['skill']}/{f.get('file_path') or ''}" + (f":{f['line_number']}" if f.get("line_number") else "")
         lines.append(f"{f['severity'].upper()} {place}: {f.get('title') or f.get('rule_id')}" + (f", at '{' '.join(str(f['snippet']).split())[:200]}'" if f.get("snippet") else "") + f". Remedy: {f.get('remediation') or 'none given'}")
-    ok = ok and code in (0, "UNAVAILABLE", "SKIPPED")
-    lines.append(("PASSED" if ok else "NOT PASSED") + ("" if code in (0, 1) else f", and the skill scanner gave no result: {detail}"))
+    ok = ok and said in NO_FAULT and code in NO_FAULT
+    silent = [f"the official validator gave no result: {why}"] * (not isinstance(said, int)) + [f"the skill scanner gave no result: {detail}"] * (code not in (0, 1))
+    lines.append(", and ".join(["PASSED" if ok else "NOT PASSED", *silent]))
     return "\n".join(lines), ok
 
 
@@ -97,7 +100,11 @@ def check_plugin(ws, plugin):
         run("steering passages", lambda: check_steering(plugin))
     if plugin.resolve().is_relative_to(ws.out.resolve()):  # a plugin from elsewhere has no drafts here
         run("check-draft (agent and skill text)", lambda: check_draft(ws))
-    run("validate --strict", lambda: validate(plugin, strict=True))
+    run("validate --strict", lambda: validate(plugin, strict=True, run_official=False))
+    said, why = official(plugin)  # in a row of its own: inside that of `validate` nobody saw that it was missing
+    log_check(ws, "official-validator (claude plugin validate)", said, why, plugin)
+    lines.append(f"claude plugin validate: {said}: {why}")
+    good &= said in NO_FAULT
     if outside:  # nothing to compare with is no pass
         log_check(ws, "check-overlap (licences)", "SKIPPED", "the sources of this plugin are not at hand", plugin)
         lines.append("check-overlap: SKIPPED: the sources of this plugin are not at hand")
@@ -106,7 +113,7 @@ def check_plugin(ws, plugin):
     code, detail = scan_skills(plugin)
     log_check(ws, "skill-scanner (Cisco, local)", code, detail, plugin)
     lines.append(f"skill-scanner: {code}: {detail}")
-    good &= code in (0, "UNAVAILABLE", "SKIPPED")
+    good &= code in NO_FAULT
     return "\n".join(lines), good
 
 
@@ -206,7 +213,7 @@ def stages(ws):
 
 def holds(row):
     """Whether a check passed, or could not run for a reason that the audit names, on the plugin as it is now."""
-    return bool(row) and not row.get("stale") and row["exit"] in (0, "UNAVAILABLE", "SKIPPED")
+    return bool(row) and not row.get("stale") and row["exit"] in NO_FAULT
 
 
 def search_spent(ws):
