@@ -241,6 +241,35 @@ def about(ws, plan):
                                        skills=", ".join(f"`{s['name']}`" for s in plan.get("skills", [])) or "none")}
 
 
+def leave_out(ws, out, plan, before, now):
+    """Delete what an earlier plan made and this one does not, such as a skill that was renamed: old knowledge would ship and be found.
+
+    Only a file that is exactly as `assemble` wrote it goes. Returns (files deleted from the plugin, files of the plugin that stay although no skill of the plan holds them).
+    """
+    taken, homes, stays = [], set(), set()
+    for key in sorted(before.keys() - now.keys()):
+        inside = not key.startswith("draft/")
+        path = out / key if inside else ws.root / key
+        if not path.is_file():
+            continue
+        if digest_of(path) != before[key]:  # somebody's work; of a draft that is the rule, and it is not shipped
+            now[key] = before[key]
+            stays |= {key} if inside else set()
+            continue
+        path.unlink()
+        taken += [key] * inside
+        homes.add(path)
+    for path in homes:
+        for folder in path.parents:
+            if folder in (out, ws.root) or folder.exists() and any(folder.iterdir()):
+                break
+            if folder.exists():  # a file beside this one may have had it removed already
+                folder.rmdir()
+    skills = {s["name"] for s in plan.get("skills", [])}
+    stays |= {str(p.relative_to(out)) for p in (out / "skills").glob("*/**/*") if p.is_file() and p.name != ".DS_Store" and p.relative_to(out).parts[1] not in skills}
+    return taken, sorted(stays)
+
+
 def assemble(ws, force):
     """Drafts are written in `draft/`, with evidence marks. Everything under `out/` is rendered from them and from `merged/`."""
     plan, topics = load_plan(ws)
@@ -291,10 +320,15 @@ def assemble(ws, force):
         else:
             publish(rel, text)
     write_text(ws.root / "provenance.tsv", "\n".join(trace) + "\n")
+    taken, stays = leave_out(ws, out, plan, before, now)
     write_json(log_file, now)
     lines = [f"assembled {out}: {len(plan.get('skills', []))} skills, {sum(len(s['topics']) for s in plan.get('skills', []))} references"]
     if kept:
         lines.append(f"edited by hand in {out} and left alone: " + ", ".join(kept) + f". Move the change to {drafts} or merged/, delete the file in out/, and assemble again")
+    if taken:
+        lines.append(f"taken out, because the plan names them no more: {', '.join(taken)}. What was written for a skill is still in {drafts}")
+    if stays:
+        lines.append(f"in {out} but not in the plan: {', '.join(stays)}. Nobody checks these files, and they ship: put them into the plan, or delete them")
     if unfinished:
         lines.append(f"write the {TODO} parts in {ws.root}: " + ", ".join(sorted(unfinished)))
     if not (out / "LICENSE").exists():
