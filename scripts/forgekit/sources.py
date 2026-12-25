@@ -490,6 +490,8 @@ def by_concepts(terms, roots, agents, limit):
     look, lines, twins, listed = functools.lru_cache(None)(licence_file), ["score\tkind\ttokens\tlicence\tpath\tconcepts\tdescription"], set(), {}
     for question, answer in zip(terms, answers):
         lines.append(f"# {question}: about {', '.join(answer['query']) or 'no concept that the model knows'}")
+        if answer["hits"] and answer["hits"][0]["score"] < concepts.FAR:
+            lines.append(f"# the best score is {answer['hits'][0]['score']:.2f}, so probably no skill here is about this")
         above = []
         for hit in answer["hits"]:
             kind, path, name, desc, _ = found[hit["key"]]
@@ -505,7 +507,8 @@ def by_concepts(terms, roots, agents, limit):
     return lines, None
 
 
-def discover_local(terms, extra_roots, limit, agents=False, everywhere=False):
+def discover_local(terms, extra_roots, limit=None, agents=False, everywhere=False):
+    limit = limit or concepts.room(len(terms))
     words = [t.lower() for t in terms]
     single = list(dict.fromkeys(w for t in words for w in t.split() if len(w) > 1)) or words  # a query can be one phrase
     seen, near, beyond, usual = set(), [], [], extra_roots or local_roots()

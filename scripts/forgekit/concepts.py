@@ -28,6 +28,7 @@ FILES = ((MODEL + "encoder.safetensors", 191668820, "507cae4b1a87e2977cfe16a42b7
 HERE = Path(__file__).resolve().parent
 RUNTIME = 120 * 10 ** 6  # bytes that the three packages take
 SENTENCE, CONCEPT = "Novak Djokovic won Wimbledon on Sunday.", "Wimbledon Championships"  # the published example: a wrong setup would not find it
+FAR = 0.76  # the best score of a list that tells of no skill on the matter: 0.68 to 0.75 for nine topics without one, 0.79 to 0.91 for eight with many
 AT_ONCE = 300  # texts that a search encodes by itself; more take minutes, so the user is asked to start that
 
 
@@ -42,6 +43,11 @@ def home():
 
 def cache():
     return home() / "cache"
+
+
+def room(questions):
+    """How many skills to list for each question if nobody says it: the whole list is read by a model."""
+    return min(25, max(3, 40 // questions))
 
 
 def ready():

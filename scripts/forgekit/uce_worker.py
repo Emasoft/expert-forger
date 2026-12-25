@@ -102,7 +102,7 @@ def answer(q, keys, vectors, ids, labels, top, model):
     if not keys:
         return {"query": [labels[c][0] for c in asked], "hits": []}
     # The concepts that few skills have say most about a field, so they are named first. They give the reason and not the order: in a trial with
-    # eight questions the likeness of the vectors alone put 54 fitting skills among 80, concepts alone 35, and a mixture 45 to 54 (TRDD-YN8IX5RQ).
+    # eight questions the likeness of the vectors alone put 54 fitting skills among 80, concepts alone 35, and mixtures of both 40 to 54 (TRDD-YN8IX5RQ).
     worth = {c: w * float(np.log((1 + len(keys)) / (1 + (ids == c).any(axis=1).sum()))) for c, w in asked.items()}
     score = vectors @ q[0]
     hits, taken = [], []

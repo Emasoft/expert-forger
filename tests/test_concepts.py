@@ -83,8 +83,20 @@ class Search(ForgeCase):
         self.assertIn("three: Keep databases of kind three fast by looking at their plans.", asked["texts"].values())
         self.assertEqual((out[1], out[3]), ("# fast databases: about Databases", "# plans: about no concept that the model knows"))
         self.assertRegex(out[2], r"^0\.91\t.*/skills/three\tDatabases\tKeep databases of kind three")
-        self.assertRegex(out[4], r"^0\.40\t.*/skills/two\tSpeed, Plans\t", "without a shared concept it says what the skill is about")
-        self.assertEqual(out[5:], ["# listed above, and fit here too: three", "# 2 of 3 different skills, the best 7 for each question; 1 other versions of these left out; raise --limit for more"])
+        self.assertEqual(out[4], "# the best score is 0.40, so probably no skill here is about this")
+        self.assertRegex(out[5], r"^0\.40\t.*/skills/two\tSpeed, Plans\t", "without a shared concept it says what the skill is about")
+        self.assertEqual(out[6:], ["# listed above, and fit here too: three", "# 2 of 3 different skills, the best 7 for each question; 1 other versions of these left out; raise --limit for more"])
+
+    def test_several_questions_get_short_lists(self):
+        """A model reads the whole answer: 25 skills for each topic of a map would be hundreds of lines."""
+        self.assertEqual([concepts.room(n) for n in (1, 2, 8, 14, 25)], [25, 20, 5, 3, 3])
+        self.ready()
+        self.skill("skills/one", "one")
+        with mock.patch.object(concepts, "work", side_effect=lambda texts, queries, top: [{"query": [], "hits": []}] * len(queries)) as work:
+            sources.discover_local(["a"] * 8, None)
+            self.assertEqual(work.call_args[0][2], 5)
+            sources.discover_local(["a"] * 8, None, 30)
+            self.assertEqual(work.call_args[0][2], 30)
 
     def test_many_new_skills_are_encoded_on_request_only(self):
         self.ready()
@@ -110,7 +122,7 @@ class Search(ForgeCase):
     def test_commands_reach_the_search(self):
         with mock.patch.object(sources, "discover_local", return_value="") as search:
             cli.main(["discover-local", "databases", "--agents", "--everywhere"])
-        search.assert_called_once_with(["databases"], None, 25, True, True)
+        search.assert_called_once_with(["databases"], None, None, True, True)
 
 
 class Setup(ForgeCase):
