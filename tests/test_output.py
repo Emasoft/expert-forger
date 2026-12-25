@@ -13,7 +13,7 @@ from pathlib import Path
 
 from helper import ROOT, ForgeCase
 
-from forgekit import audit, cli, digest, draft, exam, practice, sources, state, validate
+from forgekit import audit, cli, core, digest, draft, exam, practice, sources, state, validate
 from forgekit.core import ForgeError, append_jsonl, frontmatter, norm, read_json, read_jsonl, write_json, write_text
 from forgekit.state import log_check
 
@@ -1972,18 +1972,22 @@ class Platform(ForgeCase):
                 self.assertFalse(ok)
                 (self.tmp / "plug" / name).unlink()
         wide, picture = self.tmp / "plug/wide.txt", self.tmp / "plug/icon.png"
-        wide.write_bytes(f"key {self.KEY}\n".encode("utf-16"))
-        self.assertIn("wide.txt: line 1: possible secret (aws-key)", self.plugin({})[0])
+        for code in ("utf-16", "utf-16-le", "utf-16-be"):
+            wide.write_bytes(f"key {self.KEY}\n".encode(code))
+            self.assertIn("wide.txt: line 1: possible secret (aws-key)", self.plugin({})[0], code)
         wide.unlink()
-        picture.write_bytes(b"\x89PNG\0" + self.KEY.encode())
+        self.assertNotIn("no text", self.plugin({})[0])
+        for file in (picture, self.tmp / "plug/skills/do-it/b.PNG", self.tmp / "plug/tool"):
+            file.write_bytes(b"\x89PNG\0" + self.KEY.encode())
         text, ok = self.plugin({})
         self.assertTrue(ok, text)
+        self.assertIn("\nnot searched for secrets, because they are no text: 2 .png, 1 without ending", text)
 
     def test_a_file_that_nobody_searched_is_named(self):
-        with unittest.mock.patch.object(validate, "SEARCHED", 9000):
+        with unittest.mock.patch.object(core, "SEARCHED", 9000):
             for size, said in ((9000, False), (9001, True)):
                 text, ok = self.plugin({"data.csv": "a" * size})
-                self.assertEqual(("data.csv: over 0 MB of text: only the beginning was searched for secrets" in text, ok), (said, not said), text)
+                self.assertEqual(("data.csv: a very long text: only its first 0 MB were searched for secrets" in text, ok), (said, not said), text)
             self.assertIn("data.csv: line 2: possible secret", self.plugin({"data.csv": f"a\n{self.KEY}\n" + "a" * 9000})[0])
         (self.tmp / "plug/data.csv").write_text("a,b\n")
         (self.tmp / "plug/data.csv").chmod(0)
@@ -2039,7 +2043,7 @@ class Platform(ForgeCase):
 
     def test_a_checkout_runs_no_program_of_its_own(self):
         """A repository can name programs that git starts, and can point git at another folder."""
-        self.plugin({".gitignore": "notes.md\n", "skills/do-it/notes.md": self.KEY, "decoy/skills/do-it/x.md": "x"})
+        self.plugin({".gitignore": "notes.md\n", "skills/do-it/notes.md": self.KEY, "other.md": self.KEY, "decoy/.gitignore": "other.md\n", "decoy/other.md": "x"})
         self.git("init", "-q")
         hook = self.tmp / "hook.sh"
         write_text(hook, f"#!/bin/sh\ntouch {self.tmp}/started\n")
@@ -2047,7 +2051,9 @@ class Platform(ForgeCase):
         self.git("add", "-f", "skills/do-it/notes.md")
         self.git("config", "core.fsmonitor", str(hook))
         self.git("config", "core.worktree", str(self.tmp / "plug/decoy"))
-        self.assertIn("skills/do-it/notes.md: line 1: possible secret", self.plugin({})[0])
+        text = self.plugin({})[0]
+        self.assertIn("skills/do-it/notes.md: line 1: possible secret", text)
+        self.assertIn("\nERROR other.md: line 1: possible secret", text, "only the other folder ignores it")
         self.assertFalse((self.tmp / "started").exists())
 
     def test_without_an_answer_of_git_everything_is_searched(self):

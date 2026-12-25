@@ -6,7 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .core import NAME, as_list, frontmatter, tokens
+from . import core
+from .core import NAME, as_list, endings, frontmatter, text_of, tokens
 from .draft import TODO
 from .gate import find_secrets
 
@@ -29,7 +30,6 @@ EVERY_COMMAND = re.compile(r"^Bash(\(\s*\*?\s*\))?$|^Bash\((?:bash|sh|zsh|node|b
 # A value that a strict YAML reader takes whole: in quotes, one list or map, a block, or plain text without the signs that end it.
 SOUND_YAML = re.compile(r"""(?:"(?:[^"\\]|\\(?:[0abtnvfre "/\\N_LP]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}))*"|'(?:[^']|'')*'|\[(?:[^\[\]{}"'#]|"[^"]*"|'[^']*'|\[[^\[\]]*\])*\]|\{(?:[^\[\]{}"'#]|"[^"]*"|'[^']*')*\}|[|>][+-]?)(?:\s+\#.*)?$
     |(?:[^\s,\[\]{}#&*!|>'"%@`?:-]|[?:-](?=\S))(?:(?!:(?:\s|$)|\s\#).)*$""", re.X)
-SEARCHED = 20_000_000  # bytes of one file; the patterns took 0.2 seconds for a million
 JUNK = {".DS_Store", "__pycache__", "node_modules", "Thumbs.db", ".git"}
 
 
@@ -39,16 +39,6 @@ def third_party(root):
     for n in root.glob("third_party/*/NOTICE"):
         names |= set(re.findall(r"\b((?:skills|agents|commands)/[\w.-]+?)(?=[\s,;:]|\.?$)", n.read_text(encoding="utf-8"), re.M))
     return names
-
-
-def text_of(path):
-    """(the text of a file up to SEARCHED bytes, whether that is all of it), whatever its name ends in. The text is None if it is no text."""
-    with path.open("rb") as f:
-        head = f.read(8192)
-        wide = head[:2] in (b"\xff\xfe", b"\xfe\xff")
-        if b"\0" in head and not wide:
-            return None, True
-        return (head + f.read(max(0, SEARCHED - len(head)))).decode("utf-16" if wide else "utf-8", errors="replace"), not f.read(1)
 
 
 def ignored(root):
@@ -320,6 +310,7 @@ def validate(root, strict=False, run_official=True):
             rep.warnings.append(f"{f}: missing")
     unseen = ignored(root)
     run = {"forge"} - (unseen or set()) if any(root.glob("forge/*/brief.json")) else set()
+    mute = []
     for path in shipped(root, {".git", *run, *(unseen or ())}):
         if path.name in JUNK:
             rep.error(path, "does not belong in a plugin")
@@ -330,9 +321,10 @@ def validate(root, strict=False, run_official=True):
                 rep.error(path, f"cannot be read: {e.strerror}")
                 continue
             if text is None:
+                mute.append(path)
                 continue
             if not whole:
-                rep.warn(path, f"over {SEARCHED // 1_000_000} MB of text: only the beginning was searched for secrets")
+                rep.warn(path, f"a very long text: only its first {core.SEARCHED // 1_000_000} MB were searched for secrets")
             for rule, a, _ in find_secrets(text):
                 rep.error(path, f"line {text.count(chr(10), 0, a) + 1}: possible secret ({rule})")
             if re.search(r"/(Users|home)/(?!(me|user|username|name|you|dev|alice)\b)[a-z][\w.-]+/", text):
@@ -351,5 +343,6 @@ def validate(root, strict=False, run_official=True):
     named = sorted(n for n in unseen or () if Path(n).name not in JUNK and not any(str(p) in unseen for p in Path(n).parents))
     lines += [f"not looked at, because git ignores and does not track it: {', '.join(named[:20])}" + (f" and {len(named) - 20} more" if len(named) > 20 else "")] * bool(named)
     lines += ["not looked at, because it holds a run of the forger: forge"] * bool(run)
+    lines += [f"not searched for secrets, because they are no text: {endings(mute)}"] * bool(mute)
     lines += ["git gave no answer, so what it ignores was searched too"] * (unseen is None)
     return "\n".join(lines), ok
