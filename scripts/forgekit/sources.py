@@ -89,6 +89,11 @@ def wanted(rel, include):
     return rel.suffix.lower() in DOC_EXT or bool(CODE_HOMES & set(rel.parts[:-1]))
 
 
+def project_beside(folder):
+    """The project file beside a folder named for build output, or None."""
+    return next((name for name in PROJECT_FILES if (folder.parent / name).exists()), None) if folder.name in OUTPUT_DIRS else None
+
+
 def generated(folder):
     """Why nobody wrote what lies in this folder for a reader, or None."""
     if folder.name in TOOL_DIRS:
@@ -97,7 +102,7 @@ def generated(folder):
         return "the workspace of a run"
     if folder.name == "venv" and (folder / "pyvenv.cfg").exists():
         return "a Python environment"
-    beside = next((name for name in PROJECT_FILES if (folder.parent / name).exists()), None) if folder.name in OUTPUT_DIRS else None
+    beside = project_beside(folder)
     if not beside or not (folder / "CACHEDIR.TAG").exists() and any(folder.rglob("SKILL.md")):
         return None
     return f"build output beside {beside}, {sum(f.suffix.lower() in DOC_EXT for f in folder.rglob('*'))} documents in it"
@@ -412,10 +417,13 @@ def elsewhere(words, usual):
 
 
 def measured(folder):
-    """The tokens of a skill, roughly: only what `add` would copy and `ingest` can read. "over" where not all of it was counted."""
+    """The tokens of a skill, roughly: only what `add` would copy and `ingest` can read. "over" where not all of it was counted.
+
+    Build output is left out without a look: to find a skill in it, `generated` walks all of it.
+    """
     seen = size = 0
     for here, dirs, files in os.walk(folder):
-        dirs[:] = [d for d in dirs if not generated(Path(here) / d)]
+        dirs[:] = [d for d in dirs if not project_beside(Path(here) / d) and not generated(Path(here) / d)]
         for name in files:
             f = Path(here) / name
             seen += 1

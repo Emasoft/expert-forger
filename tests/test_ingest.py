@@ -876,6 +876,12 @@ class Collecting(ForgeCase):
             write_text(root / name, "x" * 40000)
         (root / "far.md").symlink_to(root / "node_modules/big.js")
         self.assertEqual(size(), small)
+        write_text(root / "package.json", "{}")
+        write_text(root / "build/out.md", "x" * 40000)
+        with mock.patch.object(sources, "generated", side_effect=lambda d: self.assertNotEqual(d.name, "build", "this would walk all of it") or d.name in sources.TOOL_DIRS):
+            self.assertLessEqual(int(sources.measured(root)), int(small) + 1, "the project file has two characters")
+        (root / "package.json").unlink()
+        shutil.rmtree(root / "build")
         write_text(root / "references/more.md", "x" * 4000)
         self.assertEqual(int(size()), int(small) + 1000)
 
