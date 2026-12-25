@@ -1,10 +1,10 @@
 ---
 trdd-id: LM4RMNK5
 title: Finish the gate rules that the first repair left open
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T14:05:28+0100
-updated: 2026-12-24T15:41:35+0100
+updated: 2026-12-25T03:55:07+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T14:05:28+0100
 priority: 1
+implementation-commits: [0b59f72]
 ---
 
 # Finish the gate rules that the first repair left open
@@ -28,8 +29,16 @@ Security, from TRDD-BEEO804N: in .txt files and files without ending a title abo
 Comments end at a blank line or 2,000 characters; removed length is reported. An unclosed fence is prose for the injection check. Quoted values need no digit. Lookaheads get a limit.
 
 ## Acceptance
-- [ ] A regression test for each of the four cases fails on 75a8953
+- [x] A regression test for each of the four cases fails on 75a8953
 
 ## Approval log
 
 - 2026-12-23T14:05:28+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T03:55:01+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-25T03:55:07+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+0b59f72 covers the four cases and the fifth from TRDD-BEEO804N, the title underlined with tildes. Cases 1, 2, 3 and 5 gave a wrong result on 75a8953. For case 4 the old pattern took 0.58, 3.22 and 12.53 s for 1,000, 2,000 and 4,000 repeats; now it stays under 0.2 s.
+Other than designed: a comment that starts its line may still run over blank lines and has no limit of length, because Markdown hides it from a reader too and false knowledge could stand there. Only one in the middle of a line has to end with its paragraph and within 2,000 characters. The gate reports how much it left out.
+Compared with the gate before it on 7,077 study documents: 3 differ, each by one quoted placeholder that is now redacted. No other text is lost, and 21 passages are withheld as before.

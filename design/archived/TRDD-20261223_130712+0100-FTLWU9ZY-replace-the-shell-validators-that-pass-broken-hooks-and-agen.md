@@ -1,10 +1,10 @@
 ---
 trdd-id: FTLWU9ZY
 title: Replace the shell validators that pass broken hooks and agents
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T13:07:12+0100
-updated: 2026-12-25T02:51:44+0100
+updated: 2026-12-25T03:54:56+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -47,8 +47,10 @@ make unknown event, missing wrapper and non-array errors, or drop the script and
 - 2026-12-23T13:07:12+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-25T02:06:22+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T02:06:50+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-25T03:54:56+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 
 092ab11: both shell validators are gone, and expert-forge validate checks every group and hook. 02733cd: it also warns of frontmatter that a strict YAML reader refuses or cuts, which claude plugin validate accepts. Tried on 72 different hook files and 1839 different component files of installed plugins: no false alarm on the hooks; for the frontmatter it agrees with PyYAML. Single files outside a plugin have no validator here now; the guides name claude plugin validate.
 a0f32f6, after the review: 092ab11 had dropped checks that worked. Back are agent names with a colon or over 256 characters, http hooks on SessionStart and Setup, and commands with a fixed path. Dropped on purpose, as opinions: timeouts under 5 or over 600 seconds, generic names, the wording of a description, second person and length of a prompt. The comparison with PyYAML on installed files proved little, because only one of them was broken; on 24,000 random values the pattern misses 6 of 15,844 that PyYAML refuses. Whether Claude Code itself loads an agent with such frontmatter is not known; claude plugin validate accepts it.
+The review of a0f32f6 found nothing in its code. Closed.
