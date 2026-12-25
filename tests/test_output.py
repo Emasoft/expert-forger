@@ -13,7 +13,7 @@ from pathlib import Path
 from helper import ROOT, ForgeCase
 
 from forgekit import audit, cli, digest, draft, exam, practice, sources, state, validate
-from forgekit.core import ForgeError, append_jsonl, frontmatter, norm, read_jsonl, write_json, write_text
+from forgekit.core import ForgeError, append_jsonl, frontmatter, norm, read_json, read_jsonl, write_json, write_text
 from forgekit.state import log_check
 
 BOOK = ("# Vacuum\n\nDead rows accumulate quietly until the visibility map is stale and every index scan has to visit the heap again, "
@@ -137,7 +137,8 @@ class Assembly(Built):
             draft.assemble(self.ws, False)
 
     def test_bad_plans_are_refused(self):
-        for change, why in (({"version_covered": "17, 500ms and 7777"}, "version_covered names 500, 7777, which no source"), ({"version_covered": "12"}, "version_covered names 12,"), ({"skills": [{**self.plan["skills"][0], "name": "../../x"}]}, "kebab-case"),
+        write_json(self.ws.brief, {**read_json(self.ws.brief), "tasks": ["insert 500 rows a second"]})
+        for change, why in (({"version_covered": "17, 500ms and 7777"}, "version_covered names 500, 7777, which no source"), ({"version_covered": "12"}, "version_covered names 12,"), ({"version_covered": "500"}, "version_covered names 500,"), ({"skills": [{**self.plan["skills"][0], "name": "../../x"}]}, "kebab-case"),
                             ({"tools": "Read, Grep"}, "must contain Skill"), ({"skills": []}, "would be lost")):
             write_json(self.ws.plan, {**self.plan, **change})
             with self.assertRaisesRegex(ForgeError, why):

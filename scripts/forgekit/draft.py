@@ -115,8 +115,7 @@ def versions_covered(ws, plan):
 
 def unknown_versions(ws, plan):
     """Numbers of `version_covered` that the run knows nothing about. Title, version and year of a source, the version of a statement and the subject count; 3 is known from 3.7."""
-    brief = read_json(ws.brief)
-    told = [f"{brief.get('subject')} {brief.get('audience')} {brief.get('tasks')}", *(versions_of(s) for s in read_jsonl(ws.sources_db) if not s.get("skip")), *(str(a.get("version") or "") for a in read_jsonl(ws.atoms))]
+    told = [str(read_json(ws.brief).get("subject")), *(versions_of(s) for s in read_jsonl(ws.sources_db) if not s.get("skip")), *(str(a.get("version") or "") for a in read_jsonl(ws.atoms))]
     parts = [n.split(".") for text in told for n in NUMBER.findall(text)]
     known = {".".join(p[:k]) for p in parts for k in range(1, len(p) + 1)}
     return sorted({n for n in NUMBER.findall(versions_covered(ws, plan)) if n not in known})
