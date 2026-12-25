@@ -1,9 +1,9 @@
 {
-  "description": "Refuse to run files that came from a forge corpus, and leave reading them to the workers.",
+  "description": "Refuse to run files that came from a forge corpus, leave reading them to the workers, and keep what the workers write in the workspace.",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|Grep",
+        "matcher": "Bash|Monitor|Grep|Write|Edit",
         "hooks": [
           {
             "type": "command",
@@ -18,7 +18,21 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Read(//**/forge/*/**)",
+            "if": "Read(//**/sources/**)",
+            "command": "python3",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/guard_exec.py"],
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "Read(//**/packets/**)",
+            "command": "python3",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/guard_exec.py"],
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "Read(//**/chunks.jsonl)",
             "command": "python3",
             "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/guard_exec.py"],
             "timeout": 10
