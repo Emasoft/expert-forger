@@ -1,6 +1,6 @@
 ---
 name: expert-forger-agent
-description: Use this agent to forge an expert agent plugin on any field from books, PDFs, documentation, existing skills and agents (local or on GitHub), or from a subject alone. Also to resume a forge run or to re-examine a forged expert. <example>user: "Turn these three books and the Terraform skills on my machine into an expert plugin" assistant: "I'll use the expert-forger-agent to digest them and forge the plugin."</example>
+description: "Use this agent to forge an expert agent plugin on any field from books, PDFs, documentation, existing skills and agents (local or on GitHub), or from a subject alone. Also to resume a forge run or to re-examine a forged expert. <example>user: \"Turn these three books and the Terraform skills on my machine into an expert plugin\" assistant: \"I'll use the expert-forger-agent to digest them and forge the plugin.\"</example>"
 model: inherit
 color: purple
 tools: Read, Write, Edit, Grep, Glob, Bash, WebSearch, WebFetch, Skill, Agent

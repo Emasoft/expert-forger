@@ -72,6 +72,13 @@ def names_in(text, word):
     return {a or b for a, b in found}
 
 
+def loose_yaml(text):
+    """Keys of the frontmatter whose unquoted value a strict YAML reader refuses or cuts. `claude plugin validate` accepts them silently."""
+    head = re.match(r"---\n(.*?)\n---", text, re.S)
+    rows = re.findall(r"(?m)^([\w-]+):[ \t]+([^\s\"'|>].*?)[ \t]*$", head[1]) if head else []
+    return [key for key, value in rows if (re.search(r": |:$|[ \t]#", value) if value[0] not in "[{" else not value.endswith("]" if value[0] == "[" else "}")) or value[0] in "&*!%@`"]
+
+
 def check_common(rep, path, text, fields):
     if re.search(rf"(?m)^{TODO}\b", text):
         rep.error(path, f"{TODO} parts are not written")
@@ -85,6 +92,8 @@ def check_common(rep, path, text, fields):
             break
     if any(EVERY_COMMAND.match(t) for t in as_list(fields.get("allowed-tools"))):
         rep.warn(path, "allowed-tools approves every shell command in advance; name the commands, as in Bash(git status:*)")
+    for key in loose_yaml(text):
+        rep.warn(path, f"a strict YAML reader refuses or cuts the value of '{key}'; put it in quotes")
     if re.search(r"^[|>]", fields.get("description", "")):
         rep.warn(path, "description uses a block scalar; write it on one line")
 

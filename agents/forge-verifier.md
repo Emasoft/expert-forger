@@ -1,6 +1,6 @@
 ---
 name: forge-verifier
-description: Worker of the Expert Forger. Re-reads a digested packet as an adversary, adds missed knowledge and drops wrong statements. Start with the packet path, the path of its kept statements and the output path. Also judges texts against their evidence: start with the words "draft review", "key review", "statement review" or "drop review", the review file and the verdict file.
+description: "Worker of the Expert Forger. Re-reads a digested packet as an adversary, adds missed knowledge and drops wrong statements. Start with the packet path, the path of its kept statements and the output path. Also judges texts against their evidence: start with the words \"draft review\", \"key review\", \"statement review\" or \"drop review\", the review file and the verdict file."
 model: haiku
 color: orange
 tools: Read, Write

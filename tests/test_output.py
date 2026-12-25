@@ -1742,6 +1742,14 @@ class Platform(ForgeCase):
                 for name in files:
                     (self.tmp / "plug" / name).unlink()
 
+    def test_frontmatter_that_only_a_lenient_reader_takes_is_named(self):
+        """validate-agent.sh passed it, and `claude plugin validate` does too (TRDD-FTLWU9ZY)."""
+        for value, bad in (("Use this: for that", True), ("Use it #1", True), ("Use it for", False), ("[a thing", True), ("*all* of it", True), ("Use it at 10:30, C# too", False), ('"Use this: for that"', False), ("'Use: that'", False), ("Ends so:", True)):
+            with self.subTest(value):
+                text = self.plugin({"agents/a.md": f"---\nname: a\ndescription: {value}\ntools: [Read, Skill]\n---\nYou are an expert. " + "Work with care. " * 8})[0]
+                self.assertEqual("refuses or cuts the value of 'description'" in text, bad)
+                self.assertNotIn("the value of 'tools'", text)
+
     def test_a_hooks_file_that_loads_in_part_or_not_at_all_fails(self):
         """The shell validators of the guides said "All checks passed" to most of these (TRDD-FTLWU9ZY)."""
         group = lambda hook: '{"hooks":{"PreToolUse":[{"hooks":[%s]}]}}' % hook  # noqa: E731

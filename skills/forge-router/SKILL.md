@@ -1,6 +1,6 @@
 ---
 name: forge-router
-description: Run or resume an expert forge. Use when the user wants to "forge an expert", "build an expert agent" from books, docs, skills or a subject, asks "where is my forge run", or wants to re-check a forged plugin. Holds every rule of a run: what counts, the loop, the workers, cost control and stop rules.
+description: "Run or resume an expert forge. Use when the user wants to \"forge an expert\", \"build an expert agent\" from books, docs, skills or a subject, asks \"where is my forge run\", or wants to re-check a forged plugin. Holds every rule of a run: what counts, the loop, the workers, cost control and stop rules."
 ---
 
 # Forge router
