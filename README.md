@@ -19,7 +19,7 @@ Other commands: `/expert-forger:forge-status`, `/expert-forger:forge-audit [plug
 ## How it works
 
 1. **Map.** What the expert must know, as topics with the questions a senior would ask.
-2. **Collect.** Local skills and agents, GitHub, books, official docs. Each source keeps its date, version and licence.
+2. **Collect.** Installed skills, GitHub, books, official docs. Each source keeps its date, version and licence. A concept encoder that runs on your machine picks the relevant skills among thousands by what they are about, for no tokens; it shows why it picked each.
 3. **Digest.** Workers turn the text into single statements, each with an exact quote. A script rejects a statement if its quote is not in the source, or if a number or its unit is not in the same section. A refused statement of high value stays on the list until a worker corrects it or the forger gives it up with a reason, which the audit shows. The script cannot judge meaning: a second worker reads each packet that holds a high-value statement or hardly any statement, and decides on every statement that a script finds doubtful, for example because only one side says "not".
 4. **Merge.** All statements on a topic, from all sources, become one reference. Conflicts are decided by rank and version. A script proves that each statement is used or dropped with a reason, and that each paragraph cites statements and uses their words; a second reader checks the reasons. It also puts each setting with different values in several topics side by side; the forger must say why both can stand, or correct one. Values and rules that only community sources give are checked against official pages where these exist, and marked *(unconfirmed)* where not. Questions of the map without an answer send the run back for sources, or are named in the expert and the audit.
 5. **Draft.** An agent with a way of working, skills per task, references for the facts. Each block names the statements it rests on; a script checks numbers and names, a second reader the meaning.
@@ -38,8 +38,11 @@ Python 3.9 or later; no packages. These are used when present, and reported as g
 | `tesseract` and `pdftoppm` | scanned PDF |
 | `pandoc` | odt, rtf, fb2 |
 | `gh`, `git` | GitHub search and import |
-| [`lokii`](https://github.com/huangy7/lokii) with its app running (macOS) | finding skills outside the usual folders |
+| [`uv`](https://docs.astral.sh/uv/), or a Python from 3.12 to 3.14 | the concept search over installed skills, see below |
+| [`lokii`](https://github.com/huangy7/lokii) with its app running (macOS) | finding skills outside `~/.claude`, on request |
 | `skill-scanner` (Cisco) | security scan of the result; runs locally |
+
+The concept search uses [`klpeng/uce-gemma`](https://huggingface.co/klpeng/uce-gemma), a universal concept encoder (Apache-2.0). After your yes it downloads 1.5 GB once into the plugin's data folder: the model from huggingface.co, and `numpy`, `onnxruntime` and `tokenizers` from pypi.org. Each file is checked by its hash and nothing is compiled. Your skills are read on your machine only. It runs on the CPU of Macs with Apple silicon, and of Linux and Windows; for Macs with Intel and for Alpine Linux there is no ready-made `onnxruntime`. Without it the words of the query decide, and the output says so. The way to run the model fast on a CPU comes from [`uce-fast`](https://github.com/Heman10x-NGU/uce-fast).
 
 Markdown, reStructuredText, epub, docx, pptx, html, notebooks, subtitles and source code need nothing. Protected (DRM) books are not read. Text inside pictures is read in scanned PDF pages only. Text files and web pages in other encodings than UTF-8 are read when they, or the server, name the encoding. Otherwise they are read as Western European with a note, or, if their letters are clearly others, named as a gap.
 

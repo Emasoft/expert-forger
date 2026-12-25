@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A Claude Code plugin that forges other plugins: expert agents built from a digested corpus. Markdown (agents, skills, commands) plus one Python command, `scripts/expert-forge`, that uses only the standard library (3.9+).
+A Claude Code plugin that forges other plugins: expert agents built from a digested corpus. Markdown (agents, skills, commands) plus one Python command, `scripts/expert-forge`, that uses only the standard library (3.9+). The one exception is `scripts/forgekit/uce_worker.py`: it runs in an environment of its own that `setup-concepts` makes in the data folder of the plugin.
 
 ## Commands
 
@@ -31,6 +31,7 @@ Every rule of a run is in `skills/forge-router`, once: `commands/forge.md` runs 
 - **Examined from outside:** `init --examine PLUGIN` sets `examines` in `brief.json`, and `foreign(ws)` is then that plugin. Such a run has no sources and no statements, so it has the field exam only, its own short list of stages, and its audit in the workspace. Never write into that plugin and never load it.
 - **Licence chain:** `licence.py` recognises whole names only and stores our name for a licence, never the words of the source. `reuse_mode()` sets `verbatim` or `summarize` on a source, `parts` sets a stricter mode on folders and files inside it; the strictest one on the way to a file holds. Packets tell the worker, `check-atoms` limits copied runs, `check_overlap()` tests the finished plugin.
 - **Untrusted text:** `gate.py` withholds passages that try to steer a reader, labels risky patterns and everything inside code, and defuses chat markers. It never drops a file for one phrase and never cuts text it did not match. It is a filter, not a protection. `hooks/scripts/guard_exec.py` refuses to run corpus files, and lets only the workers it names read them; a new `forge-*` worker must be added there.
+- **Picking skills:** `concepts.py` calls the worker with one JSON object; the forger never imports numpy. Vectors are kept under a hash of the encoded text, so a change of `gist()` makes every skill new: thousands are then encoded again. The files of the model and the runtime are pinned by hash. Never let a model read the installed skills to choose among them.
 - `forgekit/validate.py` holds the platform facts (colors, events, hook types) in one dated block. It checks what the official validator accepts silently: a `tools` list without `Skill`, 1-based `$1`, examples that execute when a skill loads.
 
 ## When changing things

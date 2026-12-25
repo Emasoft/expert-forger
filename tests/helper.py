@@ -9,12 +9,13 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from forgekit import audit, digest, draft, exam, ingest, practice, sources, state  # noqa: E402
+from forgekit import audit, concepts, digest, draft, exam, ingest, practice, sources, state  # noqa: E402
 from forgekit.core import Workspace, read_jsonl, write_text  # noqa: E402
 
 MAP = ("topic\tpriority\ttitle\tquestions\n"
@@ -82,6 +83,9 @@ class ForgeCase(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.tmp = Path(self._tmp.name)
+        data = mock.patch.object(concepts, "home", return_value=self.tmp / "data")  # never the model of this machine
+        data.start()
+        self.addCleanup(data.stop)
         self.ws = Workspace(self.tmp / "forge/pg-expert")
         sources.init(self.ws, "pg-expert", "PostgreSQL", "", [])
         write_text(self.ws.map, MAP)

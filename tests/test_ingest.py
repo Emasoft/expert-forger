@@ -899,7 +899,7 @@ class Collecting(ForgeCase):
         def discover(found, code=0, terms=("postgres",)):
             write_text(answer, found if isinstance(found, str) else json.dumps([{"path": str(f)} for f in found]))
             write_text(self.tmp / "code", str(code))
-            return sources.discover_local(terms, None, 10)
+            return sources.discover_local(terms, None, 10, agents=True, everywhere=True)
 
         with mock.patch.object(sources, "local_roots", return_value=[usual]):
             with mock.patch.dict(os.environ, PATH=f"{exe.parent}:{os.environ['PATH']}"):

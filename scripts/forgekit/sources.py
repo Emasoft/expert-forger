@@ -20,6 +20,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import concepts
 from .convert import DOCUMENTS as DOC_EXT, READABLE, WESTERN, encoding, not_western
 from .core import (NAME, ForgeError, short_hash, frontmatter, plugin_name, read_json, read_jsonl, tokens, write_json,
                    write_jsonl, write_text)
@@ -89,6 +90,9 @@ def wanted(rel, include):
     return rel.suffix.lower() in DOC_EXT or bool(CODE_HOMES & set(rel.parts[:-1]))
 
 
+RUN = {"brief.json", "map.tsv", "sources"}  # what lies in the workspace of a run
+
+
 def project_beside(folder):
     """The project file beside a folder named for build output, or None."""
     return next((name for name in PROJECT_FILES if (folder.parent / name).exists()), None) if folder.name in OUTPUT_DIRS else None
@@ -98,7 +102,7 @@ def generated(folder):
     """Why nobody wrote what lies in this folder for a reader, or None."""
     if folder.name in TOOL_DIRS:
         return "made by a tool"
-    if all((folder / name).exists() for name in ("brief.json", "map.tsv", "sources")):  # its corpus is other people's text, its drafts are ours
+    if all((folder / name).exists() for name in RUN):  # its corpus is other people's text, its drafts are ours
         return "the workspace of a run"
     if folder.name == "venv" and (folder / "pyvenv.cfg").exists():
         return "a Python environment"
@@ -337,9 +341,9 @@ def add_url(ws, url, meta):
 # ---------------------------------------------------------------- local discovery
 
 def local_roots():
-    home = Path.home()
-    return [home / ".claude/skills", home / ".claude/agents", home / ".claude/commands", home / ".claude/plugins/cache",
-            home / ".agents/skills", home / ".codex/skills", Path(".claude")]
+    """What is installed comes first, then all else below the folder of Claude Code, such as the plugins that a marketplace offers."""
+    home = Path.home() / ".claude"
+    return [home / "skills", home / "agents", home / "commands", home / "plugins/cache", home]
 
 
 def newest_versions(cache):
@@ -350,19 +354,31 @@ def newest_versions(cache):
             yield max(versions, key=lambda v: v.stat().st_mtime)
 
 
+def put_away(name):
+    """Folders of what somebody threw away, or locked up because it is dangerous."""
+    return name.lower() in (".trash", ".trashes", ".trashcan") or "quarantine" in name.lower()
+
+
 def local_items(roots):
+    done = set()  # a folder that was walked on its own is not walked again as a part of a larger one
     for root in roots:
         root = Path(root).expanduser()
         if not root.is_dir():
             continue
+        before = set(done)
+        done.add(root.resolve())
         if root.parts[-2:] == ("plugins", "cache"):
             tops = list(newest_versions(root))
         else:
             tops = [root, *(p for p in sorted(root.iterdir()) if p.is_symlink() and p.is_dir())]
         for top in tops:
             for folder, dirs, files in os.walk(top.resolve(), followlinks=False):
-                dirs[:] = sorted(d for d in dirs if not generated(Path(folder) / d))
                 here = Path(folder)
+                if RUN <= {*files, *dirs}:
+                    dirs[:] = []
+                    continue
+                # `generated` looks into a folder, and here are 80,000 of them: ask only where the name gives a reason to.
+                dirs[:] = sorted(d for d in dirs if d not in TOOL_DIRS and not put_away(d) and here / d not in before and (d not in {*OUTPUT_DIRS, "venv"} or not generated(here / d)))
                 if "SKILL.md" in files:
                     dirs[:] = []
                     yield "skill", here, here / "SKILL.md"
@@ -372,7 +388,6 @@ def local_items(roots):
                             yield here.name[:-1], here / f, here / f
 
 
-BINS = {".Trash", ".Trashes", ".trash"}
 BEYOND = 10  # skills from outside the usual folders that are shown, also when the usual ones fill the list
 MEASURED = 2000  # files and folders that are counted for the size of a skill: one can lie in a folder with the whole of somebody's downloads
 ANSWER_LIMIT = 500  # files in one answer of lokii 0.2.5, whatever --limit says; it does not tell that there are more
@@ -409,7 +424,7 @@ def elsewhere(words, usual):
         for f in files:  # the index can be behind the disk, and it matches loosely
             if f.name == "SKILL.md" and all(w in str(f).lower() for w in word.split()) and not any(f.is_relative_to(u) for u in usual) and readable(f):
                 found[f] = None
-    skills = [("skill", f.parent, f) for f in found if not BINS & set(f.parts) and not any(p.name not in OUTPUT_DIRS and generated(p) for p in f.parents)]
+    skills = [("skill", f.parent, f) for f in found if not any(map(put_away, f.parts)) and not any(p.name not in OUTPUT_DIRS and generated(p) for p in f.parents)]
     notes = [f"# lokii shows only the first {ANSWER_LIMIT} files for: {', '.join(cut)}; a rarer word finds the rest"] if cut else []
     if silent:
         notes.append(f"# lokii gave no answer for: {', '.join(silent)}; is its app running? Without it, name other folders with --root")
@@ -436,12 +451,68 @@ def measured(folder):
     return str(size // 4)
 
 
-def discover_local(terms, extra_roots, limit):
+def told_skills(roots, agents):
+    """{key: (kind, path, name, description, what is encoded)} of all skills in these folders. Of two with the same name and description the first counts."""
+    out = {}
+    for kind, path, doc in local_items(roots):
+        if kind == "skill" or agents:
+            try:
+                meta, body = frontmatter(doc.read_text(encoding="utf-8", errors="replace"))
+            except OSError:  # it is gone by now, or closed
+                continue
+            name = meta.get("name") or (path.name if kind == "skill" else path.stem)
+            text = concepts.gist(name, meta, body)
+            out.setdefault(concepts.key(text), (kind, path, name, " ".join(meta.get("description", "").split()), text))
+    return out
+
+
+def index_skills(extra_roots, agents):
+    """Encode what is new. It can be stopped: what is encoded stays."""
+    if not concepts.ready():
+        raise ForgeError("the concept search is not set up; expert-forge setup-concepts says what it needs")
+    found = told_skills(extra_roots or local_roots(), agents)
+    fresh = {k: row[4] for k, row in found.items() if k not in concepts.encoded()}
+    if fresh:
+        concepts.work(fresh)
+    return f"{len(found)} different skills, {len(fresh)} of them encoded now; next: expert-forge discover-local \"what the expert is about\""
+
+
+def by_concepts(terms, roots, agents, limit):
+    """Rank skills by what they are about. Returns the lines, or a note why the words have to do."""
+    if not concepts.ready():
+        return None, "# ranked by the words of the query only: a skill that uses other words is missing. The concept search finds it; expert-forge setup-concepts says what it needs"
+    found = told_skills(roots, agents)
+    fresh = found.keys() - concepts.encoded()
+    if len(fresh) > concepts.AT_ONCE:
+        return None, f"# ranked by the words of the query only: {len(fresh)} of {len(found)} skills are not encoded yet. Run expert-forge index-skills once, in the background, then search again"
+    answer = concepts.work({k: row[4] for k, row in found.items()}, ", ".join(terms), limit)
+    look, lines, twins = functools.lru_cache(None)(licence_file), ["score\tkind\ttokens\tlicence\tpath\tconcepts\tdescription"], 0
+    for hit in answer["hits"]:
+        kind, path, _, desc, _ = found[hit["key"]]
+        size = measured(path) if path.is_dir() else str(tokens(path.read_text(encoding="utf-8", errors="replace")))
+        lines.append("\t".join([f"{hit['score']:.2f}", kind, size, detect(path, look), str(path), ", ".join(hit["concepts"][:3] or hit["about"][:2]), desc[:160]]))
+        twins += len(hit["near"])
+    lines.append(f"# the query is about: {', '.join(answer['query']) or 'no concept that the model knows; the order rests on likeness alone'}")
+    lines.append(f"# the best {len(answer['hits'])} of {len(found)} different skills" + (f"; {twins} other versions of these left out" if twins else "") + "; raise --limit for more")
+    return lines, None
+
+
+def discover_local(terms, extra_roots, limit, agents=False, everywhere=False):
     words = [t.lower() for t in terms]
+    single = list(dict.fromkeys(w for t in words for w in t.split() if len(w) > 1)) or words  # a query can be one phrase
     seen, near, beyond, usual = set(), [], [], extra_roots or local_roots()
-    more, notes = ([], []) if extra_roots else elsewhere(words, [Path(r).expanduser().resolve() for r in usual])
+    ranked, why = by_concepts(terms, usual, agents, limit)
+    if ranked and not everywhere:
+        return "\n".join(ranked)
+    more, notes = elsewhere(words, [Path(r).expanduser().resolve() for r in usual]) if everywhere else ([], [])
+    notes += [why] if why else []
     for rows, (kind, path, doc) in itertools.chain(((near, item) for item in local_items(usual)), ((beyond, item) for item in more)):  # of two copies the first counts
-        text = doc.read_text(encoding="utf-8", errors="replace")
+        if kind != "skill" and not agents:
+            continue
+        try:
+            text = doc.read_text(encoding="utf-8", errors="replace")
+        except OSError:  # it is gone by now, or closed
+            continue
         key = short_hash(text, 16)
         if key in seen:
             continue
@@ -449,13 +520,13 @@ def discover_local(terms, extra_roots, limit):
         meta, body = frontmatter(text)
         name, desc, low = meta.get("name", path.stem).lower(), meta.get("description", ""), body.lower()
         score = matched = 0
-        for w in words:
+        for w in single:
             pat = re.compile(rf"\b{re.escape(w)}")
             s = 5 * bool(pat.search(name)) + 3 * bool(pat.search(desc.lower())) + min(3, math.log2(1 + len(pat.findall(low))))
             score += s
             matched += s > 0
         if matched:
-            rows.append((score * matched / len(words), kind, path, tokens(text), " ".join(desc.split())[:110], name))
+            rows.append((score * matched / len(single), kind, path, tokens(text), " ".join(desc.split())[:110], name))
     near.sort(key=lambda r: -r[0])
     names, others, same = {r[-1] for r in near if r[1] == "skill"}, [], []
     for row in sorted(beyond, key=lambda r: -r[0]):  # a disk holds many copies and older versions of one skill
@@ -467,8 +538,8 @@ def discover_local(terms, extra_roots, limit):
         """Size and licence need a look into other folders, which can be huge: only for what is shown."""
         return "\t".join([f"{score:.1f}", kind, measured(path) if path.is_dir() else str(size), detect(path, look), str(path), desc])
 
-    lines = ["score\tkind\ttokens\tlicence\tpath\tdescription", *(shown(*r) for r in near[:limit])]
-    if len(near) > limit:
+    lines = ranked or ["score\tkind\ttokens\tlicence\tpath\tdescription", *(shown(*r) for r in near[:limit])]
+    if len(near) > limit and not ranked:
         lines.append(f"# {len(near) - limit} more; raise --limit or add a term")
     if others:
         room = max(limit - len(near), min(limit, BEYOND))

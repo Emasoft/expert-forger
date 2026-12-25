@@ -25,12 +25,19 @@ Show the map to the user when you can; it is the cheapest moment to change direc
 ## 2. Find sources
 | Where | Command |
 |---|---|
-| This machine: skills, agents, commands, plugins | `expert-forge discover-local <terms>` |
+| This machine: all skills under `~/.claude`, installed or offered by a marketplace | `expert-forge discover-local "<what the expert is about>"` |
 | GitHub: repositories and SKILL.md files | `expert-forge discover-github <terms>` |
 | Files and folders the user names | `expert-forge add <path> --kind book --license "..."` |
 | Web | search, then `expert-forge add <url> --kind official --version 17 --date 2026-09-25` |
 
-Search several times with different words: the field, its tools, its main tasks. Read the descriptions, not only the score. The size counts what the forger would read, not images or installed packages. `discover-local` walks the folders where Claude Code and Codex keep skills. If `lokii` is installed, it also lists skills from anywhere else on the disk with one of your words in their path, below a line that says so: these can be old copies or work of others, so look at one and its licence before you add it. Lines that start with `#` say what was not searched or not shown. Never search the whole disk with `find`.
+Never let a model or a worker read the installed skills to choose among them: there can be thousands. `discover-local` ranks them for no tokens with a concept encoder that runs on this machine. It knows what a skill is about, so it also finds one that uses other words.
+
+1. The first time, `expert-forge setup-concepts` says what has to be downloaded (1.5 GB). Ask the user, then run it with `--yes`.
+2. `expert-forge index-skills` encodes the skills once, from their names and descriptions. For thousands of them that takes from ten minutes to an hour: run it in the background. It can be stopped and goes on where it was. Later only new skills are encoded.
+3. Search once for each main topic of the map, in plain words: `expert-forge discover-local "speed up slow PostgreSQL queries"`, then `"vacuum and bloat"`. A phrase says more than a single word.
+4. Show the user the list with the column `concepts`, which says why a skill was picked, and your choice from it. Read only what you add.
+
+The order is a proposal: the score says that a skill is near the question, not that it is good. Read the descriptions. `--agents` ranks agents and commands too, `--root DIR` searches another folder, and `--everywhere` adds skills from the rest of the disk with one of your words in their path, if `lokii` is installed: these can be old copies or work of others, so look at one and its licence before you add it. Without the model the words of the query decide, and a line that starts with `#` says so. Such lines also name what was not searched or not shown. The size counts what the forger would read, not images or installed packages. Never search the whole disk with `find`.
 
 ```bash
 expert-forge add ~/.claude/skills/postgresql-best-practices

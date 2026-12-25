@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import audit, digest, draft, exam, ingest, practice, sources, validate
+from . import audit, concepts, digest, draft, exam, ingest, practice, sources, validate
 from .core import ForgeError, find_workspace
 from .state import checked
 
@@ -29,7 +29,10 @@ def build():
 
     cmd("init", "create ./forge/NAME", ("name", {}), ("--subject", {"required": True}), ("--audience", {"default": ""}), ("--task", {"action": "append", "default": []}),
         ("--examine", {"metavar": "PLUGIN", "help": "examine this finished plugin, which was not forged here, instead of forging one"}))
-    cmd("discover-local", "rank installed skills, agents and commands", ("terms", {"nargs": "+"}), ("--root", {"action": "append"}), ("--limit", {"type": int, "default": 25}))
+    cmd("setup-concepts", "fetch the model that ranks skills by what they are about, or say what it needs", ("--yes", {"action": "store_true", "help": "the user agrees to the download"}))
+    cmd("index-skills", "encode the installed skills for the concept search, once each", ("--root", {"action": "append"}), ("--agents", {"action": "store_true", "help": "agents and commands too"}))
+    cmd("discover-local", "rank the skills under ~/.claude by what they are about", ("terms", {"nargs": "+", "help": "the field, its tools and tasks, in plain words"}), ("--root", {"action": "append", "help": "search this folder instead"}),
+        ("--limit", {"type": int, "default": 25}), ("--agents", {"action": "store_true", "help": "agents and commands too"}), ("--everywhere", {"action": "store_true", "help": "also skills elsewhere on the disk with a word of the query in their path (needs lokii)"}))
     cmd("discover-github", "search GitHub repositories and SKILL.md files", ("terms", {"nargs": "+"}), ("--limit", {"type": int, "default": 15}))
     cmd("add", "add a file, folder or URL", ("target", {}), meta=True)
     cmd("add-github", "add a repository or one folder of it", ("repo", {}), ("--path", {}), ("--include", {"action": "append", "help": "glob, for example 'docs/**/*.md'; default: documents and skill folders"}), meta=True)
@@ -76,7 +79,11 @@ def run(a):
         ws = find_workspace(a.workspace or f"forge/{a.name}")
         return sources.init(ws, a.name, a.subject, a.audience, a.task, a.examine), True
     if c == "discover-local":
-        return sources.discover_local(a.terms, a.root, a.limit), True
+        return sources.discover_local(a.terms, a.root, a.limit, a.agents, a.everywhere), True
+    if c == "setup-concepts":
+        return concepts.setup(a.yes)
+    if c == "index-skills":
+        return sources.index_skills(a.root, a.agents), True
     if c == "discover-github":
         return sources.discover_github(a.terms, a.limit), True
     if c == "validate":
@@ -159,5 +166,5 @@ def main(argv=None):
     except OSError as e:  # no permission, no room: nothing that a list of calls would explain
         print(f"error: {e}", file=sys.stderr)
         return 2
-    print(runnable(text, args.workspace) if args.cmd in ("status", "init", "exam-export", "exam-practice") else text)
+    print(runnable(text, args.workspace) if args.cmd in ("status", "init", "exam-export", "exam-practice", "setup-concepts", "index-skills", "discover-local") else text)
     return 0 if ok else 1
