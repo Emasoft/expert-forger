@@ -1882,6 +1882,8 @@ class Official(ForgeCase):
 
 
 class Platform(ForgeCase):
+    KEY = "AKIA" + "Q7RTPLM2ZXCV9BND"  # in two parts, or the scan of this repository would find it
+
     def plugin(self, files):
         root = self.tmp / "plug"
         base = {".claude-plugin/plugin.json": '{"name":"plug"}', "README.md": "x", "LICENSE": "x",
@@ -1962,8 +1964,9 @@ class Platform(ForgeCase):
     def test_a_work_folder_is_skipped_only_at_the_top(self):
         for name, seen in (("forge/run/notes.md", False), ("reports_dev/notes.md", False), ("skills/forge/SKILL.md", True), ("skills/do-it/assets_dev/notes.md", True)):
             with self.subTest(name):
-                write_text(self.tmp / "plug" / name, "---\nname: forge\ndescription: Forge things. Use when things must be forged.\n---\nSee /" + "Users/realname/x/.\n")
-                self.assertEqual("holds a home-folder path" in self.plugin({})[0], seen)
+                write_text(self.tmp / "plug" / name, "---\nname: forge\ndescription: Forge things. Use when things must be forged.\n---\nSee /" + f"Users/realname/x/ and {self.KEY}.\n")
+                text = self.plugin({})[0]
+                self.assertEqual(("holds a home-folder path" in text, "possible secret (aws-key)" in text), (seen, seen))
                 (self.tmp / "plug" / name).unlink()
 
     def test_a_finished_path_of_this_machine_is_refused(self):
