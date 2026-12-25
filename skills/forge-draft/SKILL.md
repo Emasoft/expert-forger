@@ -28,7 +28,7 @@ Write `plan.json` in the workspace:
 ```
 
 - One skill per task a user brings, not per book chapter. 3 to 8 skills. Each merged topic goes into one skill; `assemble` refuses a plan that loses one, or that gives two skills one name.
-- You can change the plan later. `assemble` takes the skills that it no longer names out of the plugin, and what was written for them stays in `draft/`: move what still holds into the new draft. It names files that somebody edited or added in such a skill and leaves them: put them into the plan or delete them, or they ship unchecked.
+- You can change the plan later. `assemble` takes the skills that it no longer names out of the plugin, and what was written for them stays in `draft/`: move what still holds into the new draft. It names files that somebody edited or added in such a skill and leaves them: put them into the plan or delete them, or they ship unchecked. Keep `draft/`: if it says that an agent or skill was "found without a draft", the file in `out/` may be the only copy of that text. Put the old draft back, or move the text into the new one with its marks.
 - A small corpus (merged topics under about 4,000 tokens together) needs no skills: list the topics in `agent_topics`.
 - `tools`: `Skill` always, or the agent cannot open its own skills. Add only what the tasks need: Bash to run diagnostics, Write and Edit to change files.
 - `version_covered`: only numbers that a source (title, version or year), a statement or the subject gives as a version; `assemble` refuses others. If a source lacks its version, add it again with `--version`, or say in words what the plugin covers.

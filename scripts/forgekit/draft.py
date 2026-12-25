@@ -241,6 +241,9 @@ def about(ws, plan):
                                        skills=", ".join(f"`{s['name']}`" for s in plan.get("skills", [])) or "none")}
 
 
+WRITTEN = re.compile(r"(agents/[^/]+|skills/[^/]+/SKILL)\.md")  # what a model writes in draft/; everything else in out/ can be made again
+
+
 def leave_out(ws, out, plan, before, now):
     """Delete what an earlier plan made and this one does not, such as a skill that was renamed: old knowledge would ship and be found.
 
@@ -276,6 +279,9 @@ def assemble(ws, force):
     out, drafts = ws.out / plan["name"], ws.root / "draft"
     log_file = ws.root / "assembled.json"
     before = read_json(log_file) if log_file.exists() else {}
+    # Without its draft a written file is the only copy of that text. Its hash is forgotten, so it counts as somebody's work here and in later runs: never replaced by an empty draft, never deleted.
+    lost = sorted(rel for rel in before if WRITTEN.fullmatch(rel) and (out / rel).is_file() and not (drafts / rel).is_file())
+    before.update(dict.fromkeys(lost, ""))
     now, kept, unfinished = {}, [], []
 
     def put(root, rel, text, key):
@@ -324,7 +330,9 @@ def assemble(ws, force):
     write_json(log_file, now)
     lines = [f"assembled {out}: {len(plan.get('skills', []))} skills, {sum(len(s['topics']) for s in plan.get('skills', []))} references"]
     if kept:
-        lines.append(f"edited by hand in {out} and left alone: " + ", ".join(kept) + f". Move the change to {drafts} or merged/, delete the file in out/, and assemble again")
+        lines.append(f"edited by hand in {out}, or finished while the draft is still open, and left alone: " + ", ".join(kept) + f". Move the text to {drafts} or merged/, delete the file in out/, and assemble again")
+    if lost:
+        lines.append(f"found without a draft: {', '.join(lost)}. The file in {out} may be the only copy of its text: put the old draft back, or move the text into a draft, before you delete it")
     if taken:
         lines.append(f"taken out, because the plan names them no more: {', '.join(taken)}. What was written for a skill is still in {drafts}")
     if stays:

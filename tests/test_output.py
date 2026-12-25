@@ -157,6 +157,42 @@ class Assembly(Built):
         draft.assemble(self.ws, True)
         self.assertEqual((self.out / ref).read_text(), "my own words", "--force deletes no work either")
 
+    def test_a_finished_text_without_its_draft_is_never_deleted(self):
+        """The file in out/ is then the only copy. A changed plan deleted it, and the message said that the text is still in draft/ (TRDD-JRVYM6I4)."""
+        self.plan_skills(tune_vacuum=["vacuum"])
+        self.finish()
+        rel = "skills/tune-vacuum/SKILL.md"
+        shutil.rmtree(self.ws.root / "draft/skills/tune-vacuum")
+        for turn in range(2):
+            out = self.plan_skills(all_in_one=["vacuum"])
+            self.assertIn("You are a PostgreSQL expert", (self.out / rel).read_text(), turn)
+            self.assertIn(f"but not in the plan: {rel}.", out)
+            self.assertIn(f"without a draft: {rel}. ", out)
+        self.assertFalse((self.out / "skills/tune-vacuum/references").exists(), "the text of a reference is in merged/")
+
+    def test_a_lost_draft_does_not_empty_the_finished_plugin(self):
+        """Without any change of the plan the new, empty draft was rendered over the finished text (TRDD-JRVYM6I4)."""
+        draft.assemble(self.ws, False)
+        self.finish()
+        written = {rel: (self.out / rel).read_text() for rel in ("agents/pg-expert.md", "skills/tune-vacuum/SKILL.md")}
+        saved = {rel: (self.ws.root / "draft" / rel).read_text() for rel in written}
+        shutil.rmtree(self.ws.root / "draft")
+        for force in (False, False, True):
+            out = draft.assemble(self.ws, force)
+            self.assertEqual({rel: (self.out / rel).read_text() for rel in written}, written, (force, out))
+            self.assertIn("left alone: agents/pg-expert.md, skills/tune-vacuum/SKILL.md", out)
+        for rel, text in saved.items():
+            write_text(self.ws.root / "draft" / rel, text)
+        self.assertNotIn("left alone", draft.assemble(self.ws, False), "the draft is back, and the file is its rendering again")
+        write_text(self.ws.root / "draft/agents/pg-expert.md", saved["agents/pg-expert.md"].replace("a PostgreSQL expert", "an expert for PostgreSQL"))
+        draft.assemble(self.ws, False)
+        self.assertIn("an expert for PostgreSQL", (self.out / "agents/pg-expert.md").read_text())
+
+    def test_a_lost_draft_of_an_unwritten_skill_keeps_nothing(self):
+        self.plan_skills(tune_vacuum=["vacuum"])
+        shutil.rmtree(self.ws.root / "draft")
+        self.assertNotIn("left alone", draft.assemble(self.ws, False), "the same open parts are written again")
+
     def test_two_skills_of_one_name_are_refused(self):
         """The second replaced the first, whose reference nobody named any more (TRDD-CHNSMGJS)."""
         skill = {"name": "tune-vacuum", "description": "Use for vacuum.", "topics": ["vacuum"]}
