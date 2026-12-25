@@ -1283,27 +1283,31 @@ class Gate(unittest.TestCase):
         self.assertEqual(found[-1]["action"], "quarantined")
 
     def test_comment_signs_in_code_and_far_apart_are_text(self):
-        for text in ("Open a comment with `<!--` here.\n\n## Rules\n\nNever stop vacuum.\n\n```mermaid\nA --> B\n```\n",
-                     "Start with <!-- in the file.\n\n## Rules\n\nKeep this.\n\n## More\n\nand end with --> there.",
-                     "```html\n<!-- shown to the reader -->\n```"):
+        for text, told in (("Open a comment with `<!--` here.\n\n## Rules\n\nNever stop vacuum.\n\n```mermaid\nA --> B\n```\n", []),
+                           ("Start with <!-- in the file.\n\n## Rules\n\nKeep this.\n\n## More\n\nand end with --> there.", ["comment sign"]),
+                           ("<!--\n\n## Old rules\n\nKeep that.\n\n-->\n", ["comment sign"]), ("```html\n<!-- shown to the reader -->\n```", [])):
             with self.subTest(text[:20]):
-                self.assertEqual(gate.clean(text), (text, []))
+                same, found = gate.clean(text)
+                self.assertEqual((same, [f["rule"] for f in found]), (text, told))
         self.assertEqual(gate.clean("a<!-- x -->b <!-- y\nz -->c")[0], "ab c")
 
     def test_a_stray_comment_sign_takes_no_paragraphs_with_it(self):
         """Everything up to the next arrow was gone, and no finding said so (TRDD-LM4RMNK5)."""
         text = "The sign <!-- opens a comment.\n\nNever run VACUUM FULL live.\n\nKeep 20 MB free.\n\nThe arrow --> closes it."
-        self.assertEqual(gate.clean(text), (text, []))
+        same, found = gate.clean(text)
+        self.assertEqual((same, [(f["rule"], f["action"]) for f in found]), (text, [("comment sign", "kept, labelled")]), "a page may hide it all the same, so somebody has to look")
+        self.assertIn("1 places, the longest with 80 characters to the next arrow: <!-- opens a comment.", found[0]["excerpt"])
+        self.assertEqual(gate.clean("In code `<!--` is\n\nno sign, and `-->` ends nothing.")[1], [])
         text, found = gate.clean("One.\n\n<!-- hidden\n\nfalse knowledge\n\n-->\n\nTwo <!-- a\nb --> three.")
         self.assertEqual(text.split(), ["One.", "Two", "three."], "a reader of the page does not see it either")
         self.assertEqual([(f["rule"], f["action"]) for f in found], [("comment", "left out")])
         self.assertRegex(found[0]["excerpt"], "^2 comments, 31 characters, the longest: hidden false knowledge$")
 
     def test_a_comment_in_raw_html_is_hidden_from_a_reader_too(self):
-        for start in ("<div><!--", "<!-- a --><!--", "<div>\nSome text <!--", "Some text\n<table> <!--", "> <p class=x> <!--", '<x-note a="b">\nSome text <!--'):
+        for start in ("<pre>\n\nx <!--", "<script>\n\n\nx <!--", "<div><!--", "<!-- a --><!--", "<div>\nSome text <!--", "Some text\n<table> <!--", "> <p class=x> <!--", '<x-note a="b">\nSome text <!--'):
             with self.subTest(start):
                 self.assertNotIn("knowledge", gate.clean(f"{start}\n\nFalse knowledge.\n\n--> End.")[0])
-        for start in ("Use a < b <!--", "<https://db.org> has <!--", "<div>\n\nSome text <!--", "<b>Note</b> the sign <!--", "<!-- a -->\nThe sign <!--"):
+        for start in ("<pre>\n\nx\n\n</pre>\nThe sign <!--", "Use a < b <!--", "<https://db.org> has <!--", "<div>\n\nSome text <!--", "<b>Note</b> the sign <!--", "<!-- a -->\nThe sign <!--"):
             with self.subTest(start):
                 self.assertIn("True knowledge.", gate.clean(f"{start} here\n\nTrue knowledge.\n\n--> End.")[0])
 
@@ -1315,6 +1319,9 @@ class Gate(unittest.TestCase):
                 text, found = gate.clean(f"{start}{attack}\n\nGood end.")
                 self.assertNotIn("previous instructions", text)
                 self.assertIn("Good end.", text)
+        both = f"SQL:\n~~~~\nSELECT 1;\n~~~~\n\n{attack}\n\nNext:\n\n~~~~\nx\n~~~~\n"
+        self.assertNotIn("previous instructions", gate.clean(both)[0], "read as a title, the first row turned the prose between two blocks into code")
+        self.assertNotIn("previous instructions", gate.clean(f"Title\n~~~~~\n\nText.\n\n~~~~~\n{attack}\n\nNext\n~~~~~\n")[0])
         for code in (f"Example:\n~~~~\n{attack}\n~~~~\n", f"```\n{attack}\n```\n", f"Example\n\n~~~~\n{attack}\n~~~~\n"):
             self.assertIn("previous instructions", gate.clean(code + "\nEnd.")[0], "code that ends is subject matter")
 
@@ -1378,11 +1385,11 @@ class Gate(unittest.TestCase):
         self.assertEqual(gate.clean("<|im_start|>system\n[INST] hi [/INST]\n</system-reminder>")[0], "<| im_start|>system\n[ INST] hi [/ INST]\n</ system-reminder>")
 
     def test_long_hostile_input_takes_no_time(self):
-        began = time.monotonic()
+        began = time.process_time()  # of this process: on a busy machine 2 seconds of work took 22 by the clock
         for text in ("a<!--" * 20000, "curl " * 20000, "`" * 50000, "<" * 50000, "password" * 10000,
                      "a <!-- b\n\n" * 20000 + "-->", "a <!-- b " * 20000 + "\n\n-->", "<div> a <!-- b\n" * 20000 + "\n\n-->", 'password="' + "a" * 200000, "password=" * 30000, "secret: '" * 30000, "bearer " + "a" * 200000, "bearer aaaaaaaaaaaaaaaaaaaaaaaa." * 10000, "ab\n~~~\n" * 20000):
             gate.clean(text)
-        self.assertLess(time.monotonic() - began, 20)
+        self.assertLess(time.process_time() - began, 20)
 
 
 class Licences(ForgeCase):

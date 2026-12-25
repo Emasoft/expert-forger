@@ -82,14 +82,32 @@ def code_spans(text, closed=False):
     """(start, end) of fenced blocks and inline code. A comment sign or an attack inside code is subject matter.
 
     `closed`: without a fence that never ends. One such line would call the rest of a book code, and let every attack in it pass.
+    Tildes under a line no longer than they are underline a title in a plain text file, and open code in Markdown. Nobody can tell which,
+    and a wrong guess turns the prose between two blocks into code. So there only what is code in both readings counts.
     """
-    spans, fence, start, at, before = [], None, 0, 0, ""
+    spans, unsure = read_fences(text, closed, titles=False)
+    if not unsure:
+        return spans
+    out, i, other = [], 0, read_fences(text, closed, titles=True)[0]
+    for a, b in spans:
+        while i < len(other) and other[i][1] <= a:
+            i += 1
+        k = i
+        while k < len(other) and other[k][0] < b:
+            out.append((max(a, other[k][0]), min(b, other[k][1])))
+            k += 1
+    return out
+
+
+def read_fences(text, closed, titles):
+    """(spans of code, whether a row of tildes can also be the line under a title). `titles`: read such rows as titles."""
+    spans, fence, start, at, before, unsure = [], None, 0, 0, "", False
     for line in text.split("\n"):
         m = FENCE.match(line)
-        # Tildes under a line of text, and at least as long as it, underline a title in plain text files.
         title = m and m.group(1)[0] == "~" and not m.group(2).strip() and 0 < len(before.strip()) <= len(m.group(1)) and not FENCE.match(before)
+        unsure = unsure or bool(title)
         before = line
-        if fence is None and m and not title and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+        if fence is None and m and not (title and titles) and not (m.group(1)[0] == "`" and "`" in m.group(2)):
             fence, start = m.group(1), at
         elif fence is not None and m and m.group(1).startswith(fence) and not m.group(2).strip():
             spans.append((start, at + len(line)))
@@ -99,19 +117,23 @@ def code_spans(text, closed=False):
         at += len(line) + 1
     if fence is not None and not closed:
         spans.append((start, len(text)))
-    return spans
+    return spans, unsure
 
 
-# Where raw HTML begins in Markdown, up to the next blank line: a line that opens with the tag of a block, or a paragraph whose first line is one tag.
+# Where raw HTML begins in Markdown. It ends at the next blank line: a line that opens with the tag of a block, or a paragraph whose first line is one tag.
 RAW = re.compile(r"(?im)^[ \t>*+-]*</?(?:address|article|aside|blockquote|body|center|dd|details|dialog|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|nav|ol|optgroup"
-                 r"|option|p|pre|script|search|section|style|summary|table|tbody|td|textarea|tfoot|th|thead|title|tr|ul)(?=[\s/>]|$)|(?:\A|(?<=\n\n))[ \t]{0,3}</?[a-z][^<>\n]{0,500}>[ \t]*$")
+                 r"|option|p|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|ul)(?=[\s/>]|$)|(?:\A|(?<=\n\n))[ \t]{0,3}</?(?!(?:pre|script|style|textarea)\b)[a-z][^<>\n]{0,500}>[ \t]*$")
 
 
-def drop_comments(text, seen):
+PRE = re.compile(r"(?im)^[ \t>*+-]*<(?:pre|script|style)(?=[\s>]|$)"), re.compile(r"(?i)</(?:pre|script|style)>[^\n]*")  # these run over blank lines, up to the line that closes them
+
+
+def drop_comments(text, seen, unsure=lambda start, end: None):
     """Remove comments, which no reader of the page sees. A sign in code, or one whose partner is a chapter away, is text.
 
     As in Markdown, a comment that starts its line or stands in raw HTML may run over blank lines, and one in the middle of a sentence ends
-    with its paragraph: a stray sign must not take the paragraphs up to some later arrow with it.
+    with its paragraph: a stray sign must not take the paragraphs up to some later arrow with it. `unsure` hears of each sign outside code
+    that is kept as text, since a page may hide what follows it all the same.
     """
     spans, out, at, end = code_spans(text), [], 0, -1
     starts, ends = [a for a, _ in spans], [b for _, b in spans]
@@ -119,8 +141,14 @@ def drop_comments(text, seen):
     lines = [0] + [m.end() for m in re.finditer(r"\n", text)]
     blanks = [m.end() for m in re.finditer(r"\n[ \t]*(?=\n)", text)]
     tags = [m.start() for m in RAW.finditer(text)]
+    opened, shut = [m.start() for m in PRE[0].finditer(text)], [m.end() for m in PRE[1].finditer(text)]
 
     def in_html(pos):  # with lists, because one endless line of signs would be searched again for each
+        o = bisect.bisect_left(opened, pos)
+        if o:
+            c = bisect.bisect_right(shut, opened[o - 1])
+            if c == len(shut) or shut[c] >= pos:
+                return True
         line, k = lines[bisect.bisect_right(lines, pos) - 1], bisect.bisect_left(tags, pos)
         return text[line:line + 80].lstrip(" \t>*+-").startswith("<!--") or k > 0 and bisect.bisect_right(blanks, pos) == bisect.bisect_right(blanks, tags[k - 1])
 
@@ -137,6 +165,7 @@ def drop_comments(text, seen):
         j = bisect.bisect_right(stops, pos)
         amid = text[max(0, pos - 200):pos].rpartition("\n")[2].strip(" \t>*+-")
         if j < len(stops) and stops[j] < end or amid and (end - pos > 2000 or re.search(r"\n[ \t]*\n", text[pos:end])) and not in_html(pos):
+            unsure(pos, end)
             pos = text.find("<!--", pos + 4)
             continue
         inside = text[pos + 4:end]
@@ -169,7 +198,7 @@ def clean(text, trusted=False):
         note("hidden-characters", "removed", f"{hidden} characters")
     text = HIDDEN.sub("", text)
 
-    comments = []
+    comments, places = [], []
 
     def comment(inside):
         comments.append(inside)
@@ -177,7 +206,11 @@ def clean(text, trusted=False):
             if pat.search(plain(inside)):
                 note(f"{rule} in a comment", "withheld", inside)
 
-    text = drop_comments(text, comment)
+    before = text
+    text = drop_comments(text, comment, lambda start, end: places.append((end - start, start)))
+    if places:
+        size, start = max(places)
+        note("comment sign", "kept, labelled", f"{len(places)} places, the longest with {size} characters to the next arrow: {before[start:start + 200]}")
     if comments:
         note("comment", "left out", f"{len(comments)} comments, {sum(map(len, comments))} characters, the longest: {max(comments, key=len).strip()}")
     text, secrets = redact(text)
