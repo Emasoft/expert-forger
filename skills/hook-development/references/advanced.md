@@ -173,28 +173,25 @@ The agent can read the transcript file and make context-aware decisions.
 
 ### Caching Validation Results
 
+Cache by everything the check looks at. A cache by file path alone lets any later content for that path through. On success print no decision: `"allow"` skips the permission prompt, while silence leaves the user's own rules in force.
+
 ```bash
 #!/bin/bash
+set -o pipefail
 input=$(cat)
-file_path=$(echo "$input" | jq -r '.tool_input.file_path')
-cache_key=$(echo -n "$file_path" | md5sum | cut -d' ' -f1)
-cache_file="/tmp/hook-cache-$cache_key"
+checked="${CLAUDE_PLUGIN_DATA:?}/checked"
 
-# Check cache
-if [ -f "$cache_file" ]; then
-  cache_age=$(($(date +%s) - $(stat -f%m "$cache_file" 2>/dev/null || stat -c%Y "$cache_file")))
-  if [ "$cache_age" -lt 300 ]; then  # 5 minute cache
-    cat "$cache_file"
-    exit 0
-  fi
+# Without a key nothing may pass as checked
+key=$(jq -ceS '.tool_input' <<< "$input" | openssl dgst -sha256 -r | cut -d' ' -f1) || {
+  echo "Cannot read the hook input" >&2
+  exit 2
+}
+[ -e "$checked/$key" ] && exit 0  # the same input passed before
+
+if ! bash "$(dirname "$0")/validate.sh" <<< "$input" >&2; then
+  exit 2
 fi
-
-# Perform validation
-result='{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}}'
-
-# Cache result
-echo "$result" > "$cache_file"
-echo "$result"
+mkdir -p "$checked" && : > "$checked/$key"
 ```
 
 ### Parallel Execution Optimization
@@ -297,12 +294,15 @@ exit 2
 #!/bin/bash
 input=$(cat)
 
-# Log to database
-psql "$DATABASE_URL" -c "INSERT INTO hook_logs (event, data) VALUES ('PreToolUse', '$input')" \
-  2>/dev/null
+# :'data' is quoted by psql. Never paste hook input into the SQL text: a quote in it would end the string.
+psql "$DATABASE_URL" -v data="$input" > /dev/null 2>&1 <<'SQL'
+INSERT INTO hook_logs (event, data) VALUES ('PreToolUse', :'data');
+SQL
 
 exit 0
 ```
+
+psql fills in `:'data'` only in SQL that it reads from a file or from standard input, not in `-c`. The input can hold secrets: log only the fields you need.
 
 ### Metrics Collection
 

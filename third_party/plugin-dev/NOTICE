@@ -29,3 +29,6 @@ MODIFICATIONS:
     <PLUGIN_ROOT>, <PLUGIN_DATA> and <PROJECT_DIR> stand for the path variables in SKILL.md, because Claude Code
     fills those in when it loads a guide.
     agents/plugin-validator.md: the variable is described in words for the same reason.
+  - skills/plugin-settings, 2026-12-25: every example reads a field with sed alone. With `set -euo pipefail`, grep
+    ended the script when a field was absent, before any default. skills/hook-development, advanced.md: the cache is
+    keyed on the whole tool input and gives no decision, and the database example hands the input over as a variable.
