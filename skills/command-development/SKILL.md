@@ -125,12 +125,12 @@ Plugin commands can use `<PLUGIN_ROOT>`, which Claude Code replaces with the plu
 ---
 description: Analyze using plugin script
 argument-hint: [file]
-allowed-tools: Bash(node <PLUGIN_ROOT>/scripts/analyze.js:*)
+allowed-tools: Bash(node "<PLUGIN_ROOT>/scripts/analyze.js" *)
 ---
 
 Template: @<PLUGIN_ROOT>/templates/report.md
 
-Use the Bash tool to run `node <PLUGIN_ROOT>/scripts/analyze.js` on \$0, quoted as one argument.
+Use the Bash tool to run `node "<PLUGIN_ROOT>/scripts/analyze.js"` on \$0, quoted as one argument.
 Report the findings following the template.
 ```
 
@@ -152,7 +152,7 @@ After a compaction Claude keeps only the first 5,000 tokens of each invoked skil
 - Name the tools it needs, have Claude check them with `command -v`, and say what to do without one.
 - Give each setting a default. If a file such as `.claude/plugin-name.local.md` can change it, say so.
 - Make a second run harmless: look first whether the work is done already.
-- Usage notes, a changelog and help for people belong in the README of the plugin: whatever stands in the command is loaded at each call.
+- Usage notes, a changelog and help for people belong in the README of the plugin. The text of the command goes to Claude at each call.
 
 ## Trying a Command
 

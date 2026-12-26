@@ -14,14 +14,14 @@ Sections: The Two Path Variables; Grants for Plugin Scripts; Commands with Files
 Claude Code replaces both in the text of the command and in the Bash rules of `allowed-tools` when it loads the command. They are not set in the environment of commands that Claude runs with the Bash tool: there only the replaced text counts.
 
 - A path like `@./templates/foo.md` starts at the project of the user, not at the plugin. Write `@${CLAUDE_PLUGIN_ROOT}/templates/foo.md`.
-- Put the path in double quotes in shell commands: the home folder of the user can hold a space.
+- Put the path in double quotes in every shell command, and in the grant for it: the home folder of the user can hold a space. After `@` there are no quotes.
 
 ## Grants for Plugin Scripts
 
-An injected command that is not allowed aborts the whole command, so the grant must fit it to the letter, quotes included. Name the script, never the interpreter alone:
+An injected command that is not allowed aborts the whole command, so the grant must fit it to the letter, quotes included. Name the script, never the interpreter alone. A star after a space stands for the arguments:
 
 ```yaml
-allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/build.sh"), Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/lint.js:*)
+allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/build.sh"), Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/lint.js" *)
 ```
 
 ## Commands with Files of the Plugin
@@ -32,7 +32,7 @@ allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/build.sh"), Bash(node ${
 ---
 description: Deploy using plugin settings
 argument-hint: [environment]
-allowed-tools: Read, Bash(git branch --show-current), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/deploy.sh:*)
+allowed-tools: Read, Bash(git branch --show-current), Bash("${CLAUDE_PLUGIN_ROOT}/scripts/deploy.sh" *)
 ---
 
 Configuration: @${CLAUDE_PLUGIN_ROOT}/config/deploy.json
@@ -42,22 +42,23 @@ Current branch: !`git branch --show-current`
 Environment: $0. Go on only if it is exactly dev, staging or prod; otherwise deploy nothing and name
 the three.
 
-Use the Bash tool to run `${CLAUDE_PLUGIN_ROOT}/scripts/deploy.sh` with the environment as one quoted
+Use the Bash tool to run `"${CLAUDE_PLUGIN_ROOT}/scripts/deploy.sh"` with the environment as one quoted
 argument. Report the result in the form of the template.
 ```
 
-**Several scripts, no argument.** These can be injected. `|| true` keeps a failing test run from aborting the command:
+**Several scripts, no argument.** These can be injected. A script that fails would abort the command, so it ends in `|| echo` and a word that says so. `|| true` would hide the failure: a script that fails without a message then looks like a success.
 
 ```markdown
 ---
 description: Build and test
-allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/build.sh), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/test.sh), Bash(true)
+allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/build.sh"), Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/test.sh"), Bash(echo:*)
 ---
 
-Build: !`bash ${CLAUDE_PLUGIN_ROOT}/scripts/build.sh || true`
-Test: !`bash ${CLAUDE_PLUGIN_ROOT}/scripts/test.sh || true`
+Build: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/build.sh" || echo "BUILD FAILED"`
+Test: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/test.sh" || echo "TESTS FAILED"`
 
-Report what each did, and the next step.
+If BUILD FAILED or TESTS FAILED stands above, say so first, with the reason from the output. Say that
+a step succeeded only if its word is missing. Then name the next step.
 ```
 
 **Different steps for different environments.** Injected commands all run, whatever the text around them says. So the steps of a condition are run with the Bash tool:
@@ -99,12 +100,12 @@ Then save the new one there.
 ---
 description: Review a file with everything this plugin has
 argument-hint: [file]
-allowed-tools: Read, Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/lint.js:*)
+allowed-tools: Read, Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/lint.js" *)
 ---
 
 File to review: @$0
 
-1. Use the Bash tool to run `node ${CLAUDE_PLUGIN_ROOT}/scripts/lint.js` on $0, quoted as one argument.
+1. Use the Bash tool to run `node "${CLAUDE_PLUGIN_ROOT}/scripts/lint.js"` on $0, quoted as one argument.
 2. Start the code-reviewer agent on this file. Give it the findings of step 1.
 3. Use the code-standards skill to check names and structure.
 
@@ -125,8 +126,8 @@ description: Analyze with the tools of this plugin
 allowed-tools: Bash(test:*)
 ---
 
-Configuration: !`test -f ${CLAUDE_PLUGIN_ROOT}/config.json && echo "found" || echo "missing"`
-Analyzer: !`test -x ${CLAUDE_PLUGIN_ROOT}/bin/analyze && echo "found" || echo "missing"`
+Configuration: !`test -f "${CLAUDE_PLUGIN_ROOT}/config.json" && echo "found" || echo "missing"`
+Analyzer: !`test -x "${CLAUDE_PLUGIN_ROOT}/bin/analyze" && echo "found" || echo "missing"`
 
 If one is missing, stop, name it and say how to install it. Otherwise start the analysis.
 ```
