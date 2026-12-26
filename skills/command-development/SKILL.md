@@ -115,6 +115,8 @@ Files changed: BANG`git diff --name-only`
 Use the Bash tool to run `npm test` on the file \$0, quoted as one argument.
 ```
 
+The check of this plugin (`expert-forge validate`) refuses a command or skill that runs something on loading, unless its frontmatter says `shell-injection: intended`. Add that line only where you mean it; Claude Code ignores it.
+
 Pre-approve narrowly: `Bash(git:*)`, not `Bash(*)`. Name a script after its interpreter: `Bash(node:*)` approves any code, `Bash(node path/to/script.js:*)` that script.
 
 ## Plugin-Specific Features

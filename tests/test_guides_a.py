@@ -10,6 +10,9 @@ from pathlib import Path
 
 from helper import ROOT
 
+# isort: split
+from forgekit import validate
+
 HOOKS = ROOT / "skills/hook-development"
 
 
@@ -175,6 +178,16 @@ class Commands(unittest.TestCase):
         section = (ROOT / "skills/command-development/SKILL.md").read_text().split("## Bash Execution in Commands")[1].split("\n## ")[0]
         self.assertRegex(section, r"not already allow.{0,60}aborts")
         self.assertRegex(section, r"except exit 1 .{0,60}`grep`.{0,80}`git diff`")
+
+    def test_the_guide_names_the_declaration_that_the_validator_asks_for(self):
+        """Ten of its own examples were refused, and nothing said why before the check did (TRDD-YJGRWWLG)."""
+        named = re.search(r"unless its frontmatter says `([\w-]+): (\w+)`", (ROOT / "skills/command-development/SKILL.md").read_text())
+        with tempfile.TemporaryDirectory() as folder:
+            for line, refused in (("", True), (f"{named[1]}: {named[2]}\n", False)):
+                command = Path(folder) / "commands/status.md"
+                command.parent.mkdir(exist_ok=True)
+                command.write_text(f"---\ndescription: Say what changed\n{line}---\n\nStatus: !`git status --short`\n")
+                self.assertEqual("runs a shell command when loaded" in "".join(e for e in validate.validate(folder, strict=False, run_official=False)[0].split("\n") if e.startswith("ERROR")), refused, line)
 
     def test_no_guide_uses_a_condition_syntax_that_does_not_exist(self):
         """$IF(...) reaches the model as text, with the argument pasted into both branches (TRDD-DO3GN2EU)."""
