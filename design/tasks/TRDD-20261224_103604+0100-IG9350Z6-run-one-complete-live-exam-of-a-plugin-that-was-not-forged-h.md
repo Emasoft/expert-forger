@@ -1,10 +1,10 @@
 ---
 trdd-id: IG9350Z6
 title: Run one complete live exam of a plugin that was not forged here
-column: blocked
+column: todo
 status: tasked
 created: 2026-12-24T10:36:04+0100
-updated: 2026-12-26T19:04:31+0100
+updated: 2026-12-26T22:23:46+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: spike
@@ -15,10 +15,10 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-24T10:36:04+0100
-unblock-when: [decision:user-grants-the-tokens]
+unblock-when: []
 pre-block-column: todo
-review-after: 2027-01-02
-blocked-by: [decision:user-grants-the-tokens]
+review-after: 
+blocked-by: []
 ---
 
 # Run one complete live exam of a plugin that was not forged here
@@ -38,7 +38,9 @@ Take one plugin from elsewhere, map with 25 or more core questions, official key
 
 - 2026-12-24T10:36:04+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-26T19:03:51+0100 — column → blocked by main-agent@expert-forger. offered to the user on 2026-12-26 with its token cost and not chosen
+- 2026-12-26T22:23:46+0100 — column → todo by main-agent@expert-forger. the goal of the user names all cards
 
 ## Notes
 
 USER, 2026-12-26: this exam (about 0.7M tokens) was offered in the same dialog as the guard try and not chosen. It waits.
+USER, goal of 2026-12-26 (verbatim): "complete all TRDDs, fix all the plugin issues, test all information extractions and digestion procedures, automate procedures with classifier models." The main agent takes this as the yes to this card, within the size it was offered at.

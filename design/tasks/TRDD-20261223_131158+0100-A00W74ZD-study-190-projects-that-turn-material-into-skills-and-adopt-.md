@@ -1,10 +1,10 @@
 ---
 trdd-id: A00W74ZD
 title: Study 190 projects that turn material into skills and adopt their best ideas
-column: blocked
+column: todo
 status: tasked
 created: 2026-12-23T13:11:58+0100
-updated: 2026-12-26T19:04:32+0100
+updated: 2026-12-26T22:23:55+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: spike
@@ -15,10 +15,10 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T13:11:58+0100
-unblock-when: [decision:user-grants-the-tokens]
+unblock-when: []
 pre-block-column: todo
-review-after: 2027-01-02
-blocked-by: [decision:user-grants-the-tokens]
+review-after: 
+blocked-by: []
 ---
 
 # Study 190 projects that turn material into skills and adopt their best ideas
@@ -48,6 +48,7 @@ The list names 190 different GitHub repositories (all reachable on 2026-12-23; 5
 
 - 2026-12-23T13:11:58+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-26T19:03:54+0100 — column → blocked by main-agent@expert-forger. offered to the user on 2026-12-26 with its token cost and not chosen
+- 2026-12-26T22:23:55+0100 — column → todo by main-agent@expert-forger. the goal of the user names all cards
 
 ## Notes
 
@@ -55,3 +56,4 @@ The list names 190 different GitHub repositories (all reachable on 2026-12-23; 5
 - 2026-12-23 empty on GitHub (size 0, no contents): aigitcode-beep/VideotoSkill, Sandeep-Presents/book-to-skill.
 - 2026-12-23 share of files identical (ignoring white space) to the downloaded virgiliojr94/book-to-skill, and number of files that differ: pyojeonglim/book-to-skill-ko 94% (4), fishtvlvoe/skill-book-to-skill 84% (5), beckshu/book-to-skill 65% (7), clanker25/book-to-skill 62% (25). Copies of older versions are not found this way; several others carry the same header comment.
 USER, 2026-12-26: a pilot of five repositories (up to 1M tokens) was offered in the same dialog as the guard try and not chosen. It waits.
+USER, goal of 2026-12-26 (verbatim): "complete all TRDDs, fix all the plugin issues, test all information extractions and digestion procedures, automate procedures with classifier models." The main agent takes this as the yes to this card, within the size it was offered at.
