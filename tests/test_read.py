@@ -182,6 +182,24 @@ class Small(ForgeCase):
     def test_a_first_letter_that_is_a_picture_stays(self):
         self.assertEqual(convert.from_html('<p><span><img alt="E" src="e.png"></span>LIZABETH passed.</p><p>Press <img alt="x"> now</p>'), "ELIZABETH passed.\n\nPress  now")
 
+    @unittest.skipUnless(shutil.which("pandoc"), "needs pandoc")
+    def test_rtf_is_read_in_the_letters_of_its_fonts(self):
+        fonts = rb"{\fonttbl{\f0\fcharset238 A;}{\f1\fcharset128 B;}{\f2\fcharset0 C;}}"
+        (self.tmp / "a.rtf").write_bytes(rb"{\rtf1\ansi\ansicpg1252\deff2" + fonts + rb"\f0 mo\'f8e, \f1\'82\'b1\'82\'f1, \f2 caf\'e9\par}")
+        self.assertEqual(convert.convert(self.tmp / "a.rtf")[0].strip(), "moře, こん, café")
+
+    @unittest.skipUnless(shutil.which("pandoc"), "needs pandoc")
+    def test_code_in_rtf_is_not_cut_at_each_change_of_style(self):
+        (self.tmp / "a.rtf").write_bytes(rb"{\rtf1\ansi\deff0{\fonttbl{\f0\fmodern\fcharset0 Courier;}{\f1\fmodern\fcharset128 MS Gothic;}{\f2\fcharset0 A;}}\f2 Run {\f0 VAC}{\f0\lang9 UUM}{\f0\lang7  FULL} at {\f1\'82\'b1}{\f1\'82\'f1}.\par}")
+        self.assertEqual(convert.convert(self.tmp / "a.rtf")[0].strip(), "Run `VACUUM FULL` at こん.")
+
+    def test_a_change_of_a_reader_ends_what_was_kept(self):
+        write_text(self.tmp / "a.md", "x")
+        before = convert.fingerprint(self.tmp / "a.md", "eng", True)
+        write_text(self.tmp / "other.py", "# another version")
+        with mock.patch.object(convert.rtf, "__file__", str(self.tmp / "other.py")):
+            self.assertNotEqual(convert.fingerprint(self.tmp / "a.md", "eng", True), before)
+
     def test_letters_that_textutil_garbles_are_refused(self):
         """Word 6 and 95 in Cyrillic: 75,000 words of one file came out as Western letters."""
         (self.tmp / "a.doc").write_bytes(b"\xd0\xcf\x11\xe0")

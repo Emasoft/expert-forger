@@ -22,7 +22,9 @@ from pathlib import Path
 from xml.etree import ElementTree
 from xml.parsers import expat
 
+from . import rtf
 from .core import write_text
+from .rtf import unicode_rtf
 
 TEXT = {".md", ".mdx", ".markdown", ".txt", ".rst", ".adoc", ".org", ".tex", ""}
 CODE = {".py": "python", ".sh": "bash", ".bash": "bash", ".zsh": "bash", ".js": "javascript", ".mjs": "javascript", ".ts": "typescript",
@@ -73,8 +75,8 @@ def fingerprint(path, lang, ocr):
     path = Path(path)
     said = "\0".join([path.name, lang, str(ocr), *filter(shutil.which, TOOLS), str(office()), str(calibre())])
     digest = hashlib.sha256(said.encode("utf-8", "surrogateescape"))
-    digest.update(Path(__file__).read_bytes())
-    digest.update(path.read_bytes())
+    for part in (Path(__file__), Path(rtf.__file__), path):
+        digest.update(part.read_bytes())
     return digest.hexdigest()[:32]
 
 
@@ -1645,6 +1647,9 @@ def decode(data):
     return text, notes
 
 
+CODE_CHAIN = re.compile(r"(?<!`)`(?:[^`\n]+(?:``)+)+[^`\n]+`(?!`)")
+
+
 def convert(path, lang="eng", ocr=True, cache=None):
     """Return (text, flags). Raises Unreadable when the file holds something this machine cannot read."""
     path = Path(path)
@@ -1660,10 +1665,16 @@ def convert(path, lang="eng", ocr=True, cache=None):
     if ext in PANDOC:
         if not shutil.which("pandoc"):
             raise Unreadable(f"{ext} needs pandoc")
-        r = run(["pandoc", "--sandbox", "-f", PANDOC[ext], "-t", "gfm", "--wrap=none", str(path)], 300)
+        with tempfile.TemporaryDirectory() as tmp:
+            source = path
+            if ext == ".rtf":  # pandoc knows no code pages
+                source = Path(tmp) / "a.rtf"
+                source.write_bytes(unicode_rtf(path.read_bytes()))
+            r = run(["pandoc", "--sandbox", "-f", PANDOC[ext], "-t", "gfm", "--wrap=none", str(source)], 300)
         if r.returncode:
-            raise Unreadable(f"pandoc: {r.stderr.strip()[:160]}")
-        return r.stdout, []
+            raise Unreadable(f"pandoc: {r.stderr.strip().replace(str(source), path.name)[:160]}")
+        # Each run of a font of one width is code of its own to pandoc: `VAC``UUM` is one word.
+        return CODE_CHAIN.sub(lambda m: f"`{m.group().replace('`', '')}`", r.stdout) if ext == ".rtf" else r.stdout, []
     if path.stat().st_size > MAX_TEXT:
         raise Unreadable(f"a text file over {MAX_TEXT // (1024 * 1024)} MB; split it into smaller files")
     data = path.read_bytes()
