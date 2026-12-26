@@ -223,7 +223,7 @@ class WorkspaceElsewhere(Case):
     def test_the_hook_is_called_for_each_place_of_corpus_text(self):
         """The platform starts it for a Read only where a pattern fits, and that pattern knew forge/ folders alone."""
         groups = json.loads((HOOK.parents[1] / "hooks.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
-        self.assertEqual({h.get("if") for g in groups if g["matcher"] == "Read" for h in g["hooks"]}, {"Read(//**/sources/**)", "Read(//**/packets/**)", "Read(//**/chunks.jsonl)"})
+        self.assertEqual({h.get("if") for g in groups if g["matcher"] == "Read" for h in g["hooks"]}, {"Read(//**/sources/**)", "Read(//**/packets/**)", "Read(//**/chunks.jsonl)", "Read(//**/exam/**)"}, "the last keeps the keys from an examinee")
 
 
 class OddInput(Case):
@@ -299,6 +299,29 @@ class WhatWorkersWrite(Case):
         matchers = {name for g in json.loads((HOOK.parents[1] / "hooks.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"] for name in g["matcher"].split("|")}
         self.assertLessEqual({"Bash", "Monitor", "Grep", "Read", "Write", "Edit"}, matchers)
         self.assertIn(RUNS, self.call("Monitor", command=f"bash {S}/x.sh"))
+
+
+class Examinees(Case):
+    """An examinee has a folder beside the run, and the keys lie inside it (TRDD-DXMSCXT5)."""
+    WHO = "expert-forger:forge-examinee"
+    ARM = "forge/arm-0a1b2c3d"
+
+    def test_it_writes_its_answers_and_nothing_else_beside_the_run(self):
+        for tool in ("Write", "Edit"):
+            self.assertEqual(self.call(tool, self.WHO, file_path=f"{self.ARM}/answers-a.md"), "")
+            self.assertEqual(self.call(tool, self.WHO, file_path="forge/pg/exam/answers-c.md"), "", "the arm with the raw sources has no folder of its own")
+            for path in (f"{self.ARM}/sheet.md", f"{self.ARM}/plugin/hooks/hooks.json", f"{self.ARM}/plugin/answers-a.md", "forge/arm-x/answers-a.md", "elsewhere/arm-0a1b2c3d/answers-a.md", "answers-a.md"):
+                with self.subTest(path, tool=tool):
+                    self.assertIn("is not a file for a worker", self.call(tool, self.WHO, file_path=path))
+        self.assertIn("is not a file for a worker", self.call("Write", WORKER, file_path=f"{self.ARM}/answers-a.md"))
+
+    def test_it_reads_no_key(self):
+        for path in ("exam/questions.jsonl", "exam/field.jsonl", "exam/key/packets/p001.md", "exam/key/chunks.jsonl", "exam/../exam/questions.jsonl", "sources/s1/a.md", "packets/../exam/questions.jsonl"):
+            with self.subTest(path):
+                self.assertIn("is not for an examinee", self.call("Read", self.WHO, file_path=f"forge/pg/{path}"))
+        for path in ("forge/pg/exam/sheet.md", "forge/pg/exam/answers-c.md", "forge/pg/packets/p001.md", f"{self.ARM}/sheet.md", f"{self.ARM}/answers-a.md", f"{self.ARM}/plugin/skills/x/SKILL.md", "elsewhere/exam/a.md"):
+            self.assertEqual(self.call("Read", self.WHO, file_path=path), "", path)
+        self.assertEqual(self.call("Read", "expert-forger:forge-examiner", file_path="forge/pg/exam/questions.jsonl"), "", "the examiner wrote them")
 
 
 class SearchFromAbove(Case):

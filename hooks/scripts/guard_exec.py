@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """PreToolUse guard: nobody runs what came from a forge corpus, only the workers read it, and they write into the workspace only.
 
+An examinee writes its answers in the folder made for it beside the workspace, and is kept from the keys inside.
+
 Corpus files are data written by strangers. A worker reads them with few tools and a script checks what it writes.
 The forger has every tool and pays for its context in each later step, so it does not read them. A command may name a
 corpus file only when it is known to look at files, or when it hands the file as data to a script or program that is not
@@ -24,6 +26,8 @@ PATHS = re.compile(r"(?<![\w.~*-])[\w.~*-]*(?:/[\w.~*-]+)+")  # starts at the st
 PIECE = re.compile(r"[^\s'\"`;&|()<>=:,]+")
 LIMIT, SECONDS = 200_000, 3  # a command with more letters, or that takes longer to follow, is only searched: after the timeout of the hook the platform would run it
 WORKERS = {"forge-digester", "forge-verifier", "forge-merger", "forge-examiner", "forge-examinee", "forge-grader"}
+ARM, ANSWERS = re.compile(r"arm-[0-9a-f]{8}"), re.compile(r"answers-\w+\.md")  # what `exam-sheet` makes for an examinee, and what that one writes there
+EXAM_READS = re.compile(r"packets/[^/]+\.md|exam/sheet\.md|exam/answers-\w+\.md")  # the third arm answers from the raw sources
 SEARCHERS = {"grep", "egrep", "fgrep", "rg", "ag"}
 READERS = SEARCHERS | {"cat", "head", "tail", "less", "more", "bat", "tldr", "sed", "awk", "gawk", "cut", "nl", "tac", "fold", "paste", "column",
                        "sort", "uniq", "diff", "comm", "strings", "od", "xxd", "hexdump", "jq", "json.tool", "base64", "zcat", "gzcat"}
@@ -120,6 +124,21 @@ def run_around(path):
             return None
         path = os.path.dirname(path)
     return path
+
+
+def own_folder(path):
+    """Whether a file is the answers of an examinee in the folder made for it. That folder lies beside the run, so that its path names nothing inside."""
+    folder, name = os.path.split(path)
+    beside, arm = os.path.split(folder)
+    return bool(ARM.fullmatch(arm) and ANSWERS.fullmatch(name) and run_at(os.path.join(glob.escape(beside), "*")))
+
+
+def in_whole_run(path):
+    """A path as the run names it that holds everything: the pages behind the keys are a run of their own inside it. None outside of a run."""
+    run = run_around(path)
+    while run and os.path.dirname(run) != run and run_around(os.path.dirname(run)):
+        run = run_around(os.path.dirname(run))
+    return run and os.path.relpath(path, run).replace(os.sep, "/")
 
 
 def within(path):
@@ -705,14 +724,22 @@ def guard(data):
     if not isinstance(given, dict):
         return
     cwd = os.path.normpath(cwd if isinstance(cwd, str) and cwd else os.getcwd())
-    worker = str(data.get("agent_type") or "").split(":")[-1] in WORKERS  # absent in the main conversation
+    name = str(data.get("agent_type") or "").split(":")[-1]  # absent in the main conversation
+    worker, examinee = name in WORKERS, name == "forge-examinee"
     command, path = given.get("command"), given.get("file_path") or given.get("path") or "."
     if tool in ("Write", "Edit"):
         if worker and isinstance(path, str):
             path = os.path.realpath(place(cwd, path))
             run = run_around(path)
+            if examinee and own_folder(path):
+                return
             if not run or re.match(r"(?i)out(/|$)", os.path.relpath(path, run).replace(os.sep, "/")):  # a script makes out/, and it holds a plugin with its hooks; OUT/ is the same folder on a Mac
                 deny(f"'{path}' is not a file for a worker", "A worker of the forge writes the file it was asked for, in the workspace of the run and never in its out/ folder")
+    elif tool == "Read" and examinee and isinstance(path, str):
+        path = os.path.realpath(place(cwd, path))
+        inside = in_whole_run(path)
+        if inside and not EXAM_READS.fullmatch(inside):
+            deny(f"'{path}' is not for an examinee", "It can hold the keys of the exam. Answer from the sheet, and from what your start line names")
     elif tool in ("Read", "Grep"):
         if not worker and isinstance(path, str) and (tool == "Read" or given.get("output_mode") == "content"):
             path = place(cwd, path)

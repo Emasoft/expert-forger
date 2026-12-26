@@ -36,6 +36,13 @@
             "command": "python3",
             "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/guard_exec.py"],
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "Read(//**/exam/**)",
+            "command": "python3",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/guard_exec.py"],
+            "timeout": 10
           }
         ]
       }

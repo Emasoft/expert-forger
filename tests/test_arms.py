@@ -1,4 +1,5 @@
 """The exam: what each arm of subagents is handed, which of them was the expert, and what a key may ask (TRDD-GPNUBANV, GD2SA9S4, LR1V05AQ)."""
+import functools
 import json
 import os
 import re
@@ -6,6 +7,7 @@ import tempfile
 import unittest.mock
 from pathlib import Path
 
+import test_guard
 import test_output
 from forgekit import exam
 from forgekit.core import write_text
@@ -38,6 +40,18 @@ class Arms(test_output.ExamCase):
         self.assertFalse((expert / "plugin/evals").exists())
         self.assertFalse(os.path.lexists(expert / "plugin/skills/leak.md"))
         self.assertNotIn("0.01", (bare / "sheet.md").read_text())
+
+    def test_the_guard_lets_each_arm_do_what_its_line_says(self):
+        """The guard and the hand-out were each right by their own tests, and no examinee could have written an answer (TRDD-DXMSCXT5)."""
+        who = "expert-forger:forge-examinee"
+        ask = functools.partial(test_guard.Case.call, None, agent=who, cwd=self.tmp)
+        for line in self.hand_out()[2]:
+            told = re.findall(r'"(Read|Write)(?: \([^)]*\))?: ([^"]+)"', line)
+            self.assertEqual([tool for tool, _ in told], ["Read", "Write"], line)
+            for tool, path in told:
+                self.assertEqual(ask(tool, file_path=path), "", line)
+        for key in ("questions.jsonl", "field.jsonl"):
+            self.assertIn("is not for an examinee", ask("Read", file_path=str(self.ws.exam / key)))
 
     def test_the_answers_come_from_the_folders_and_the_next_hand_out_removes_them(self):
         expert, bare, _ = self.hand_out()
