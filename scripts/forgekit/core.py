@@ -417,14 +417,14 @@ def frontmatter(text):
 
 
 GROUP = r"\((?:[^()]|\([^()]*\))*\)"  # matched as a whole: a look ahead from each comma took time by the square of the length
-ENTRY, WORD = re.compile(rf"(?:{GROUP}|[^,])+"), re.compile(rf"(?:{GROUP}|[^,\s])+")
+ENTRY, ENTRY_WORD = re.compile(rf"(?:{GROUP}|[^,])+"), re.compile(rf"(?:{GROUP}|[^,\s])+")
 
 
 def as_list(value, spaces=False):
     """A frontmatter list written as `a, b`, `[a, b]` or `- a` lines. Some fields of a skill are split at spaces too: `Read Bash(git status:*)` names two tools."""
     if not value:
         return []
-    parts = [p for line in re.split(r"\n\s*-\s*", value.strip().strip("[]").lstrip("- ")) for p in (WORD if spaces else ENTRY).findall(line)]
+    parts = [p for line in re.split(r"\n\s*-\s*", value.strip().strip("[]").lstrip("- ")) for p in (ENTRY_WORD if spaces else ENTRY).findall(line)]
     return [p.strip().lstrip("- ").strip("\"'") for p in parts if p.strip()]
 
 
