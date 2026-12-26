@@ -120,10 +120,16 @@ class Statements(ForgeCase):
         for n in range(3):
             self.add(f"b{n}.md", f"# Vacuum {n}\n\n" + f"Table {n} keeps its dead rows until a pass comes. " * 60, kind="official")
         self.ingest()
-        self.assertGreater(len(self.packets(size=600)), 1)
-        text, ok = self.check(self.good)
-        self.assertFalse(ok)
-        self.assertRegex(text, r"p00\d: not digested yet")
+        first, *others = self.packets(size=600)
+        self.assertGreater(len(others), 1)
+        for packet in (first, *others):
+            text, ok = self.read_twice() if packet != first else ("", False)
+            self.assertFalse(ok, "nothing is wrong but the packets that nobody has read")
+            chunks = [c for c in read_json(packet)["chunks"]]
+            write_text(self.ws.atom_files / f"{packet.stem}.jsonl", "".join(json.dumps({**self.good, "chunk": c} if c == self.chunk["id"] else {"chunk": c, "none": "says nothing for the map"}) + "\n" for c in chunks))
+        self.assertRegex(text, rf"{others[-1].stem}: not digested yet")
+        text, ok = self.read_twice()
+        self.assertTrue(ok, text)
 
     def test_a_large_topic_comes_in_parts_that_lose_nothing(self):
         rows = [{**self.good, "text": f"A scale factor of 0.01 suits large tables of kind {word}."} for word in ("orders", "events", "messages", "sessions", "invoices", "payments")]
