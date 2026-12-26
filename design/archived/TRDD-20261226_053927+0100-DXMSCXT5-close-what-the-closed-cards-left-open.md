@@ -1,10 +1,10 @@
 ---
 trdd-id: DXMSCXT5
 title: Close what the closed cards left open
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-26T05:39:27+0100
-updated: 2026-12-26T10:07:37+0100
+updated: 2026-12-26T17:43:49+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -50,6 +50,7 @@ Found while the results of the 62 cards closed on 2026-12-26 were compared with 
 - 2026-12-26T05:39:27+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-26T06:18:58+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-26T07:39:10+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-26T17:43:49+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Notes
 
@@ -57,6 +58,7 @@ The refusal for an examinee covers the whole run, but Claude Code calls the hook
 Correction: commits aa7acb6 to c264fbd are each broken for Chinese, Japanese and Thai. A new constant took the name WORD, which norm() uses. The check of each commit alone ran test_edges and test_arms only and did not see it; the full suite did, and a8cf7b9 repairs it.
 Added after the second review: a line in a source, a key page, a draft or an answer that looks like the head of one of our blocks (=== or ---, then a space) gets a space in front in packets and sheets (2d0b1d6). Before, a hostile source could add a block to a sheet, which then waited for a verdict. Open by design: until exam-grade moves the answers into the run, they lie in forge/arm-<hex>/, and only the random name hides that folder from the other arm. runs_code names what it recognises, and the first 20 scripts.
 f55ea26: a carriage return, a form feed and the Unicode line separators count as the end of a line too, before the head of a block.
+The test for the ends of a line was run on the code before f55ea26: it fails there for each of the nine signs.
 
 ## Result
 
