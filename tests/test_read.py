@@ -181,7 +181,7 @@ class HostileSizes(ForgeCase):
 
 class PersonalData(unittest.TestCase):
     def test_it_is_kept_and_no_pattern_claims_otherwise(self):
-        text = "Ask mario.rossi@gmail.com or +39 333 123 4567."
+        text = "Ask ann@example.org or +1 202 555 0100."
         self.assertEqual(gate.clean(text), (text, []))
         self.assertFalse(hasattr(gate, "PII") or hasattr(gate, "PERSONAL"), "patterns that nothing calls read like a protection")
 
