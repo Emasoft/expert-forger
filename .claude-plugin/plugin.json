@@ -1,10 +1,13 @@
 {
   "name": "expert-forger",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Forges expert agent plugins: digests books, PDFs, docs and existing skills or agents (local or GitHub) into verified, merged knowledge, drafts the expert, and examines it against a no-plugin baseline.",
   "author": {
-    "name": "Expert Forger"
+    "name": "Emasoft",
+    "email": "713559+Emasoft@users.noreply.github.com"
   },
+  "homepage": "https://github.com/Emasoft/expert-forger",
+  "repository": "https://github.com/Emasoft/expert-forger",
   "license": "MIT AND Apache-2.0",
   "keywords": [
     "agent-builder",

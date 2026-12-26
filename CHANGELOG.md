@@ -2,7 +2,7 @@
 
 Dates are those of the release. The reasons for each change stand in the commits and in `design/`.
 
-## 0.5.0 (2026-12-25)
+## 0.5.0 (2026-12-26)
 
 First public release.
 
@@ -17,4 +17,11 @@ First public release.
 ### What was tried, and what was not
 
 - One forge ran from start to audit: a small expert on SQLite performance, from about 24,500 tokens of source text. No forge of a whole book has been tried.
+- All tests ran on macOS with Python 3.9 and 3.15.
 - See `Limits` in the README for what the checks cannot see.
+
+### Known open points
+
+- The guard hook was tried in tests, not in a live session of this version.
+- A key of the exam can still ask for a reason instead of an action; no script or reader takes such a point out.
+- `status` takes about 10 seconds of processor time on 3,000 statements in one topic.
