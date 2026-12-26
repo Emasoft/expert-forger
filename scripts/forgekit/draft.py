@@ -34,6 +34,7 @@ from .digest import (
     open_questions,
     paragraphs,
     standing,
+    unapproved,
     unconfirmed,
     unfounded_numbers,
     versions_of,
@@ -197,6 +198,7 @@ def load_plan(ws):
         else:
             named = cited((ws.merged / f"{t}.md").read_text(encoding="utf-8"))
             lost = named - alive
+            problems += unapproved(ws, t)  # somebody can have changed the text after check-merge
             if not named:
                 problems.append(f"merged/{t}.md rests on no statement, so nobody can tell where its text comes from: have the topic merged, or delete merged/{t}.* and take the topic out of the plan")
             if lost:
