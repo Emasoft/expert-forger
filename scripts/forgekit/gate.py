@@ -113,11 +113,14 @@ def code_spans(text, closed=False, markdown=True):
 
 def read_fences(text, closed, titles, markdown):
     """(spans of code, whether a row of tildes can also be the line under a title). `titles`: read such rows as titles."""
-    spans, fence, start, at, before, unsure, hidden = [], None, 0, 0, "", False, 0
+    spans, fence, start, at, before, unsure, hidden, arrow = [], None, 0, 0, "", False, 0, -1
     for line in text.split("\n"):
         if markdown and fence is None and at >= hidden and OPENED.match(line):  # up to the arrow no line opens a code block
-            arrow = text.find("-->", text.find("<!--", at) + 4, at + HIDES)
-            hidden = arrow if arrow >= at + len(line) else hidden
+            sign = text.find("<!--", at) + 4
+            if arrow < sign:  # looked for once, not again from each sign that nobody closed
+                arrow = text.find("-->", sign)
+                arrow = len(text) + HIDES if arrow < 0 else arrow
+            hidden = arrow if at + len(line) <= arrow <= at + HIDES - 3 else hidden
         if at + len(line) <= hidden:
             at += len(line) + 1
             continue

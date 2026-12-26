@@ -161,6 +161,13 @@ class HostileSizes(ForgeCase):
         convert.convert(self.tmp / "a.epub")
         self.assertLess(time.process_time() - began, 5)
 
+    def test_many_comments_that_nobody_closed(self):
+        """Each opening sign looked 20,000 characters ahead for its arrow: 1 MB took over 10 seconds (TRDD-G0RBMVCK)."""
+        began = time.process_time()
+        for text in ("<!-- a\n" * 60000, "<!--\n\n" * 60000, "<!-- a\n" * 60000 + "-->"):
+            gate.clean(text)
+        self.assertLess(time.process_time() - began, 8)
+
     def test_headings_keep_their_closing_signs_apart(self):
         for line, title in (("# Programming in C#", "Programming in C#"), ("## Setup ##  ", "Setup"), ("# a # #", "a #"), ("# #", "#"), ("#  Two   words", "Two words")):
             self.assertEqual([b[2] for b in ingest.blocks(line)], [title], line)
