@@ -183,11 +183,14 @@ class Commands(unittest.TestCase):
         """Ten of its own examples were refused, and nothing said why before the check did (TRDD-YJGRWWLG)."""
         named = re.search(r"unless its frontmatter says `([\w-]+): (\w+)`", (ROOT / "skills/command-development/SKILL.md").read_text())
         with tempfile.TemporaryDirectory() as folder:
+            command, manifest = Path(folder) / "commands/status.md", Path(folder) / ".claude-plugin/plugin.json"
+            for path in (command, manifest):
+                path.parent.mkdir()
+            manifest.write_text('{"name": "status"}')
             for line, refused in (("", True), (f"{named[1]}: {named[2]}\n", False)):
-                command = Path(folder) / "commands/status.md"
-                command.parent.mkdir(exist_ok=True)
                 command.write_text(f"---\ndescription: Say what changed\n{line}---\n\nStatus: !`git status --short`\n")
-                self.assertEqual("runs a shell command when loaded" in "".join(e for e in validate.validate(folder, strict=False, run_official=False)[0].split("\n") if e.startswith("ERROR")), refused, line)
+                said = validate.validate(folder, strict=False, run_official=False)[0].split("\n")
+                self.assertEqual(any(row.startswith("ERROR") and "runs a shell command when loaded" in row for row in said), refused, said)
 
     def test_no_guide_uses_a_condition_syntax_that_does_not_exist(self):
         """$IF(...) reaches the model as text, with the argument pasted into both branches (TRDD-DO3GN2EU)."""
