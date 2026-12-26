@@ -23,7 +23,7 @@ First public release.
 
 ### Known open points
 
-- `/expert-forger:forge-status` and `/expert-forger:forge-scan` were tried in live sessions of earlier builds, not of this one.
+- No command had a live run on this exact build. The forge named above, `/expert-forger:forge-status` and `/expert-forger:forge-scan` ran on earlier builds. No complete exam of a plugin that was not forged here has been run.
 - A key of the exam can still ask for a reason instead of an action; no script or reader takes such a point out. The score and the audit say how many wins may rest on one, and what is left of the gain without them; an exam can still pass when nothing is left.
 - An examinee can open the packets of the run, because the arm that answers from the raw sources needs them. The guard keeps it from the keys only.
 - `status` takes 3 to 4 seconds of processor time on 3,000 statements in one topic.
