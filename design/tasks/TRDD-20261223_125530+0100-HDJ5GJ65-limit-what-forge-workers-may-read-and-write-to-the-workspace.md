@@ -1,10 +1,10 @@
 ---
 trdd-id: HDJ5GJ65
 title: Limit what forge workers may read and write to the workspace
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:55:30+0100
-updated: 2026-12-23T12:55:30+0100
+updated: 2026-12-26T02:39:21+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:55:30+0100
 priority: 2
+implementation-commits: [1ad5b99, 79df3ff]
 ---
 
 # Limit what forge workers may read and write to the workspace
@@ -32,10 +33,19 @@ Consequence: an injection that passes the gate (I-03) could write a hook, plugin
 a PreToolUse hook on Write|Edit limiting forge workers to the workspace; add Monitor to the matcher.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:55:30+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T02:39:15+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-26T02:39:21+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+By the report of the worker (2026-12-25): Reproduced: no hook matched Write, Edit or Monitor (98 failures in WhatWorkersWrite). A forge worker may now write only inside a run and never in its out/ folder; links are resolved first. Monitor is checked like Bash. Other agents and the main conversation are not limited in what they write.
+It left open: The title also says 'read', the design only Write|Edit: workers with the Read tool can still read any file the session allows. Not tried with a live worker.
+Repaired after an independent review: Reproduced on this Mac: a worker could write to OUT/ and Out/. The name of the folder is now compared without case, and `out` itself is refused as well. OutInCapitals failed before and passes now; `outline/` stays allowed.
+Reading is not limited: a worker with the Read tool can read what the session allows. The design asked for writing only.
