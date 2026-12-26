@@ -1,10 +1,10 @@
 ---
 trdd-id: DXMSCXT5
 title: Close what the closed cards left open
-column: dev
+column: ai_review
 status: tasked
 created: 2026-12-26T05:39:27+0100
-updated: 2026-12-26T07:23:05+0100
+updated: 2026-12-26T07:39:10+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-26T05:39:27+0100
+implementation-commits: [08d6892, aa7acb6, eafb3c4, cbcda62, c264fbd, a8cf7b9, ce41260, 694e92e]
 ---
 
 # Close what the closed cards left open
@@ -40,16 +41,21 @@ Found while the results of the 62 cards closed on 2026-12-26 were compared with 
 7. One line for all pictures. Beside these: disable-model-invocation also counts as set with yes, on and 1 (documented in skills.md), and the parts that can run code pass the gate before they are quoted.
 
 ## Acceptance
-- [ ] An exam that is handed out can be answered under the guard, and the test fails on the old guard
-- [ ] An examinee is refused the keys
-- [ ] Each of the points 3 to 7 has a test that fails on the old code
+- [x] An exam that is handed out can be answered under the guard, and the test fails on the old guard
+- [x] An examinee is refused the keys
+- [x] Each of the points 3 to 7 has a test that fails on the old code
 
 ## Approval log
 
 - 2026-12-26T05:39:27+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-26T06:18:58+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-26T07:39:10+0100 — column → ai_review by main-agent@expert-forger.
 
 ## Notes
 
 The refusal for an examinee covers the whole run, but Claude Code calls the hook for a Read only below sources/, packets/ and exam/ and for chunks.jsonl. So merged/, topics/, atoms.jsonl and out/ stay readable to an examinee who guesses the path: they hold knowledge, not keys, and would only help the baseline. Not widened, because every Read in a forge/ folder would then start Python.
 Correction: commits aa7acb6 to c264fbd are each broken for Chinese, Japanese and Thai. A new constant took the name WORD, which norm() uses. The check of each commit alone ran test_edges and test_arms only and did not see it; the full suite did, and a8cf7b9 repairs it.
+
+## Result
+
+The guard and the hand-out are now tested together: test_arms gives the printed lines to the guard, and fails on the old guard. Every point of the Problem has a test. Each of the 34 new calls and conditions was taken back alone in a copy: nine went unnoticed at first, all are noticed now, and the unbroken copy passes. All 645 tests pass on a24c7f4 with Python 3.15 and 3.9 on macOS. Not tried: an exam in a live session under the guard.
