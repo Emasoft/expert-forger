@@ -1,0 +1,343 @@
+"""Branches that no other test reached: refusals that a user or a worker meets, and answers of tools that fail (TRDD-6RXK7UJ2)."""
+import json
+import os
+import subprocess
+import unittest
+from unittest import mock
+
+import test_fetch
+import test_output
+import test_scan
+from helper import MAP, ForgeCase, make_zip
+
+# isort: split
+from forgekit import (
+    audit,
+    cli,
+    convert,
+    core,
+    digest,
+    draft,
+    exam,
+    ingest,
+    practice,
+    sources,
+    state,
+    validate,
+)
+from forgekit.core import (
+    ForgeError,
+    Workspace,
+    read_json,
+    read_jsonl,
+    write_json,
+    write_text,
+)
+
+
+def answer(out="", err="", code=0):
+    return subprocess.CompletedProcess([], code, out, err)
+
+
+class Workspaces(ForgeCase):
+    def test_which_run_is_meant(self):
+        self.addCleanup(os.chdir, os.getcwd())
+        empty = self.tmp / "empty"
+        empty.mkdir()
+        with mock.patch.dict(os.environ):
+            os.environ.pop("EXPERT_FORGE_WS", None)
+            os.chdir(empty)
+            with self.assertRaisesRegex(ForgeError, "no workspace under ./forge; start with"):
+                core.find_workspace(None)
+            os.chdir(self.tmp)
+            self.assertEqual(core.find_workspace(None).root.as_posix(), "forge/pg-expert")
+            self.assertEqual(core.find_workspace("x").root.name, "x")
+            sources.init(Workspace(self.tmp / "forge/other"), "other", "X", "", [])
+            with self.assertRaisesRegex(ForgeError, "several workspaces, pass -w: forge/other, forge/pg-expert"):
+                core.find_workspace(None)
+            os.environ["EXPERT_FORGE_WS"] = "/some/where"
+            self.assertEqual(str(core.find_workspace(None).root), os.path.normpath("/some/where"))
+
+    def test_a_run_is_not_started_twice_nor_under_a_bad_name(self):
+        with self.assertRaisesRegex(ForgeError, "exists; continue that run"):
+            sources.init(self.ws, "pg-expert", "X", "", [])
+        with self.assertRaisesRegex(ForgeError, "must be kebab-case"):
+            sources.init(Workspace(self.tmp / "forge/P G"), "P G", "X", "", [])
+
+    def test_a_damaged_map_says_where(self):
+        for line, why in (("a\tcore\tOnly three", "need 4 tab-separated columns"), ("Not Kebab\tcore\tT\tQ?", "is not kebab-case"), ("a\turgent\tT\tQ?", "is not one of core, common, rare"),
+                          ("vacuum\tcore\tT\tQ?", "topic .vacuum. appears twice")):
+            write_text(self.ws.map, MAP + line + "\n")
+            with self.assertRaisesRegex(ForgeError, rf"map\.tsv:4: .*{why}"):
+                core.read_map(self.ws)
+        write_text(self.ws.map, "topic\tpriority\ttitle\tquestions\n")
+        with self.assertRaisesRegex(ForgeError, "has no topics"):
+            core.read_map(self.ws)
+
+    def test_a_damaged_file_of_the_run_says_which(self):
+        write_text(self.ws.brief, "{")
+        with self.assertRaisesRegex(ForgeError, r"brief\.json: "):
+            read_json(self.ws.brief)
+        write_text(self.ws.atoms, "{}\nno json\n")
+        with self.assertRaisesRegex(ForgeError, r"atoms\.jsonl:2: invalid JSON"):
+            read_jsonl(self.ws.atoms)
+
+    def test_an_error_of_the_system_is_no_traceback(self):
+        with mock.patch.object(cli, "run", side_effect=PermissionError(13, "Permission denied", "x")), mock.patch("sys.stderr"):
+            self.assertEqual(cli.main(["sources"]), 2)
+
+    @unittest.skipIf(os.name == "nt" or not hasattr(os, "geteuid") or os.geteuid() == 0, "needs a file that its owner may not read")
+    def test_a_file_that_nobody_may_read_counts_as_closed(self):
+        write_text(self.tmp / "x/a.md", "text")
+        before = state.content(self.tmp / "x")
+        (self.tmp / "x/a.md").chmod(0)
+        self.addCleanup((self.tmp / "x/a.md").chmod, 0o644)
+        self.assertNotEqual(state.content(self.tmp / "x"), before)
+
+
+class Statements(ForgeCase):
+    def setUp(self):
+        super().setUp()
+        self.add("a.md", "# Vacuum\n\nThe scale factor of 0.01 suits large tables.", kind="official")
+        self.chunk = self.ingest()[1][0]
+        self.packets()
+        self.good = {"chunk": self.chunk["id"], "topic": "vacuum", "type": "rule", "value": "high", "text": "A scale factor of 0.01 suits large tables.", "quote": "scale factor of 0.01 suits large tables"}
+
+    def check(self, *lines):
+        write_text(self.ws.atom_files / "p001.jsonl", "".join((x if isinstance(x, str) else json.dumps(x)) + "\n" for x in lines))
+        return digest.check_atoms(self.ws)
+
+    def test_each_defect_of_a_line_is_named(self):
+        with self.assertRaisesRegex(ForgeError, "no atoms yet; workers write"):
+            digest.check_atoms(self.ws)
+        for change, why in (({"quote": " "}, "missing .quote."), ({"type": "idea"}, "type .idea. is not one of"), ({"value": "top"}, "value .top. is not one of"), ({"chunk": "c0"}, "chunk .c0. is not in this packet")):
+            text, ok = self.check(self.good, {**self.good, **change})
+            self.assertFalse(ok)
+            self.assertRegex(text + (self.ws.root / "rejected.jsonl").read_text(), why)
+        self.assertFalse(self.check(self.good, "[1, 2]")[1], "a list is no statement")
+
+    def test_a_packet_without_an_answer_is_open(self):
+        for n in range(3):
+            self.add(f"b{n}.md", f"# Vacuum {n}\n\n" + f"Table {n} keeps its dead rows until a pass comes. " * 60, kind="official")
+        self.ingest()
+        self.assertGreater(len(self.packets(size=600)), 1)
+        text, ok = self.check(self.good)
+        self.assertFalse(ok)
+        self.assertRegex(text, r"p00\d: not digested yet")
+
+    def test_a_large_topic_comes_in_parts_that_lose_nothing(self):
+        rows = [{**self.good, "text": f"A scale factor of 0.01 suits large tables of kind {word}."} for word in ("orders", "events", "messages", "sessions", "invoices", "payments")]
+        self.check(*rows)
+        self.assertTrue(self.read_twice()[1])
+        text = digest.topic_packets(self.ws, 90)[0]
+        parts = sorted(self.ws.topics.glob("vacuum.*.md"))
+        self.assertGreater(len(parts), 1)
+        self.assertFalse((self.ws.topics / "vacuum.md").exists())
+        self.assertRegex(text, rf"(?m)^vacuum\tcore\t6\t.*\t{len(parts)}$")
+        read = [p.read_text() for p in parts]
+        for n, page in enumerate(read, 1):
+            self.assertIn(f"Part {n} of {len(parts)}.", page)
+        ids = [i for page in read for i in digest.re.findall(r"(?m)^\[(a\w+)\]", page)]
+        self.assertEqual(sorted(ids), sorted(a["id"] for a in read_jsonl(self.ws.atoms)), "each statement stands in one part")
+        digest.topic_packets(self.ws, 9000)
+        self.assertEqual([p.name for p in self.ws.topics.glob("vacuum*")], ["vacuum.md"], "the parts of before are gone")
+
+    def test_a_bad_pattern_is_said(self):
+        with self.assertRaisesRegex(ForgeError, "bad pattern: "):
+            digest.scope(self.ws, "(", "x", None)
+
+
+class Plans(test_output.Built):
+    def test_each_defect_of_a_plan_is_named(self):
+        skill = self.plan["skills"][0]
+        write_text(self.ws.map, self.ws.map.read_text() + "locks\trare\tLocks\tWhat waits?\n")
+        for change, why in (({"name": "P G"}, "name is missing or not kebab-case"), ({"description": " "}, "description is missing"), ({"skills": [{**skill, "topics": []}]}, "description and topics are required"),
+                            ({"agent_topics": ["ghost"]}, "topic ghost is not in the map"), ({"agent_topics": ["locks"]}, "topic locks is not merged")):
+            write_json(self.ws.plan, {**self.plan, **change})
+            with self.assertRaisesRegex(ForgeError, why):
+                draft.assemble(self.ws, False)
+
+    def test_the_author_and_the_commit_of_a_source_are_shown(self):
+        write_json(self.ws.plan, {**self.plan, "author": "Ann"})
+        row = read_jsonl(self.ws.sources_db)[0]
+        write_text(self.ws.sources_db, json.dumps({**row, "origin": "https://github.com/a/b", "commit": "0123456789abcdef"}) + "\n")
+        draft.assemble(self.ws, False)
+        self.assertEqual(read_json(self.out / ".claude-plugin/plugin.json")["author"], {"name": "Ann"})
+        self.assertIn("https://github.com/a/b at 0123456789ab |", (self.out / "SOURCES.md").read_text())
+        self.assertEqual(draft.public("http://[::1"), "an address that cannot be read")
+
+
+class EvalResults(unittest.TestCase):
+    def read(self, *cases, **more):
+        with mock.patch.object(exam, "read_json", return_value={"cases": list(cases), **more}):
+            return exam.from_eval("r.json")
+
+    def test_only_what_was_graded_in_full_counts(self):
+        """With a cost limit the official tool leaves graders out and gives a score all the same."""
+        case = {"name": "exam-q1", "aggregates": {"score": 0.8, "delta": 0.3}, "arms": {"with": [{"skippedPaidGraders": 0}]}}
+        self.assertEqual({k: {a: round(v, 3) for a, v in arms.items()} for k, arms in self.read(case, {"name": "try-x", "aggregates": {"score": 1}}).items()}, {"q1": {"expert": 0.8, "baseline": 0.5}})
+        self.assertEqual(self.read({**case, "aggregates": {"score": 1}}), {"q1": {"expert": 1.0}}, "without a baseline")
+        with self.assertRaisesRegex(ForgeError, "q1 was not graded in full; raise the cost ceiling"):
+            self.read({**case, "arms": {"with": [{}, {"skippedPaidGraders": 2}]}})
+        with self.assertRaisesRegex(ForgeError, "the run is incomplete .limit.; its scores do not count"):
+            self.read(case, partial=True, partialReason="limit")
+        with self.assertRaisesRegex(ForgeError, "no graded exam case"):
+            self.read({"name": "exam-q1", "aggregates": {}})
+
+
+class PracticeCases(test_output.Practice):
+    def test_a_task_needs_a_known_topic_and_small_files(self):
+        task = self.rows[-1]
+        for change, why in (({"topic": "ghost"}, "unknown topic ghost"), ({"files": {"a.txt": "x" * (practice.MATERIAL + 1)}}, "more than .* characters of files")):
+            text, ok = self.put(*self.rows[:-1], {**task, **change})
+            self.assertFalse(ok)
+            self.assertRegex(text, why)
+
+
+# The tests of the base class run in their own file.
+for name in [n for n in dir(test_output.Practice) if n.startswith("test")]:
+    setattr(PracticeCases, name, None)
+
+
+class Scanner(test_scan.Plugin):
+    def test_a_scanner_that_has_nothing_to_say(self):
+        root = self.plugin({})
+        with mock.patch.object(audit.shutil, "which", return_value="/bin/skill-scanner"):
+            with mock.patch.object(audit.subprocess, "run", side_effect=subprocess.TimeoutExpired("x", 300)):
+                self.assertEqual(audit.scanned(root), ("TIMEOUT", "no answer in 300 s", []))
+            with mock.patch.object(audit.subprocess, "run", return_value=answer("no json {", code=0)):
+                self.assertEqual(audit.scanned(root)[0], "NO RESULT")
+            self.assertEqual(audit.scanned(self.tmp)[0], "SKIPPED")
+        with mock.patch.object(validate.shutil, "which", return_value="/bin/claude"), mock.patch.object(validate.subprocess, "run", side_effect=subprocess.TimeoutExpired("x", 120)):
+            self.assertEqual(validate.official(root)[0], "TIMEOUT")
+
+
+class Components(test_scan.Plugin):
+    """What the validator says of agents, skills and folders."""
+
+    def test_defects_of_agents(self):
+        body = "You are an expert in the thing. " + "Work with care. " * 8
+        for head, text, why in (("name: a\n", body, "name and description are required"), ("name: a\ndescription: Use for x.\nmodel: gpt\n", body, "model .gpt. is not a known alias"),
+                                ("name: a\ndescription: Use for x.\nhooks: x\n", body, "warn .*.hooks. is ignored in plugin agents"), ("name: a\ndescription: Use for x.\n", "Short.", "system prompt is nearly empty"),
+                                ("name: a\ndescription: Use for x.\n", "word " * 9000, "warn .*system prompt of about"), ("name: a\ndescription: Use for x.\nskills: [quiet]\n", body, "preloads .quiet., but disable-model-invocation")):
+            with self.subTest(why):
+                said = self.said({"agents/a.md": f"---\n{head}---\n{text}", "skills/quiet/SKILL.md": test_scan.SKILL.format("disable-model-invocation: true\n", "x").replace("do-it", "quiet")})[0]
+                self.assertRegex(said, why)
+
+    def test_defects_of_skills_commands_and_folders(self):
+        for files, why in (({"skills/do-it/SKILL.md": "---\nname: do-it\n---\nx"}, "ERROR skills/do-it/SKILL.md: description is missing"),
+                           ({"skills/do-it/SKILL.md": f"---\nname: do-it\ndescription: {'x' * 2000}\n---\nx"}, "description is 2000 characters; the listing cuts it"),
+                           ({"skills/do-it/references/lost.md": "x"}, "never mentions references/lost.md"), ({"commands/c.md": "Do it."}, "warn  commands/c.md: description is missing"),
+                           ({"node_modules/x.js": "x"}, "ERROR node_modules: does not belong in a plugin")):
+            with self.subTest(why):
+                self.assertRegex(self.said(files)[0], why)
+        self.assertIn("plugin.json not found", validate.validate(self.tmp, run_official=False)[0])
+
+    def test_an_installed_plugin_lies_in_a_folder_named_after_its_version(self):
+        root = self.plugin({"skills/other/SKILL.md": test_scan.SKILL.format("", "Then load the skill `plug:do-it`.").replace("name: do-it", "name: other")})
+        root.rename(self.tmp / "0.5.0")
+        text, ok = validate.validate(self.tmp / "0.5.0", strict=True, run_official=False)
+        self.assertTrue(ok, text)
+        write_text(self.tmp / "0.5.0/skills/other/SKILL.md", test_scan.SKILL.format("", "Then load the skill `plug:gone`.").replace("name: do-it", "name: other"))
+        self.assertIn("names skill `plug:gone`", validate.validate(self.tmp / "0.5.0", run_official=False)[0])
+
+
+class Converters(ForgeCase):
+    def test_damaged_containers_say_what_is_wrong(self):
+        for name, files, why in (("a.epub", {"x": "x"}, "no epub container"), ("b.docx", {"x": "x"}, "not a Word document"), ("c.xlsx", {"x": "x"}, "not an Excel workbook"),
+                                 ("d.epub", {"META-INF/container.xml": '<c><rootfile full-path="gone.opf"/></c>'}, "epub index missing")):
+            make_zip(self.tmp / name, files)
+            with self.subTest(name), self.assertRaisesRegex(convert.Unreadable, why):
+                convert.convert(self.tmp / name)
+        write_text(self.tmp / "n.ipynb", "{")
+        with self.assertRaisesRegex(convert.Unreadable, "damaged notebook"):
+            convert.convert(self.tmp / "n.ipynb")
+
+    def test_a_tool_that_is_missing_or_fails_is_named(self):
+        for name in ("a.odt", "b.pdf", "c.doc"):
+            (self.tmp / name).write_bytes(b"%PDF-1.4")
+        with mock.patch.object(convert.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(convert.Unreadable, ".odt needs pandoc"):
+                convert.convert(self.tmp / "a.odt")
+            with mock.patch.dict("sys.modules", {"pypdf": None}), self.assertRaisesRegex(convert.Unreadable, "needs pdftotext"):
+                convert.convert(self.tmp / "b.pdf")
+        with mock.patch.object(convert.shutil, "which", side_effect=lambda name: f"/bin/{name}"), mock.patch.object(convert, "run", return_value=answer(err="line\nbroken file", code=1)):
+            for name, why in (("a.odt", "pandoc: line\nbroken file"), ("b.pdf", "pdftotext: line\nbroken file"), ("c.doc", "broken file")):
+                with self.subTest(name), self.assertRaisesRegex(convert.Unreadable, why):
+                    convert.convert(self.tmp / name)
+
+    def test_a_tesseract_that_fails_says_why(self):
+        def run(args, *more, **kw):
+            if args[0] == "pdftoppm":
+                write_text(self.tmp / "page.png", "x")
+                (convert.Path(args[-1]).parent / "p-1.png").write_bytes(b"x")
+                return answer()
+            return answer("List of available languages (1):\neng\n") if "--list-langs" in args else answer(err="Error in boxClipToRectangle:\n box outside", code=1) if args[0] == "tesseract" else answer("\f")
+
+        (self.tmp / "scan.pdf").write_bytes(b"%PDF-1.4")
+        with mock.patch.object(convert.shutil, "which", side_effect=lambda name: f"/bin/{name}"), mock.patch.object(convert, "run", side_effect=run), mock.patch.object(convert, "pictured", return_value=True):
+            with self.assertRaisesRegex(convert.Unreadable, "box outside"):
+                convert.convert(self.tmp / "scan.pdf")
+
+    def test_a_block_between_tildes_is_code(self):
+        text = "# A\n\n~~~sh\n# no heading\n~~~\n\n## B\n\nText."
+        self.assertEqual([b[2] for b in ingest.blocks(text) if b[0] == "heading"], ["A", "B"])
+
+    def test_one_file_with_an_unknown_defect_does_not_stop_the_corpus(self):
+        self.add("a.md", "# A\n\nDead rows stay until a pass removes them.")
+        self.add("b.md", "# B\n\nAn index helps a sparse predicate.")
+        real = convert.convert
+        with mock.patch("forgekit.ingest.convert", side_effect=lambda path, *a, **k: 1 / 0 if path.name == "a.md" else real(path, *a, **k)):
+            text, chunks = self.ingest()
+        self.assertEqual([c["file"] for c in chunks], ["b.md"])
+        self.assertRegex(text, r"GAP .*a\.md.*ZeroDivisionError")
+
+
+class Web(test_fetch.Served):
+    def test_a_page_may_not_send_the_reader_inside(self):
+        """The first address is public, the one it redirects to is not."""
+        port = self.serve(b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.2/secret\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        with mock.patch.object(sources, "inside", side_effect=lambda ip: ip != "127.0.0.1"), self.assertRaisesRegex(ForgeError, "resolves to a private address"):
+            sources.add(self.ws, f"http://127.0.0.1:{port}/page", {})
+        self.refused("ftp://files.test/x is not an http", b"HTTP/1.1 302 Found\r\nLocation: ftp://files.test/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        self.assertEqual(read_jsonl(self.ws.sources_db), [])
+
+    def test_a_page_that_is_too_large_or_not_there(self):
+        with mock.patch.object(sources, "MAX_URL", 10):
+            self.refused("over 60 MB", test_fetch.OK, b"\r\n", b"x" * 50)
+        port = self.serve()
+        with self.here(), mock.patch.object(sources.socket, "create_connection", side_effect=ConnectionRefusedError("refused")), self.assertRaisesRegex(ForgeError, "refused"):
+            sources.add(self.ws, f"http://127.0.0.1:{port}/x", {})
+        with mock.patch.object(sources.socket, "getaddrinfo", side_effect=OSError("no such name")), self.assertRaisesRegex(ForgeError, "nowhere.test: no such name"):
+            sources.add(self.ws, "http://nowhere.test/x", {})
+
+
+class GitHub(ForgeCase):
+    def ask(self, *answers, terms=("vacuum",)):
+        with mock.patch.object(sources.shutil, "which", return_value="/bin/gh"), mock.patch.object(sources.subprocess, "run", side_effect=answers):
+            return sources.discover_github(list(terms), 5)
+
+    def test_answers_of_gh(self):
+        with mock.patch.object(sources.shutil, "which", return_value=None), self.assertRaisesRegex(ForgeError, "the gh command is not installed"):
+            sources.discover_github(["x"], 5)
+        with self.assertRaisesRegex(ForgeError, "gh search repos: not logged in"):
+            self.ask(answer(err="not logged in", code=1))
+        with self.assertRaisesRegex(ForgeError, "gh returned no JSON"):
+            self.ask(answer("<html>"))
+        repo = {"fullName": "a/b", "description": "Tune it", "stargazersCount": 7, "license": {"key": "mit"}, "updatedAt": "2026-01-02T00:00:00Z", "isArchived": True}
+        text = self.ask(answer(json.dumps([repo])), answer(err="rate limit", code=1))
+        self.assertIn("repo\t7\tmit\t2026-01-02\ta/b\tTune it [archived]", text)
+        self.assertIn("# code search failed: gh search code: rate limit", text)
+
+    def test_a_clone_that_fails(self):
+        with mock.patch.object(sources.subprocess, "run", return_value=answer(err="repository not found", code=128)), self.assertRaisesRegex(ForgeError, "clone of a/b failed: repository not found"):
+            sources.add_github(self.ws, "a/b", None, None, {})
+
+    def test_what_add_and_remove_refuse(self):
+        for call, why in ((lambda: self.add("a.md", "x", kind="song"), "unknown kind .song.; use one of"), (lambda: sources.add(self.ws, str(self.tmp / "gone.md"), {}), "gone.md not found"), (lambda: sources.remove(self.ws, "s9"), "no source s9")):
+            with self.assertRaisesRegex(ForgeError, why):
+                call()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 
 from .convert import endings, text_of
-from .core import NAME, as_list, frontmatter, tokens
+from .core import NAME, as_list, frontmatter, plugin_name, tokens
 from .draft import TODO
 from .gate import find_secrets
 
@@ -503,7 +503,7 @@ def validate(root, strict=False, run_official=True):
         body = path.read_text(encoding="utf-8", errors="replace")
         for word, have in (("skill", skills), ("agent", agents)):
             for n in names_in(body, word, lone=False):
-                if ":" in n and n.split(":")[0] != root.name and n.split(":")[0] not in body.split("name:")[0]:
+                if ":" in n and n.split(":")[0] != plugin_name(root) and n.split(":")[0] not in body.split("name:")[0]:
                     continue
                 if n.split(":")[-1] not in skills and n.split(":")[-1] not in agents:
                     rep.warn(path, f"names {word} `{n}`, which is not in this plugin")
