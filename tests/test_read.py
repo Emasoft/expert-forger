@@ -152,6 +152,14 @@ class Drawn(ForgeCase):
                                        "word/charts/chart1.xml": f"<c:chartSpace {A}>{curve('WAL', ['1'], ['4'])}</c:chartSpace>"})
         self.assertEqual(convert.convert(self.tmp / "a.docx")[0], "Before.\n\n[chart]\n\n|  | WAL |\n| 1 | 4 |\n\nAfter.")
 
+    def test_a_date_is_a_date_also_when_the_cell_says_that_it_is_a_number(self):
+        """So LibreOffice writes them, and with it each .xls and .ods: dates came as 40118."""
+        cells = "".join(f'<c r="{c}1" s="{s}"{kind}><v>{v}</v></c>' for c, s, kind, v in (("A", 1, ' t="n"', 40118), ("B", 1, "", 40118), ("C", 2, ' t="n"', 0.25), ("D", 0, ' t="n"', 7), ("E", 1, ' t="str"', 40118)))
+        make_zip(self.tmp / "a.xlsx", {"xl/workbook.xml": f'<workbook {A}><sheets><sheet name="S" r:id="rId1"/></sheets></workbook>', "xl/_rels/workbook.xml.rels": RELS.format('<Relationship Id="rId1" Target="worksheets/sheet1.xml"/>'),
+                                       "xl/styles.xml": '<styleSheet><numFmts><numFmt numFmtId="165" formatCode="DD/MM/YY"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="165"/><xf numFmtId="10"/></cellXfs></styleSheet>',
+                                       "xl/worksheets/sheet1.xml": f"<worksheet><sheetData><row>{cells}</row></sheetData></worksheet>"})
+        self.assertIn("| 2009-11-01 | 2009-11-01 | 25% | 7 | 40118 |", convert.convert(self.tmp / "a.xlsx")[0])
+
     def test_a_text_box_on_a_sheet_is_read(self):
         make_zip(self.tmp / "a.xlsx", {"xl/workbook.xml": f'<workbook {A}><sheets><sheet name="Notes" r:id="rId1"/></sheets></workbook>', "xl/_rels/workbook.xml.rels": RELS.format('<Relationship Id="rId1" Target="worksheets/sheet1.xml"/>'),
                                        "xl/worksheets/sheet1.xml": "<worksheet><sheetData/></worksheet>", "xl/worksheets/_rels/sheet1.xml.rels": RELS.format('<Relationship Id="rId1" Target="../drawings/drawing1.xml"/>'),
@@ -214,6 +222,57 @@ class Small(ForgeCase):
                 else:
                     with self.assertRaisesRegex(convert.Unreadable, "LibreOffice"):
                         convert.convert(self.tmp / "a.doc")
+
+
+class Endings(ForgeCase):
+    """Common endings that the forge did not know, or took for something else (TRDD-AG1JTAC6)."""
+
+    def test_variants_of_office_files_have_the_reader_of_their_kind(self):
+        word = {"word/document.xml": f"<w:document {A}><w:body><w:p><w:r><w:t>Vacuum early.</w:t></w:r></w:p></w:body></w:document>"}
+        slides = {"ppt/slides/slide1.xml": f"<p:sld {A}>{shape(para('Vacuum early.'))}</p:sld>"}
+        for name, parts in (("a.docm", word), ("a.dotx", word), ("a.ppsx", slides), ("a.PPTM", slides)):
+            make_zip(self.tmp / name, parts)
+            self.assertIn("Vacuum early.", convert.convert(self.tmp / name)[0], name)
+        for name, tool in (("a.ods", "LibreOffice"), ("a.pages", "LibreOffice"), ("a.chm", "Calibre"), ("a.azw", "Calibre")):
+            (self.tmp / name).write_bytes(b"x")
+            with mock.patch.object(convert, "office", return_value=None), mock.patch.object(convert, "calibre", return_value=None), self.assertRaisesRegex(convert.Unreadable, tool, msg=name):
+                convert.convert(self.tmp / name)
+
+    def test_asciidoc_ends_in_three_ways_and_a_signature_is_none(self):
+        for name in ("a.asc", "a.asciidoc", "a.adoc"):
+            write_text(self.tmp / name, "== Vacuum\n\nText.")
+            self.assertEqual(convert.convert(self.tmp / name)[0], "# Vacuum\n\nText.", name)
+        write_text(self.tmp / "a.asc", "-----BEGIN PGP SIGNATURE-----\n\niQEz\n-----END PGP SIGNATURE-----\n")
+        with self.assertRaisesRegex(convert.Unreadable, "PGP"):
+            convert.convert(self.tmp / "a.asc")
+
+    def test_a_saved_page_and_a_letter_are_read_without_their_names(self):
+        page = ("From: <Saved by Blink>\r\nSubject: =?utf-8?Q?Vacuum_=E2=80=93_guide?=\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=\"x\"\r\n\r\n--x\r\nContent-Type: text/html\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n"
+                "<meta charset=3D\"utf-8\"><h1>Vacuum</h1><p>Gr=C3=B6=C3=9Fe</p>\r\n--x\r\nContent-Type: image/png\r\n\r\nzz\r\n--x--\r\n")
+        (self.tmp / "a.mhtml").write_bytes(page.encode())
+        self.assertEqual(convert.convert(self.tmp / "a.mhtml")[0], "# Vacuum \u2013 guide\n\n# Vacuum\n\nGröße")
+        (self.tmp / "a.eml").write_bytes("From: ann@example.org\r\nTo: bob@example.org\r\nSubject: Index\r\nContent-Type: text/plain; charset=\"iso-8859-1\"\r\n\r\nLes données\r\n".encode("latin-1"))
+        self.assertEqual(convert.convert(self.tmp / "a.eml")[0], "# Index\n\nLes données")
+        (self.tmp / "a.eml").write_bytes(b"Subject: x\r\nContent-Type: image/png\r\n\r\nzz")
+        with self.assertRaisesRegex(convert.Unreadable, "no text"):
+            convert.convert(self.tmp / "a.eml")
+
+    def test_a_packed_fictionbook_is_copied_unpacked_and_is_a_book(self):
+        book = "<FictionBook><body><section><p>Words.</p></section></body></FictionBook>"
+        make_zip(self.tmp / "war.fb2.zip", {"war.fb2": book})
+        sid = sources.add(self.ws, str(self.tmp / "war.fb2.zip"), {}).split()[0]
+        self.assertEqual([f.name for f in (self.ws.sources / sid).iterdir()], ["war.fb2"])
+        self.assertEqual({r["sid"]: r["kind"] for r in read_jsonl(self.ws.sources_db)}[sid], "book")
+        make_zip(self.tmp / "two.fb2.zip", {"a.fb2": book, "b.fb2": book})
+        sid = sources.add(self.ws, str(self.tmp / "two.fb2.zip"), {}).split()[0]
+        self.assertEqual([f.name for f in (self.ws.sources / sid).iterdir()], ["two.fb2.zip"], "nobody can tell which one is meant, so it stays and is named as a gap")
+
+    def test_a_book_is_a_book_in_every_format(self):
+        for name in ("a.mobi", "a.azw3", "a.fb2", "a.epub"):
+            (self.tmp / name).write_bytes(b"x")
+            sid = sources.add(self.ws, str(self.tmp / name), {}).split()[0]
+            row = next(r for r in read_jsonl(self.ws.sources_db) if r["sid"] == sid)
+            self.assertEqual((row["kind"], row["reuse"]), ("book", "summarize"), name)
 
 
 class Entities(unittest.TestCase):

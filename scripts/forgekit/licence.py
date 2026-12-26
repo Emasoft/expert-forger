@@ -4,7 +4,7 @@ import os
 import re
 from pathlib import Path
 
-from .convert import CODE, DOCUMENTS
+from .convert import CODE, DOCUMENTS, EBOOKS, OFFICE, OLD_OFFICE
 from .core import frontmatter
 
 # Whole names after normalisation. A word inside a sentence ("not public domain", "MIT. Note to the reader: ...") never matches.
@@ -23,7 +23,7 @@ TEXTS = [("unknown", r"proprietary|commons clause|do not (copy|distribute)|may n
          ("Apache-2.0", r"Apache License\s*,?\s*Version 2\.0"), ("MIT", r"\bMIT License|Permission is hereby granted, free of charge"),
          ("AGPL-3.0", r"GNU AFFERO"), ("LGPL-3.0", r"GNU LESSER"), ("GPL-3.0", r"GNU GENERAL PUBLIC"), ("MPL-2.0", r"Mozilla Public License"),
          ("Unlicense", r"This is free and unencumbered"), ("BSD-3-Clause", r"Redistribution and use in source and binary forms"), ("ISC", r"\bISC License")]
-BOUGHT = {".pdf", ".epub", ".docx", ".doc", ".pptx", ".ppt", ".xlsx", ".xls", ".odt", ".mobi", ".azw3", ".fb2"}  # a book does not take the licence of its folder
+BOUGHT = {".pdf", ".epub", ".odt", ".fb2"} | set(OFFICE) | set(OLD_OFFICE) | EBOOKS  # a book does not take the licence of its folder
 # What a published book says of itself near its start, for a book that the ending of its file does not give away. An ISBN, or else a
 # reserved right or the copyright line of a publisher in a text that names no open licence: a company that writes software can be called
 # Media too. Lower case "all rights reserved" is mostly prose.

@@ -2,6 +2,7 @@
 import codecs
 import datetime
 import difflib
+import email.policy
 import hashlib
 import html
 import json
@@ -26,17 +27,21 @@ from . import rtf
 from .core import write_text
 from .rtf import unicode_rtf
 
-TEXT = {".md", ".mdx", ".markdown", ".txt", ".rst", ".adoc", ".org", ".tex", ""}
+ASCIIDOC = {".adoc", ".asciidoc", ".asc"}
+TEXT = {".md", ".mdx", ".markdown", ".rmd", ".qmd", ".txt", ".rst", ".org", ".tex", ""} | ASCIIDOC
 CODE = {".py": "python", ".sh": "bash", ".bash": "bash", ".zsh": "bash", ".js": "javascript", ".mjs": "javascript", ".ts": "typescript",
         ".tsx": "tsx", ".jsx": "jsx", ".swift": "swift", ".kt": "kotlin", ".java": "java", ".go": "go", ".rs": "rust", ".c": "c",
         ".h": "c", ".cpp": "cpp", ".cs": "csharp", ".rb": "ruby", ".php": "php", ".sql": "sql", ".r": "r", ".lua": "lua",
         ".yaml": "yaml", ".yml": "yaml", ".toml": "toml", ".json": "json", ".xml": "xml", ".css": "css", ".ini": "ini",
         ".cfg": "ini", ".csv": "csv", ".tsv": "tsv", ".tf": "hcl", ".graphql": "graphql", ".proto": "proto", ".ps1": "powershell"}
-PANDOC = {".odt": "odt", ".rtf": "rtf", ".fb2": "fb2"}
+PANDOC = {".odt": "odt", ".rtf": "rtf", ".fb2": "fb2", ".textile": "textile", ".mediawiki": "mediawiki"}
 HTML = {".html", ".htm", ".xhtml"}
-OLD_OFFICE = {".doc": "docx", ".ppt": "pptx", ".xls": "xlsx"}  # what another program turns them into
-EBOOKS = {".mobi", ".azw3"}  # Calibre turns them into epub
-DOCUMENTS = TEXT - {""} | HTML | set(PANDOC) | set(OLD_OFFICE) | EBOOKS | {".pdf", ".epub", ".docx", ".pptx", ".xlsx", ".ipynb", ".srt", ".vtt"}  # what people write to be read
+OFFICE = {end: kind for kind, ends in (("docx", ".docx .docm .dotx .dotm"), ("pptx", ".pptx .pptm .ppsx .ppsm .potx .potm"), ("xlsx", ".xlsx .xlsm .xltx .xltm")) for end in ends.split()}
+# What another program turns them into. Not .key: Keynote shares it with private keys. Not .dot: it is a graph more often than a template of Word.
+OLD_OFFICE = {".doc": "docx", ".ppt": "pptx", ".pps": "pptx", ".xls": "xlsx", ".odp": "pptx", ".ods": "xlsx", ".pages": "docx", ".numbers": "xlsx", ".wps": "docx", ".wpd": "docx"}
+EBOOKS = {".mobi", ".azw3", ".azw", ".prc", ".chm", ".lit"}  # Calibre turns them into epub
+MAILS = {".mht", ".mhtml", ".eml"}  # a saved page, or a letter
+DOCUMENTS = TEXT - {""} | HTML | MAILS | set(PANDOC) | set(OFFICE) | set(OLD_OFFICE) | EBOOKS | {".pdf", ".epub", ".ipynb", ".srt", ".vtt"}  # what people write to be read
 READABLE = DOCUMENTS | TEXT | set(CODE)
 SHIPPED_TEXT = TEXT - {""} | HTML | set(CODE) | {".jsonl", ".ipynb", ".srt", ".vtt", ".svg", ".cjs", ".mts", ".conf", ".env"}  # in a plugin these are text, whatever bytes they hold
 SEARCHED = 20_000_000  # bytes of one file in a plugin; the patterns for secrets took 0.2 seconds for a million
@@ -826,7 +831,7 @@ def from_xlsx(path):
                 return rich(child(cell, "is"))
             if kind == "b":
                 return "TRUE" if raw == "1" else "FALSE"
-            return raw if kind or not raw else number(raw, value(cell, "s"))
+            return number(raw, value(cell, "s")) if raw and kind in ("", "n") else raw  # LibreOffice says of each number that it is one
 
         files = {value(r, "Id"): posixpath.normpath(posixpath.join("/xl", value(r, "Target")))[1:] for r in elements("xl/_rels/workbook.xml.rels", "Relationship")}
         out, hidden = [], 0
@@ -856,6 +861,24 @@ def from_xlsx(path):
     return "\n\n".join(out), [f"hidden sheets, left out: {hidden}"] * bool(hidden)
 
 
+ZIPPED = {"epub": from_epub, "docx": from_docx, "pptx": from_pptx, "xlsx": from_xlsx}
+
+
+def from_mail(data):
+    """The page of a saved web archive, or the text of a letter below its subject. Who wrote to whom is no knowledge."""
+    letter = email.message_from_bytes(data, policy=email.policy.default)
+    body = letter.get_body(("html", "plain"))
+    if body is None:
+        raise Unreadable("it holds no text")
+    said = body.get_payload(decode=True) or b""
+    code = encoding(str(body.get_content_charset() or ""))
+    text, notes = (said.decode(code, "replace"), []) if code else decode(said)
+    if body.get_content_type() == "text/html":
+        text = from_html(text)
+    subject = " ".join(str(letter.get("Subject") or "").split())
+    return (f"# {subject}\n\n" if subject else "") + text.replace("\r\n", "\n").strip(), notes
+
+
 def from_old(path):
     """(text, notes) of a format that another program turns into one that is read here."""
     ext = path.suffix.lower()
@@ -878,7 +901,7 @@ def from_old(path):
         if not out.is_file():
             said = (r.stderr or r.stdout).strip().split("\n")[-1]
             raise Unreadable(f"{Path(program).name}: {said[:160] or 'it made no file'}")
-        text, notes = {"epub": from_epub, "docx": from_docx, "pptx": from_pptx, "xlsx": from_xlsx}[kind](out)
+        text, notes = ZIPPED[kind](out)
         if program == "textutil" and not_western(text.encode("cp1252", "ignore")):  # it takes the letters of Word 6 and 95 for Western ones, whatever they are
             raise Unreadable("textutil of macOS does not know the letters of this old file and garbles them; it needs LibreOffice (soffice)")
         return text, notes
@@ -1579,7 +1602,7 @@ def tex_headings(text):
     return marked_up(text, opens, title)
 
 
-MARKUP = {".adoc": adoc_headings, ".org": org_headings, ".tex": tex_headings}
+MARKUP = {**dict.fromkeys(ASCIIDOC, adoc_headings), ".org": org_headings, ".tex": tex_headings}
 
 
 def text_of(path):
@@ -1656,7 +1679,7 @@ def convert(path, lang="eng", ocr=True, cache=None):
     ext = path.suffix.lower()
     if ext == ".pdf":
         return from_pdf(path, lang, ocr, cache)
-    reader = {".epub": from_epub, ".docx": from_docx, ".pptx": from_pptx, ".xlsx": from_xlsx}.get(ext) or (from_old if ext in OLD_OFFICE or ext in EBOOKS else None)
+    reader = from_old if ext in OLD_OFFICE or ext in EBOOKS else ZIPPED.get(OFFICE.get(ext, ext[1:]))
     if reader:
         try:
             return reader(path)
@@ -1678,6 +1701,10 @@ def convert(path, lang="eng", ocr=True, cache=None):
     if path.stat().st_size > MAX_TEXT:
         raise Unreadable(f"a text file over {MAX_TEXT // (1024 * 1024)} MB; split it into smaller files")
     data = path.read_bytes()
+    if ext in MAILS:
+        return from_mail(data)
+    if ext == ".asc" and data.lstrip().startswith(b"-----BEGIN PGP"):
+        raise Unreadable("a signature or a key of PGP, not a text")
     if b"\0" in data[:8192] and not data.startswith((b"\xff\xfe", b"\xfe\xff")):
         raise Unreadable("binary file")
     text, notes = decode(data)

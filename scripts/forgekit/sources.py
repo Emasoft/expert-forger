@@ -22,11 +22,12 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 
 from . import concepts
+from .convert import ASCIIDOC, EBOOKS, READABLE, WESTERN, encoding, not_western
 from .convert import DOCUMENTS as DOC_EXT
-from .convert import READABLE, WESTERN, encoding, not_western
 from .core import (
     NAME,
     ForgeError,
@@ -124,7 +125,7 @@ def wanted(rel, include):
     """
     if include:
         return any(fnmatch.fnmatch(str(rel), p) for g in include for p in (g, g.replace("**/", "")))
-    return rel.suffix.lower() in DOC_EXT or bool(CODE_HOMES & set(rel.parts[:-1]))
+    return Path(unpacked(rel.name)).suffix.lower() in DOC_EXT or bool(CODE_HOMES & set(rel.parts[:-1]))
 
 
 RUN = {"brief.json", "map.tsv", "sources"}  # what lies in the workspace of a run
@@ -135,7 +136,7 @@ def project_beside(folder):
     return next((name for name in PROJECT_FILES if (folder.parent / name).exists()), None) if folder.name in OUTPUT_DIRS else None
 
 
-WRITTEN = {".md", ".mdx", ".markdown", ".rst", ".adoc", ".txt"}
+WRITTEN = {".md", ".mdx", ".markdown", ".rst", ".txt"} | ASCIIDOC
 
 
 def written(folder):
@@ -202,7 +203,7 @@ def copy_in(src, dst, include=None, everything=True):
         if CONTROL.search(src.name):
             return 0, [(CONTROL.sub(" ", src.name), ODD)], rest
         dst.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src, dst / src.name)
+        take(src, dst / src.name)
         return 1, skipped, rest
     left, into = [], dst.parent.resolve()
 
@@ -235,14 +236,33 @@ def copy_in(src, dst, include=None, everything=True):
                 skipped.append((str(rel), "over 200 MB"))
             elif everything and not include or wanted(rel, include):
                 (dst / rel).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(f, dst / rel)
+                take(f, dst / rel)
                 copied += 1
             else:
                 rest[f"{rel.parts[0]}/" if len(rel.parts) > 1 else "./"] += 1
     return copied, [(CONTROL.sub(" ", name), why) for name, why in left + skipped + tools], rest
 
 
-BOOKS = {".pdf", ".epub"}
+BOOKS = {".pdf", ".epub", ".fb2"} | EBOOKS
+
+
+def unpacked(name):
+    """FictionBook usually comes as x.fb2.zip: the name of what is in it."""
+    return name[:-4] if name.lower().endswith(".fb2.zip") else name
+
+
+def take(src, dst):
+    """Copy one file, a packed FictionBook without its archive."""
+    if unpacked(src.name) != src.name:
+        try:
+            with zipfile.ZipFile(src) as z:
+                inside = [i for i in z.infolist() if i.filename.lower().endswith(".fb2")]
+                if len(inside) == 1 and inside[0].file_size <= MAX_FILE:
+                    dst.with_name(unpacked(dst.name)).write_bytes(z.read(inside[0]))
+                    return
+        except (zipfile.BadZipFile, RuntimeError, OSError):  # damaged or with a password: the copy as it is becomes a named gap
+            pass
+    shutil.copyfile(src, dst)
 
 
 def guess_kind(path, copy, rest=()):
@@ -256,7 +276,7 @@ def guess_kind(path, copy, rest=()):
         files = [f for f in copy.rglob("*") if f.is_file()]
         other = [f for f in files if f.suffix.lower() not in BOOKS | IMAGES and not is_licence(f.name) and not f.name.startswith(".")]
         return "book" if not rest and not other and any(f.suffix.lower() in BOOKS for f in files) else "repo"
-    if path.suffix.lower() in BOOKS:
+    if Path(unpacked(path.name)).suffix.lower() in BOOKS:
         return "book"
     if path.suffix == ".md":
         meta = frontmatter(path.read_text(encoding="utf-8", errors="replace"))[0]

@@ -5,7 +5,7 @@ import unicodedata
 import zlib
 from pathlib import Path
 
-from .convert import Passing, Unreadable, convert, endings, fingerprint
+from .convert import ASCIIDOC, Passing, Unreadable, convert, endings, fingerprint
 from .core import (
     ForgeError,
     append_jsonl,
@@ -33,7 +33,7 @@ PICTURES = IMAGES | {".bmp", ".tif", ".tiff", ".heic", ".icns"}
 # The terms of a source are no knowledge of its subject. Only names made of nothing but terms: "license-mitigation.md" and "licensing-guide.md" are guides, and "copying.md" may be one on COPY.
 TERMS = re.compile(r"(?:(?i:licen[sc]e|unlicense)|COPYING)(?i:[-_.](?:(?:mit|apache|bsd|a?gpl|lgpl|mpl|cc)(?:v?\d+)?|v?\d+|lesser|by|sa|isc|clause|only|or-later|third[-_]?party|code|docs?|notice))*(?i:\.(?:md|txt|rst))?$")
 # Where a comment that starts its line hides headings and code too. In other sources its sign is text that a reader sees.
-MARKDOWN = {".md", ".mdx", ".markdown", ".ipynb", ".adoc"}
+MARKDOWN = {".md", ".mdx", ".markdown", ".rmd", ".qmd", ".ipynb"} | ASCIIDOC
 TABLE_RULE = re.compile(r"\|[ \t:|-]+$")
 
 
