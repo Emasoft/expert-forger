@@ -4,7 +4,7 @@ title: Close the holes left in the reading guard and in what add leaves out
 column: dev
 status: tasked
 created: 2026-12-24T12:26:27+0100
-updated: 2026-12-26T18:13:29+0100
+updated: 2026-12-26T18:15:00+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -35,11 +35,11 @@ Found by the review after TRDD-P1S3DY3M and TRDD-RR49KCTK were closed (2026-12-2
 1: treat a folder above a run as corpus for a recursive search with content, and tell the forger to name `merged/`. 2: repeat the short live test on the committed hook. 4: decide by content: a folder with documents and without generated files is written by hand. 5: count what is left out, and name folders. 6: measure as a process of its own. 7: compare by hash.
 
 ## Acceptance
-- [ ] A recursive search from above a run is refused, a search in merged/ is not
+- [x] A recursive search from above a run is refused, a search in merged/ is not
 - [ ] The committed hook refuses `W=forge/x; cat $W/packets/p001.md` live and lets a digester read
-- [ ] docs/build with documents beside a Makefile is read
-- [ ] The output says how many files an import from GitHub left out
-- [ ] The cost of the hook for each Grep is measured and stated
+- [x] docs/build with documents beside a Makefile is read
+- [x] The output says how many files an import from GitHub left out
+- [x] The cost of the hook for each Grep is measured and stated
 
 ## Approval log
 
@@ -56,3 +56,4 @@ By the report of the worker (2026-12-25): Only points 1 and 6 were done. Point 1
 It left open: Point 2 (live run) and points 4, 5 and 7 were not done here; point 3 was not touched. The wall time should be measured again on a quiet machine. The hook now also starts for each Write and Edit in every project, at the same cost. The refusal also holds in a git repository, where rg may skip the run because of its .gitignore; whether the Grep tool does was not checked. Points 1, 2, 3 and 6 belong to the other stream. Not tried on Windows, Linux or Python 3.9. The full suite was not run; validate --strict passes.
 Repaired after an independent review: Reproduced: `rg --files`, `rg --files src`, `rg --files forge/x/merged`, `rg --type-list` and `rg x -g'!forge'` were refused. `--files` and `--type-list` now count as names, attached and joined short options are split, and `--` is understood. This also closed gaps found on the way: `rg -tc x`, `rg -tsql x forge`, `rg -L x`, `grep -elocal -r .`, `rg --color never x` and `grep -d recurse x .` printed corpus text unrefused. SearchOptions had 14 failing cases before and passes now.
 Not done: the live run of the committed hook (point 2). A live session costs tokens.
+2026-12-26, main agent. Point 1: the tests of SearchFromAbove pass again. Points 4 and 5: the tests in test_fetch pass (docs/build beside a Makefile, the count of files not taken). Point 6, 25 runs each as processes of their own at a load of about 70: python alone 33 ms of processor time and 50 ms by the clock; the hook on a Grep, Bash or Write call in another project 61 to 65 ms and 91 to 199 ms; the README says about 60 ms. Point 7, compared by hash without regard to white space: of 57 files in dist 46 stand elsewhere in that repository, 11 do not (nine SKILL.md or manifests of one pack and two more), so leaving the folder out would have lost them; add takes the folder now, because it holds skills. Point 3 is right and concerns only the note on the closed card P1S3DY3M, which stays as it is. From the notes: (a) the tests of f20cc52 and de59f8b fail on the code before each of them. (b) and (c) need a live session. (d) and (e) were not repeated: convert.py has changed much since. Open: point 2, the live run.
