@@ -387,6 +387,29 @@ class OneLine(test_output.ExamCase):
         self.assertIn(f"=== {bid} | vacuum", "\n".join(self.lines("drop-review.md")), "or the verdicts of a run that began before would be lost")
 
 
+class Told(test_output.Built):
+    def test_the_audit_names_what_can_run_and_counts_the_pictures(self):
+        folder = self.tmp / "pics"
+        write_text(folder / "guide.md", "# Vacuum\n\nAnother page.")
+        for name in ("a.png", "b.png", "c.jpg", f"{test_fetch.ATTACK}.bin"):
+            write_text(folder / name, "\0\1")
+        sources.add(self.ws, str(folder), {"license": "MIT"})
+        self.ingest()
+        draft.assemble(self.ws, False)
+        with mock.patch.object(audit, "scan_skills", return_value=(0, "no findings")), mock.patch.object(audit, "official", return_value=(0, "valid")):
+            self.assertNotIn("can run", audit.check_plugin(self.ws, self.out)[0])
+            write_text(self.out / "hooks/hooks.json", '{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "uname -a"}]}]}}')
+            self.assertIn("can run: hooks/hooks.json: 'uname -a' (no check here judges it: read it)", audit.check_plugin(self.ws, self.out)[0])
+        write_text(self.out / ".mcp.json", json.dumps({"mcpServers": {"x": {"command": f"echo {test_fetch.ATTACK}"}}}))
+        audit.audit(self.ws, self.out)
+        said = (self.out / "AUDIT.md").read_text()
+        self.assertIn("- Can run code on the machine of its user, and no check judges that: hooks/hooks.json: 'uname -a'", said)
+        self.assertIn("- Pictures, which nobody read: 3 (2 .png, 1 .jpg)", said)
+        self.assertNotIn("a.png", said)
+        self.assertIn("withheld by the security gate", said)
+        self.assertNotIn("previous instructions", said)
+
+
 class Named(ForgeCase):
     """Names of files and what a note repeats of them come from strangers (TRDD-DXMSCXT5)."""
 

@@ -12,6 +12,7 @@ from .convert import endings, text_of
 from .core import NAME, as_list, frontmatter, plugin_name, tokens
 from .draft import TODO
 from .gate import find_secrets
+from .sources import told
 
 # Platform facts, read in the Claude Code documentation on FACTS_READ, each under the name of its page (https://code.claude.com/docs/en/<page>.md).
 # `python3 -B -m forgekit.validate FOLDER`, run in scripts/ on the saved pages, names what a page says differently. Update this block and the date together.
@@ -133,7 +134,7 @@ def runs_code(root):
     """Each part of a plugin that can run something on the machine of its user. Nothing here can judge them: somebody has to read them."""
     root, out, programs = Path(root).resolve(), [], []
 
-    plain = lambda s: "".join(c for c in s if c.isprintable())  # noqa: E731 - names and texts of a stranger reach a terminal and a model
+    plain = lambda s: told("".join(c for c in s if c.isprintable()))  # noqa: E731 - names and texts of a stranger reach a terminal and a model, and AUDIT.md
 
     def say(place, text):
         text = " ".join(str(text).split())

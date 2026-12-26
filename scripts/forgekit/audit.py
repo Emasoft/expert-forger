@@ -7,6 +7,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
+from .convert import endings
 from .core import (  # noqa: F401 - cli asks here for `output`
     ForgeError,
     foreign,
@@ -50,7 +51,7 @@ from .draft import (
 from .exam import field_gaps, field_rows, no_field, ship_cases
 from .exam import report as exam_report
 from .gate import steering
-from .sources import UNKNOWN
+from .sources import UNKNOWN, told
 from .state import HANDED_OUT, checked, is_made, log_check, results, stamp
 from .validate import official, runs_code, validate
 
@@ -155,6 +156,7 @@ def check_plugin(ws, plugin):
     log_check(ws, "skill-scanner (Cisco, local)", code, detail, plugin)
     lines.append(f"skill-scanner: {code}: {detail}")
     good &= code in NO_FAULT
+    lines += [f"can run: {part} (no check here judges it: read it)" for part in runs_code(plugin)]
     return "\n".join(lines), good
 
 
@@ -360,7 +362,7 @@ def audit(ws, plugin):
     gaps = [f"- Topic without knowledge: {t['title']} ({t['priority']})" for t in topics if not count[t["topic"]]]
     left = unpacked(ws)[0] if ws.chunks.exists() else ()
     if left:
-        files = sorted({f"{c['sid']}/{c['file']}" for c in chunks if c["id"] in left})
+        files = sorted({f"{c['sid']}/{told(c['file'])}" for c in chunks if c["id"] in left})
         gaps.append(f"- Never digested: {len(left)} of {len(chunks)} chunks, from {', '.join(files)}")
     accepted = {r["topic"]: r["reason"] for r in read_jsonl(ws.root / "accepted.jsonl") if r["n"] == 0}
     gaps += [f"- Topic without a firm source, community knowledge only: {t['title']} ({t['priority']})" for t in unfounded(ws)]
@@ -376,12 +378,16 @@ def audit(ws, plugin):
     if no_news(ws):
         gaps.append("- No changelog or release notes among the sources: what changed after their versions is unknown.")
     gaps += [f"- Question {'answered in part' if q['part'] else 'without an answer'} ({q['priority']}): {q['question']} Missing: {q['missing']}" + (f" Accepted: {q['accepted']}" if q["accepted"] else "") for q in open_questions(ws)]
-    gaps += [f"- File not used ({r['status']}): {r['file']}: {'; '.join(r['notes'])}" for r in report if r["status"] != "read"]
-    gaps += [f"- How a file was read: {r['file']}: {'; '.join(r['notes'])}" for r in report if r["status"] == "read" and r["notes"]]
+    pictures = [Path(r["file"]) for r in report if r["status"] == "picture"]
+    if pictures:
+        gaps.append(f"- Pictures, which nobody read: {len(pictures)} ({endings(pictures)})")
+    gaps += [f"- File not used ({r['status']}): {told(r['file'])}: {told('; '.join(r['notes']))}" for r in report if r["status"] not in ("read", "picture")]
+    gaps += [f"- How a file was read: {told(r['file'])}: {told('; '.join(r['notes']))}" for r in report if r["status"] == "read" and r["notes"]]
     gaps += [f"- Source skipped: {public(r['origin']) if r['origin'].startswith('http') else 'local file'}: {r['skip']}" for r in src if r.get("skip")]
     gaps += [f"- Left out of {r['title']}: {'; '.join(out[:20])}" + (f"; and {len(out) - 20} more" if len(out) > 20 else "") for r in src for out in [[x for x in r.get("left_out", []) if not x.endswith("made by a tool")]] if out]
     gaps += [f"- Out of scope by choice: {r['pattern']}: {r['reason']}" for r in read_jsonl(ws.scope)]
     gaps += unchecked(now, EXPECTED)
+    gaps += [f"- Can run code on the machine of its user, and no check judges that: {part}" for part in runs_code(plugin)]
     try:
         edited, added = beside_the_run(ws, plugin)
     except (ForgeError, OSError) as e:
