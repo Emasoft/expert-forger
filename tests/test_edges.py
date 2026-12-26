@@ -1,6 +1,7 @@
 """Branches that no other test reached: refusals that a user or a worker meets, and answers of tools that fail (TRDD-6RXK7UJ2)."""
 import json
 import os
+import re
 import subprocess
 import time
 import unittest
@@ -385,16 +386,23 @@ class OneLine(test_output.ExamCase):
         self.sound("drop-review.md")
         bid = "d" + core.short_hash("\n".join([BROKEN, "off topic", "topic: Vacuum tuning. When must autovacuum be tuned?"]), 10)
         self.assertIn(f"=== {bid} | vacuum", "\n".join(self.lines("drop-review.md")), "or the verdicts of a run that began before would be lost")
+        write_text(self.ws.merged / "vacuum.dropped.tsv", f"{aid}\toverruled by a00000001\n")
+        atoms = {aid: read_jsonl(self.ws.atoms)[0], "a00000001": {"id": "a00000001", "topic": "vacuum", "text": BROKEN}}
+        atoms[aid]["text"] = "Set it to 0.02."
+        digest.drop_review(self.ws, atoms, True)
+        self.sound("drop-review.md")
 
 
 class Told(test_output.Built):
     def test_the_audit_names_what_can_run_and_counts_the_pictures(self):
         folder = self.tmp / "pics"
-        write_text(folder / "guide.md", "# Vacuum\n\nAnother page.")
+        write_text(folder / f"{test_fetch.ATTACK}.md", "# Vacuum\n\nAnother page.")
         for name in ("a.png", "b.png", "c.jpg", f"{test_fetch.ATTACK}.bin"):
             write_text(folder / name, "\0\1")
         sources.add(self.ws, str(folder), {"license": "MIT"})
         self.ingest()
+        for status in ("read", "unreadable"):
+            core.append_jsonl(self.ws.ingest_report, {"sid": "s1", "file": f"{test_fetch.ATTACK}.{status}", "status": status, "tokens": 0, "notes": [f"{test_fetch.ATTACK} {status}"]})
         draft.assemble(self.ws, False)
         with mock.patch.object(audit, "scan_skills", return_value=(0, "no findings")), mock.patch.object(audit, "official", return_value=(0, "valid")):
             self.assertNotIn("can run", audit.check_plugin(self.ws, self.out)[0])
@@ -406,7 +414,8 @@ class Told(test_output.Built):
         self.assertIn("- Can run code on the machine of its user, and no check judges that: hooks/hooks.json: 'uname -a'", said)
         self.assertIn("- Pictures, which nobody read: 3 (2 .png, 1 .jpg)", said)
         self.assertNotIn("a.png", said)
-        self.assertIn("withheld by the security gate", said)
+        for part in ("- Never digested: 1 of ", "- File not used (unreadable): ", "- How a file was read: "):
+            self.assertRegex(said, f"{re.escape(part)}.*withheld by the security gate")
         self.assertNotIn("previous instructions", said)
 
 
@@ -423,6 +432,23 @@ class Named(ForgeCase):
         sources.add(self.ws, str(folder), {"license": "MIT"})
         said = self.ingest()[0] + digest.chunk_list(self.ws, "Vacuum")
         self.assertIn("withheld by the security gate", said)
+        self.assertNotIn("previous instructions", said)
+
+    def test_no_note_and_no_name_of_a_licence_file_steers_it(self):
+        folder, real = self.tmp / "docs", ingest.converted
+        for name in ("guide.md", "closed.md", f"{test_fetch.ATTACK}.md", f"{test_fetch.ATTACK}/LICENSE"):
+            write_text(folder / name, f"# Vacuum\n\nTune autovacuum on busy tables, says {len(name)}.")
+
+        def noted(ws, f, *more):
+            if f.name == "closed.md":
+                raise convert.Unreadable(test_fetch.ATTACK)
+            text, notes, kept = real(ws, f, *more)
+            return text, [*notes, test_fetch.ATTACK], kept
+
+        sources.add(self.ws, str(folder), {"license": "MIT"})
+        with mock.patch.object(ingest, "converted", noted):
+            said = self.ingest()[0]
+        self.assertEqual([sum(line.startswith(kind) for line in said.split("\n")) for kind in ("GAP", "NOTE", "NOT READ: 1 licence")], [1, 2, 1], said)
         self.assertNotIn("previous instructions", said)
 
 
