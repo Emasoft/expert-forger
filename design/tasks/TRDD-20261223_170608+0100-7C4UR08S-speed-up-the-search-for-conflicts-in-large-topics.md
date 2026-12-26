@@ -1,10 +1,10 @@
 ---
 trdd-id: 7C4UR08S
 title: Speed up the search for conflicts in large topics
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T17:06:08+0100
-updated: 2026-12-26T02:20:41+0100
+updated: 2026-12-26T17:44:49+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -34,6 +34,7 @@ Skip pairs without a shared setting or word by an index; keep the result of one 
 ## Approval log
 
 - 2026-12-23T17:06:08+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T17:44:49+0100 — column → dev by main-agent@expert-forger.
 
 ## Result
 
