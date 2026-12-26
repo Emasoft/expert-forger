@@ -4,7 +4,7 @@ title: Close the holes left in the reading guard and in what add leaves out
 column: todo
 status: tasked
 created: 2026-12-24T12:26:27+0100
-updated: 2026-12-24T14:33:12+0100
+updated: 2026-12-26T02:21:14+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-24T12:26:27+0100
+implementation-commits: [1ad5b99, 79df3ff, 2e7fce2, 3c6ad36]
 ---
 
 # Close the holes left in the reading guard and in what add leaves out
@@ -47,3 +48,10 @@ Found by the review after TRDD-P1S3DY3M and TRDD-RR49KCTK were closed (2026-12-2
 ## Notes
 
 - 2026-12-24, from the review of ZDL2LA3Q and HN92UDI0: (a) the tests of the OCR fix (f20cc52) and of `expert-forge scan` (de59f8b) were never run against the old code; (b) /forge-status got the sentence "Run this command alone" after its live test; (c) /forge-scan was tried with haiku only, and one sentence keeps a model from adding a command of its own; (d) box 4 of HN92UDI0 says every removed line was read, but every kind was: digits were folded and page numbers read by their distance to the page; (e) the diff of convert.py was not read as a whole before 265a071; (f) the commit hook names one finding that is older than these commits.
+
+## Result
+
+By the report of the worker (2026-12-25): Only points 1 and 6 were done. Point 1: `grep -rn x .`, `rg x` and the Grep tool with content from above a run were allowed (8 failures in SearchFromAbove) and are now refused, with a message that names merged/ and --exclude-dir=forge. Searches in merged/ or src, for names or counts only, or with forge left out go on. Point 6, medians of 25 runs as processes of their own: `python3 -c pass` 35 ms of processor time; the hook on a Grep in another project 62 ms, so about 27 ms more. In a second run the old hook took 45 ms and the new one 77 ms. Wall time for that Grep: median 424 ms, minimum 76 ms, on a machine with a load of about 120. Points 4, 5 and 7 only. 4: a build folder beside a project file is read when it holds only written text, pictures and a licence. 5: add-github says how many files it did not take, by folder, and discover-local names the build folders it passed over. (shortened)
+It left open: Point 2 (live run) and points 4, 5 and 7 were not done here; point 3 was not touched. The wall time should be measured again on a quiet machine. The hook now also starts for each Write and Edit in every project, at the same cost. The refusal also holds in a git repository, where rg may skip the run because of its .gitignore; whether the Grep tool does was not checked. Points 1, 2, 3 and 6 belong to the other stream. Not tried on Windows, Linux or Python 3.9. The full suite was not run; validate --strict passes.
+Repaired after an independent review: Reproduced: `rg --files`, `rg --files src`, `rg --files forge/x/merged`, `rg --type-list` and `rg x -g'!forge'` were refused. `--files` and `--type-list` now count as names, attached and joined short options are split, and `--` is understood. This also closed gaps found on the way: `rg -tc x`, `rg -tsql x forge`, `rg -L x`, `grep -elocal -r .`, `rg --color never x` and `grep -d recurse x .` printed corpus text unrefused. SearchOptions had 14 failing cases before and passes now.
+Not done: the live run of the committed hook (point 2). A live session costs tokens.
