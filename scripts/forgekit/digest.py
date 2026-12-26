@@ -30,6 +30,7 @@ from .core import (
     terms,
     tokens,
     unbroken,
+    unframed,
     unproven,
     unspaced,
     weight,
@@ -188,7 +189,7 @@ def packets(ws, size):
                 info.append(f"NEAR-DUPLICATE of {near[c['id']]}: extract only what differs")
             if c.get("labels"):
                 info.append("labels: " + ", ".join(c["labels"]))
-            parts.append(f"=== BEGIN {c['id']} | {c['heading'] or c['file']} | {' | '.join(info)}\n{c['text']}\n=== END {c['id']}")
+            parts.append(f"=== BEGIN {c['id']} | {c['heading'] or c['file']} | {' | '.join(info)}\n{unframed(c['text'])}\n=== END {c['id']}")
         write_text(ws.packets / f"{pid}.md", HEAD.format(pid=pid, subject=brief["subject"], topics=listing) + "\n" + "\n\n".join(parts) + "\n")
         write_json(ws.packets / f"{pid}.json", {"id": pid, "chunks": [c["id"] for c in group], "tokens": sum(c["tokens"] for c in group), "near": near, **({"gone": [*gone]} if gone else {})})
 
@@ -486,7 +487,8 @@ def write_sheets(ws, blocks, size=8000):
     Returns what readers left open. A file without any verdict that counts is put aside, or its sheet would wait for ever.
     """
     parts, used, last = [[]], 0, None
-    for head, source in blocks:
+    for head, raw in blocks:
+        source = unframed(raw)
         text = f"{head}\n--- source\n{source if source != last else '(the same text as in the block above)'}\n"
         if parts[-1] and used + tokens(text) > size:
             parts.append([])
@@ -1399,15 +1401,16 @@ def drop_review(ws, atoms, save):
                 continue
             row = about.get(topic, {})
             proof = f"[{other['id']}] {other['text']}" if other else f"topic: {row.get('title', topic)}. {row.get('questions', '')}"
+            shown = unbroken(proof)  # the id is that of the text as it is: a verdict that was given still counts
             if (aid, reason) in cut:  # the reader must see that the words are gone, not only that they should be
-                proof += "\n--- the text now\n" + "\n".join(passages(ws, aid))
+                now = "\n".join(passages(ws, aid))
+                proof, shown = f"{proof}\n--- the text now\n{now}", f"{shown}\n--- the text now\n{unframed(now)}"
             bid = "d" + short_hash("\n".join([atoms[aid]["text"], reason, proof]), 10)
             verdict = verdicts.get(bid, {})
             if verdict.get("verdict") == "wrong":
                 why = verdict["reason"] or "the reader gives no reason"
                 wrong[topic].append(f"{aid} is overruled in part, but the cut or the text is wrong: {why}" if " in part by " in reason else f"{aid} must come back, it is not {m.group(1).lower()}: {why}")
             elif not verdict:
-                shown = proof.replace(other["text"], unbroken(other["text"]), 1) if other else proof  # the id is that of the text as it is: a verdict that was given still counts
                 todo.append(f"=== {bid} | {topic} | {reason} | DROP\n{unbroken(atoms[aid]['text'])}\n--- {'statements' if other else 'context'}\n{shown}\n")
     path = ws.root / "drop-review.md"
     if save and todo:

@@ -1,10 +1,10 @@
 ---
 trdd-id: 6RXK7UJ2
 title: Cover the untested branches
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T12:56:37+0100
-updated: 2026-12-26T06:18:52+0100
+updated: 2026-12-26T07:44:53+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -35,6 +35,7 @@ Add tests with small fixtures and fake executables for the external tools.
 - 2026-12-23T12:56:37+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-26T04:54:52+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-26T04:54:56+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-26T07:44:53+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column ai_review).
 
 ## Result
 

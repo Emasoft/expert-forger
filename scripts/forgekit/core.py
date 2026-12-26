@@ -345,6 +345,11 @@ def unbroken(text):
     return " ⏎ ".join(str(text).splitlines())
 
 
+def unframed(text):
+    """A text that keeps its lines in a packet or on a sheet. One that looks like the head or a part of our own blocks gets a space in front: it would end this block or open another."""
+    return re.sub(r"(?m)^(?=(?:===|---) )", " ", text)
+
+
 # On every sheet for a second reader: far from its instructions a reader took the form of another review.
 ANSWER = BREAK + " Write one line for each block: {\"block\":\"<id>\",\"verdict\":\"ok\"} or {\"block\":\"<id>\",\"verdict\":\"wrong\",\"reason\":\"...\"}"
 
