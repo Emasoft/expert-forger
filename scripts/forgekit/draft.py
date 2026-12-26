@@ -589,7 +589,8 @@ def sources_table(ws):
             if r["reuse"] == "verbatim":
                 parts = {**parts, **{f: lic for f, lic in closed.get(r["sid"], {}).items() if not any(f == p or f.startswith(p + "/") for p in parts)}}
             use += exceptions(parts, licences=False)
-            rows.append(f"| {' | '.join(str(x or '-').replace('|', '/') for x in (public(r['title']) if re.match(r"https?://", str(r['title'])) else r['title'], r['kind'], r['version'], r['date'], r['license'], use, origin))} |")
+            title = public(r["title"]) if str(r["title"]).startswith(("http://", "https://")) else r["title"]  # a page added without a title has its address there
+            rows.append(f"| {' | '.join(str(x or '-').replace('|', '/') for x in (title, r['kind'], r['version'], r['date'], r['license'], use, origin))} |")
     return "\n".join(rows) + "\n"
 
 
