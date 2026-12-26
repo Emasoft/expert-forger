@@ -114,7 +114,8 @@ class Statements(ForgeCase):
             text, ok = self.check(self.good, {**self.good, **change})
             self.assertFalse(ok)
             self.assertRegex(text + (self.ws.root / "rejected.jsonl").read_text(), why)
-        self.assertFalse(self.check(self.good, "[1, 2]")[1], "a list is no statement")
+        text = self.check(self.good, "[1, 2]")[0] + (self.ws.root / "rejected.jsonl").read_text()
+        self.assertIn("not an object", text, "a list is no statement")
 
     def test_a_packet_without_an_answer_is_open(self):
         for n in range(3):
