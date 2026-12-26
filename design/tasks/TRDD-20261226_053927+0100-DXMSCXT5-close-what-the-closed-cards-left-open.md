@@ -4,7 +4,7 @@ title: Close what the closed cards left open
 column: ai_review
 status: tasked
 created: 2026-12-26T05:39:27+0100
-updated: 2026-12-26T07:39:10+0100
+updated: 2026-12-26T08:18:12+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-26T05:39:27+0100
-implementation-commits: [08d6892, aa7acb6, eafb3c4, cbcda62, c264fbd, a8cf7b9, ce41260, 694e92e]
+implementation-commits: [08d6892, aa7acb6, eafb3c4, cbcda62, c264fbd, a8cf7b9, ce41260, 694e92e, 2d0b1d6, dd248d6]
 ---
 
 # Close what the closed cards left open
@@ -55,6 +55,7 @@ Found while the results of the 62 cards closed on 2026-12-26 were compared with 
 
 The refusal for an examinee covers the whole run, but Claude Code calls the hook for a Read only below sources/, packets/ and exam/ and for chunks.jsonl. So merged/, topics/, atoms.jsonl and out/ stay readable to an examinee who guesses the path: they hold knowledge, not keys, and would only help the baseline. Not widened, because every Read in a forge/ folder would then start Python.
 Correction: commits aa7acb6 to c264fbd are each broken for Chinese, Japanese and Thai. A new constant took the name WORD, which norm() uses. The check of each commit alone ran test_edges and test_arms only and did not see it; the full suite did, and a8cf7b9 repairs it.
+Added after the second review: a line in a source, a key page, a draft or an answer that looks like the head of one of our blocks (=== or ---, then a space) gets a space in front in packets and sheets (2d0b1d6). Before, a hostile source could add a block to a sheet, which then waited for a verdict. Open by design: until exam-grade moves the answers into the run, they lie in forge/arm-<hex>/, and only the random name hides that folder from the other arm. runs_code names what it recognises, and the first 20 scripts.
 
 ## Result
 

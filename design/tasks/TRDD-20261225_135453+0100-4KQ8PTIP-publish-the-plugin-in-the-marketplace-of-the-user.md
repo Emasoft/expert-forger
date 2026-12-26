@@ -4,7 +4,7 @@ title: Publish the plugin in the marketplace of the user
 column: dev
 status: tasked
 created: 2026-12-25T13:54:53+0100
-updated: 2026-12-26T07:23:10+0100
+updated: 2026-12-26T08:18:06+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: infra
@@ -46,3 +46,5 @@ The fixes run as a workflow with up to 24 agents (eight workers, eight reviewers
 The marketplace validator (CPV) on eb84e59: 6 critical and 22 major findings, each looked at with its line. Critical: four cards that quote attack texts, the text of a refusal in the guard, an example command in the hook guide. Major, 20 of no defect: four cards that quote attacks, two cards and two tests with example commands or paths, four lines of the gate and the chunker that name invisible signs in order to remove them, the file header of old Office files, three lines of the hook tester that set the variables Claude Code sets, three example paths, the placeholder skill-name. Major, 2 real and of style: skills/plugin-structure (5,151 estimated tokens) and skills/skill-development (5,600) are over its limit of 5,000.
 Correction, 2026-12-26: the six critical findings are four in three cards, one in the guard and one in the hook guide. The ten findings in cards were each read since: all quote attacks or describe them, none is a defect.
 History searched again on 2026-12-26, on a8cf7b9: every added line of main and every commit message, for the login name, the machine, the handle of the account address, disks, home folders and addresses. Found: the name of the disk in an old version of card A00W74ZD, as before; and an address at gmail.com with an Italian mobile number, made up as an example by an auditor, in card HUI5QM7X and in tests/test_read.py. The address may belong to somebody. The test now uses example.org; the archived card and the history still hold it.
+Correction: the search noted above as made on a8cf7b9 ran one commit earlier, on c264fbd, left out merges, file names and the real name of the user, and ran no secret scanner. Repeated in full on dd248d6 (376 commits, 60,848 added lines with merges, 559 file names, all messages, authors and tags; login, real name, both names of the machine, the handle of the account address, disks, home folders, phone prefix, network addresses; gitleaks): the same two traces and nothing else, no secret. It must run again on the commit that is published. Besides, design/ quotes orders of the user word for word.
+CPV on dd248d6: 6 critical, 23 major. The 28 findings of eb84e59 are the same (cards moved to archived, line numbers changed); the new one is the quoted example path /home/postgres in card 8WI5SLH1, no defect. Still real: the two guides over 5,000 tokens.
