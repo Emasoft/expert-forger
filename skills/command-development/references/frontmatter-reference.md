@@ -144,7 +144,7 @@ allowed-tools: "*"
 model: haiku    # Fast, efficient for simple tasks
 ```
 ```yaml
-model: sonnet   # Balanced performance (default)
+model: sonnet   # Balanced performance
 ```
 ```yaml
 model: opus     # Maximum capability for complex tasks
@@ -166,7 +166,7 @@ model: haiku
 ```
 
 **Use `sonnet` for:**
-- Standard commands (default)
+- Standard commands
 - Balanced speed/quality
 - Most common use cases
 
@@ -440,14 +440,10 @@ Type "APPROVED" to confirm deployment.
 
 **Invalid YAML syntax:**
 ```yaml
----
-description: Missing quote
-allowed-tools: Read, Write
-model: sonnet
----  # ❌ Missing closing quote above
+argument-hint: [source] [target]  # ❌ YAML reads a list and then more text
 ```
 
-**Fix:** Validate YAML syntax
+**Fix:** Put the value in quotes: `argument-hint: "[source] [target]"`. `claude plugin validate` says nothing about it; `/expert-forger:forge-scan <plugin folder>` names it.
 
 **Incorrect tool specification:**
 ```yaml
