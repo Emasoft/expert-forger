@@ -203,17 +203,21 @@ class ShellExamples(unittest.TestCase):
             def git(*args):
                 subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.org", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args], cwd=home, check=True, capture_output=True)
 
-            def stop(active=False):
-                return subprocess.run(["bash", str(tools / "hook.sh")], cwd=home, input=json.dumps({"stop_hook_active": active}), capture_output=True, text=True, timeout=120, env={**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"})
+            def stop(active=False, at=home):
+                return subprocess.run(["bash", str(tools / "hook.sh")], cwd=at, input=json.dumps({"stop_hook_active": active}), capture_output=True, text=True, timeout=120, env={**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"})
             git("init", "-q")
             (home / "my file.js").write_text("a\n")
             git("add", "my file.js")
+            self.assertIn("finding in my file.js", stop().stderr, "a repository without a commit")
             git("commit", "-q", "-m", "x")
             self.assertEqual(stop().returncode, 0)
             (home / "my file.js").write_text("b\n")
             (home / "new.ts").write_text("c\n")
-            r = stop()
-            self.assertEqual((r.returncode, "finding in my file.js" in r.stderr, "finding in new.ts" in r.stderr), (2, True, True), r)
+            (home / "caf\u00e9.js").write_text("d\n")
+            (home / "sub").mkdir()
+            for at in (home, home / "sub"):
+                r = stop(at=at)
+                self.assertEqual((r.returncode, *(f"finding in {name}" in r.stderr for name in ("my file.js", "new.ts", "caf"))), (2, True, True, True), r)
             self.assertEqual(stop(active=True).returncode, 0, "or Claude could never stop")
 
 
@@ -230,9 +234,9 @@ class EveryFileIsNamed(unittest.TestCase):
 
 class FitsACompaction(unittest.TestCase):
     def test_no_skill_is_longer_than_what_claude_keeps(self):
-        """After a compaction only the first 5,000 tokens of a skill are left: skill-development had about 5,600, and its end was lost (TRDD-YJGRWWLG)."""
+        """After a compaction only the first 5,000 tokens of a skill are left. By estimate two guides were longer (TRDD-YJGRWWLG)."""
         for path in ROOT.glob("skills/*/SKILL.md"):
-            self.assertLess(len(path.read_text(encoding="utf-8")) / 3.5, 5000, path)  # about 3.5 characters for a token, as another validator counts it
+            self.assertLess(len(frontmatter(path.read_text(encoding="utf-8"))[1]) / 3.1, 5000, path)  # an estimate: another validator gave 5,151 tokens to a body of 16,244 characters
 
 
 class Notice(unittest.TestCase):

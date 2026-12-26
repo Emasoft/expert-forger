@@ -273,14 +273,25 @@ if [ "$(jq -r '.stop_hook_active')" = "true" ]; then
   exit 0
 fi
 
-# Staged, not staged and new files. A name with a space stays one name
+cd "$(git rev-parse --show-toplevel)" || exit 0
+
+# Staged, not staged and new files, in the whole repository. -z keeps names with spaces and accents as they are
+changed() {
+  if git rev-parse -q --verify HEAD > /dev/null; then
+    git diff -z --name-only --diff-filter=d HEAD
+  else
+    git ls-files -z --cached
+  fi
+  git ls-files -z --others --exclude-standard
+}
+
 found=""
-while IFS= read -r file; do
+while IFS= read -r -d '' file; do
   case "$file" in
     *.js|*.ts) said=$(npx eslint --quiet "$file" 2>&1) || found+="$file:"$'\n'"$said"$'\n' ;;
     *.py) said=$(python3 -m pylint --errors-only "$file" 2>&1) || found+="$file:"$'\n'"$said"$'\n' ;;
   esac
-done < <(git diff --name-only --diff-filter=d --relative HEAD; git ls-files --others --exclude-standard)
+done < <(changed)
 
 if [ -n "$found" ]; then
   # Exit code 2 blocks the stop, and Claude reads stderr. Exit code 1 would only report an error.
