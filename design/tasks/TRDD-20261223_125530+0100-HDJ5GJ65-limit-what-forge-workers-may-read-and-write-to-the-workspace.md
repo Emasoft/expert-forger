@@ -1,10 +1,10 @@
 ---
 trdd-id: HDJ5GJ65
 title: Limit what forge workers may read and write to the workspace
-column: ai_review
+column: todo
 status: tasked
 created: 2026-12-23T12:55:30+0100
-updated: 2026-12-26T03:16:50+0100
+updated: 2026-12-26T04:03:16+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -42,6 +42,7 @@ a PreToolUse hook on Write|Edit limiting forge workers to the workspace; add Mon
 - 2026-12-23T12:55:30+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-26T02:39:15+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-26T02:39:21+0100 — column → ai_review by main-agent@expert-forger.
+- 2026-12-26T04:03:16+0100 — column → todo by main-agent@expert-forger.
 
 ## Result
 
@@ -50,3 +51,4 @@ It left open: The title also says 'read', the design only Write|Edit: workers wi
 Repaired after an independent review: Reproduced on this Mac: a worker could write to OUT/ and Out/. The name of the folder is now compared without case, and `out` itself is refused as well. OutInCapitals failed before and passes now; `outline/` stays allowed.
 Reading is not limited: a worker with the Read tool can read what the session allows. The design asked for writing only.
 The first box is open: this was tried in tests, not with a live worker.
+Goes back to todo: the live try with a worker belongs together with the live run of TRDD-7XAVW96C.
