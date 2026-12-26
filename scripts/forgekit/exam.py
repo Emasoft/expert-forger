@@ -147,10 +147,7 @@ def check(ws, reason=None):
     problems += check_field(ws, {t for t, p in topics.items() if p == "common" and t not in solid})
     marks = []
     if not problems:  # a reader is worth its cost only when everything a script can see is right
-        # The whole key page section goes with each quote: the next sentence can limit or reverse it.
-        pages = {c["id"]: c["text"] for c in read_jsonl(key_space(ws).chunks)}
-        wrong, marks = check_meaning(ws, [(q, [f"quote: {k['quote']}" for k in q["key"]] + [f"section {i}: {pages[i]}" for i in dict.fromkeys(k["chunk"] for k in q["key"])] if q["set"] == "field"
-                                           else [f"[{e}] {atoms[e]['text']}" for e in q["evidence"]]) for q in sound if not out_of_field(q)])
+        wrong, marks = check_meaning(ws, proofs(ws, sound, atoms))
         problems += wrong
     gaps = [*marks, *(f"note: no key found for '{q}': {why}" for q, why in field_gaps(ws))]
     pairs = sum(not out_of_field(q) for q in sound if q["set"] == "corpus") or sum(not out_of_field(q) for q in sound)
@@ -283,6 +280,30 @@ def check_field(ws, weak):
 SUBSTANCE = ('Ask of each "must" point also: would a correct expert who never read these statements say it? A reason, what a thing is meant for, and the words of a source '
              'do not pass when the advice is complete without them. That alone never makes a key wrong: answer {"block":"<id>","verdict":"ok","reason":"extra: <the point>"}.')
 
+def proofs(ws, qs, atoms):
+    """[(question, what its key rests on)]. The whole key page section goes with each quote: the next sentence can limit or reverse it."""
+    pages = {c["id"]: c["text"] for c in read_jsonl(key_space(ws).chunks)}
+    return [(q, [f"quote: {k['quote']}" for k in q["key"]] + [f"section {i}: {pages[i]}" for i in dict.fromkeys(k["chunk"] for k in q["key"])] if q["set"] == "field"
+             else [f"[{e}] {atoms[e]['text']}" for e in q["evidence"]]) for q in qs if not out_of_field(q)]
+
+
+def key_block(q, proof):
+    """(id, text) of one key for its reader."""
+    text = f"Question: {q['question']}\n" + "".join(f"- must: {m}\n" for m in q["must"]) + "".join(f"- must not: {m}\n" for m in q.get("must_not") or [])
+    return "k" + short_hash(text + "\n".join(proof), 10), text
+
+
+def beyond(verdict):
+    """The point that a key reader would not expect from an expert who never read the source, or nothing."""
+    return verdict["reason"][6:].strip() if verdict.get("verdict") == "ok" and verdict["reason"].lower().startswith("extra:") else ""
+
+
+def marked_keys(ws, qs):
+    """{question id: such a point}. A marked point is graded as before: in three trials readers found these points, but could not decide about them."""
+    verdicts, _ = review_verdicts(ws.exam / "key-review.jsonl")
+    return {q["id"]: point for q, proof in proofs(ws, qs, digest.standing(ws)) for point in [beyond(verdicts.get(key_block(q, proof)[0], {}))] if point}
+
+
 def check_meaning(ws, rows):
     """(problems, notes). Problems until a second reader has compared each key with the statements or quotes it rests on.
 
@@ -291,14 +312,13 @@ def check_meaning(ws, rows):
     verdicts, odd = review_verdicts(ws.exam / "key-review.jsonl")
     problems, todo, notes = [], [], []
     for q, proof in rows:
-        text = f"Question: {q['question']}\n" + "".join(f"- must: {m}\n" for m in q["must"]) + "".join(f"- must not: {m}\n" for m in q.get("must_not") or [])
-        bid = "k" + short_hash(text + "\n".join(proof), 10)
+        bid, text = key_block(q, proof)
         verdict = verdicts.get(bid, {})
         if verdict.get("verdict") == "wrong":
             problems.append(f"{q['id']}: the reviewer says: {verdict.get('reason') or 'wrong, no reason given'}")
         elif verdict.get("verdict") == "ok":
-            if verdict["reason"].lower().startswith("extra:"):
-                notes.append(f"note: {q['id']}: the key reader would not expect this from an expert who never read the source: {verdict['reason'][6:].strip()}. The point is graded as before")
+            if beyond(verdict):
+                notes.append(f"note: {q['id']}: the key reader would not expect this from an expert who never read the source: {beyond(verdict)}. The point is graded as before")
         else:
             todo.append(f"=== {bid} | {q['id']} | {q['topic']} | KEY\n{text}--- statements\n" + "\n".join(unframed(p) if p.startswith("section ") else unbroken(p) for p in proof) + "\n")  # a page keeps its lines
     packet = ws.exam / "key-review.md"
@@ -804,6 +824,7 @@ def score(ws, result, expert="a", by=None, raw=None):
     if against:  # reported, not required: it says whether digesting was worth more than handing over the sources
         bounds = interval(against)
         lines.append(f"against the same model with the raw sources: {sum(against) / len(against):+.0%} on {len(against)} questions (95% interval {bounds[0]:+.0%} to {bounds[1]:+.0%}): {verdict(*bounds)}")
+    lines += loose_wins(ws, qs, grades)
     alone = sorted(q["id"] for q in qs.values() if not out_of_field(q) and "baseline" not in grades.get(q["id"], {}))
     if alone or not judged:
         ok = False
@@ -826,6 +847,20 @@ def score(ws, result, expert="a", by=None, raw=None):
     told = f"{conditions(ws, result, by, expert)} {graded}".strip()
     record(ws, "score", passed=passed, conditions=told, result=lines, topics=by_topic(ws, qs.values(), grades))
     return "\n".join(lines + notes), passed
+
+
+def loose_wins(ws, qs, grades):
+    """What a gain is worth if each win on a marked key is taken for a draw: the baseline may have lacked nothing but a phrase of the source. Reported, it changes no verdict."""
+    marks, lines = marked_keys(ws, qs.values()), []
+    for kind, label in (("corpus", "uses its corpus"), ("field", "knows the field")):
+        mine = [q for q in qs.values() if q["set"] == kind]
+        won = [q["id"] for q in mine if not out_of_field(q) and "baseline" in grades.get(q["id"], {}) and grades[q["id"]].get("expert", 0) > grades[q["id"]]["baseline"]]
+        loose = [i for i in won if i in marks]
+        if loose:
+            diffs = tally(mine, {**grades, **{i: {**grades[i], "baseline": grades[i]["expert"]} for i in loose}})[2]
+            lines.append(f"{label}: the keys of {len(loose)} of {len(won)} questions won ({' '.join(loose)}) hold a point that, as their reader judged, an expert who never read the source would not name. "
+                         f"With these taken for draws: gain {sum(diffs) / len(diffs):+.0%}: {verdict(*interval(diffs))}")
+    return lines
 
 
 def by_topic(ws, qs, grades):

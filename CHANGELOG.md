@@ -23,6 +23,6 @@ First public release.
 ### Known open points
 
 - The guard hook was tried in tests, not in a live session of this version.
-- A key of the exam can still ask for a reason instead of an action; no script or reader takes such a point out.
+- A key of the exam can still ask for a reason instead of an action; no script or reader takes such a point out. The score and the audit say how many wins may rest on one, and what is left of the gain without them.
 - An examinee can open the packets of the run, because the arm that answers from the raw sources needs them. The guard keeps it from the keys only.
 - `status` takes about 10 seconds of processor time on 3,000 statements in one topic.

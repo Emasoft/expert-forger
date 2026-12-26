@@ -167,6 +167,28 @@ class Substance(test_output.ExamCase):
         self.assertTrue(ok, text)
         self.assertIn("note: q1: the key reader would not expect this from an expert who never read the source: scale factor of 0.01", text)
 
+    def mark(self, *names):
+        """The key reader calls a point of these questions extra."""
+        exam.check(self.ws)
+        packet = (self.ws.exam / "key-review.md").read_text()
+        write_text(self.ws.exam / "key-review.jsonl", "".join(json.dumps({"block": b, "verdict": "ok", "reason": "extra: the 0.01" if q in names else "each point is proven"}) + "\n" for b, q in re.findall(r"(?m)^=== (k\w+) \| (\w+)", packet)))
+
+    def test_the_score_and_the_audit_say_which_wins_may_rest_on_a_phrase(self):
+        self.mark("q1", "q2")
+        self.graded([True, True], [False, True])
+        text, passed = exam.score(self.ws, None)
+        self.assertTrue(passed, "a mark changes no verdict")
+        said = ("uses its corpus: the keys of 1 of 1 questions won (q1) hold a point that, as their reader judged, an expert who never read the source would not name. "
+                "With these taken for draws: gain +0%: no gain shown")
+        self.assertIn(said, text)
+        self.assertNotIn(said, "\n".join(text.split("\n")[:2]), "the record of the check keeps the first two lines, and they tell whether there was a gain")
+        self.assertIn(said, self.audited())
+
+    def test_a_score_without_such_a_win_says_nothing_of_it(self):
+        self.mark("q2")
+        self.graded([True, True], [False, True])
+        self.assertNotIn("taken for draws", exam.score(self.ws, None)[0])
+
     def test_the_examiner_is_shown_the_form(self):
         guide = (test_output.ROOT / "agents/forge-examiner.md").read_text(encoding="utf-8")
         shown = [json.loads(line) for line in guide.split("\n") if line.startswith("{") and '"must"' in line]
