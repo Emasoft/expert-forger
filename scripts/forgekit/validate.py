@@ -326,12 +326,12 @@ def check_common(rep, path, text, fields):
             rep.warn(path, f"{said} (declared intended; read it)")
         else:
             rep.error(path, f"{said} (escape the example, or declare 'shell-injection: intended' in the frontmatter)")
-    named = "".join(f"|{re.escape(n)}\\b" for n in as_list(fields.get("arguments")))
+    named = "".join(f"|{re.escape(n)}\\b" for n in as_list(fields.get("arguments"), spaces=True))
     for run in [m.group(0) for m in INLINE_SHELL.finditer(text)] + fenced(text)[1]:
         if re.search(rf"(?<!\\)\$(?:\d|\{{?ARGUMENTS{named})", run):  # also where the command itself is intended: a quote in the argument ends any quoting
             rep.error(path, f"pastes an argument into a shell command that runs before anybody can look at it: {' '.join(run.split())[:80]}. Let Claude run it with the Bash tool")
             break
-    if any(EVERY_COMMAND.match(t) for t in as_list(fields.get("allowed-tools"))):
+    if any(EVERY_COMMAND.match(t) for t in as_list(fields.get("allowed-tools"), spaces=True)):
         rep.warn(path, "allowed-tools approves every shell command in advance, or an interpreter that runs any code; name the command or the script, as in Bash(git status:*)")
     for key in loose_yaml(text):
         rep.warn(path, f"a strict YAML reader refuses or cuts the value of '{key}'; put it in quotes")
@@ -369,7 +369,7 @@ def check_agents(rep, root, skills, agents):
             target = skills.get(s.split(":")[-1])
             if target is None:
                 rep.error(path, f"preloads skill '{s}', which is not in this plugin")
-            elif frontmatter(target.read_text(encoding="utf-8"))[0].get("disable-model-invocation") == "true":
+            elif frontmatter(target.read_text(encoding="utf-8"))[0].get("disable-model-invocation", "").lower() in ("true", "yes", "on", "1"):
                 rep.error(path, f"preloads '{s}', but disable-model-invocation makes the preload a silent no-op")
         if tokens(body) > 8000:
             rep.warn(path, f"system prompt of about {tokens(body)} tokens is paid on every run; move knowledge to references")

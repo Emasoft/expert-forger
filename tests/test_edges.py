@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import time
 import unittest
 from unittest import mock
 
@@ -298,6 +299,37 @@ class Converters(ForgeCase):
             text, chunks = self.ingest()
         self.assertEqual([c["file"] for c in chunks], ["b.md"])
         self.assertRegex(text, r"GAP .*a\.md.*ZeroDivisionError")
+
+
+class Lists(unittest.TestCase):
+    def test_fields_that_are_split_at_spaces_too(self):
+        for text, all_of_it, words in (("Read Bash(git status:*) PowerShell", ["Read Bash(git status:*) PowerShell"], ["Read", "Bash(git status:*)", "PowerShell"]),
+                                       ("Read, Bash(a (b, c) d, e) Grep", ["Read", "Bash(a (b, c) d, e) Grep"], ["Read", "Bash(a (b, c) d, e)", "Grep"]),
+                                       ("[a, \"b\"]", ["a", "b"], ["a", "b"]), ("- Read\n- Bash(x y)", ["Read", "Bash(x y)"], ["Read", "Bash(x y)"]), ("Read(x, Bash", ["Read(x", "Bash"], ["Read(x", "Bash"]), ("", [], [])):
+            with self.subTest(text):
+                self.assertEqual(core.as_list(text), all_of_it)
+                self.assertEqual(core.as_list(text, spaces=True), words)
+
+    def test_a_long_field_takes_no_time_by_its_square(self):
+        for piece in ("a,", "a ", "(", "(a,", "((a),", "(a) "):
+            with self.subTest(piece):
+                start = time.process_time()
+                core.as_list(piece * 100_000, spaces=True)
+                core.as_list(piece * 100_000)
+                self.assertLess(time.process_time() - start, 5)
+
+
+class Grants(test_scan.Plugin):
+    def test_a_grant_after_a_space_is_seen(self):
+        for head, body, why in (("allowed-tools: Read Bash(*)", "Do it.", "approves every shell command"), ("arguments: ref file", "State: !`git show $file`", "pastes an argument into a shell command")):
+            with self.subTest(head):
+                root = self.plugin({"commands/c.md": f"---\ndescription: Does it.\n{head}\n---\n{body}"})
+                self.assertIn(why, validate.validate(root, strict=True, run_official=False)[0])
+
+    def test_a_skill_that_is_closed_to_the_model_in_other_words(self):
+        for word in ("true", "Yes", "on", "1"):
+            root = self.plugin({"skills/do-it/SKILL.md": test_scan.SKILL.format(f"disable-model-invocation: {word}\n", "Do it."), "agents/a.md": "---\nname: a\ndescription: Use for the thing.\nskills: do-it\n---\n" + "You are an expert. " * 8})
+            self.assertIn("silent no-op", validate.validate(root, strict=True, run_official=False)[0], word)
 
 
 class Web(test_fetch.Served):
