@@ -23,7 +23,7 @@ A forge costs millions of tokens, see [Cost](#cost). The forger tells you what i
 
 **This is an early release.** One small forge ran from start to audit, from about 24,500 tokens of source text. Nobody has forged a whole book with it yet. Begin with a chapter or a few skills.
 
-Other commands: `/expert-forger:forge-status`, `/expert-forger:forge-audit [plugin]`, `/expert-forger:forge-scan <plugin>`. The scan lists each part of a plugin that can run something on your machine, and a plugin with such a part does not pass until you have judged it yourself.
+Other commands: `/expert-forger:forge-status`, `/expert-forger:forge-audit [plugin]`, `/expert-forger:forge-scan <plugin>`. The scan lists the parts of a plugin that it recognises as able to run something on your machine: hooks, servers, monitors, broad permissions, and scripts, of which it names the first 20. A plugin with such a part does not pass the scan: read the parts, and judge them yourself.
 
 `forge-audit` also takes a plugin that was not forged here. It gets the checks, an exam on its field with answers from official pages, and an audit in the workspace. Nothing is written into the plugin, and it is not loaded. The sources it was built from are not at hand, so three things stay open, and the audit says so: whether its rules rest on evidence, whether it uses its corpus, and whether it copies text that it may not.
 
