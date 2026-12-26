@@ -1,5 +1,6 @@
 """Reading the sources: what is left out, what is refused and what the user is told."""
 import io
+import json
 import shutil
 import subprocess
 import threading
@@ -65,6 +66,136 @@ class OddFiles(ForgeCase):
         data = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(504)  # how an encrypted .docx begins
         for name in ("a.docx", "a.pptx"):
             self.assertIn("password", self.said(name, data), name)
+
+
+A = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="urn:p" xmlns:c="urn:c" xmlns:d="urn:d" xmlns:mc="urn:mc" xmlns:w="urn:w" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+RELS = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{}</Relationships>'
+
+
+def para(*lines, props=""):
+    return f"<a:p>{props}" + "<a:br><a:rPr/></a:br>".join(f"<a:r><a:rPr/><a:t>{line}</a:t></a:r>" for line in lines) + "</a:p>"
+
+
+def shape(body, kind=""):
+    place = f'<p:nvSpPr><p:nvPr><p:ph type="{kind}"/></p:nvPr></p:nvSpPr>' if kind else ""
+    return f"<p:sp>{place}<p:txBody>{body}</p:txBody></p:sp>"
+
+
+def points(values, code=""):
+    return (f"<c:formatCode>{code}</c:formatCode>" if code else "") + "".join(f'<c:pt idx="{i}"><c:v>{v}</c:v></c:pt>' for i, v in enumerate(values))
+
+
+def curve(name, across, up, code=""):
+    return f"<c:ser><c:tx><c:strRef><c:strCache>{points([name])}</c:strCache></c:strRef></c:tx><c:cat><c:numRef><c:numCache>{points(across, code)}</c:numCache></c:numRef></c:cat><c:val><c:numRef><c:numCache>{points(up)}</c:numCache></c:numRef></c:val></c:ser>"
+
+
+class Drawn(ForgeCase):
+    """What stands on a slide or in a drawing beside plain paragraphs. Found on 881 real files (TRDD-AG1JTAC6)."""
+
+    def slide(self, body, parts=None, rels=""):
+        make_zip(self.tmp / "s.pptx", {"ppt/slides/slide1.xml": f"<p:sld {A}><p:cSld><p:spTree>{body}</p:spTree></p:cSld></p:sld>", "ppt/slides/_rels/slide1.xml.rels": RELS.format(rels), **(parts or {})})
+        return convert.convert(self.tmp / "s.pptx")
+
+    def test_a_line_break_parts_two_words(self):
+        self.assertEqual(self.slide(shape(para("Automatic verification", "Fluctuat")))[0], "## Slide 1\n\nAutomatic verification\nFluctuat")
+
+    def test_title_depth_and_raised_digits(self):
+        raised = '<a:p><a:r><a:t>10</a:t></a:r><a:r><a:rPr baseline="30000"/><a:t>6</a:t></a:r></a:p>'
+        self.assertEqual(self.slide(shape(para("Costs", "of it"), "title") + shape(para("Rows") + para("dead", props='<a:pPr lvl="1"/>') + raised))[0],
+                         "## Slide 1: Costs of it\n\nRows\n  - dead\n10^6")
+        self.assertEqual(self.slide(shape(para("Part two"), "ctrTitle"))[0], "## Slide 1: Part two\n\nPart two", "a title alone is text")
+
+    def test_footers_dates_and_numbers_of_slides_stay_out(self):
+        text, notes = self.slide(shape(para("Text")) + shape(para("ACME 2026"), "ftr") + shape(para("7"), "sldNum") + shape(para("1 May"), "dt"))
+        self.assertEqual((text, notes), ("## Slide 1\n\nText", ['footers of slides, left out: 1, for example "ACME 2026" x1']))
+
+    def test_a_table_on_a_slide_keeps_its_rows(self):
+        rows = "".join("<a:tr>" + "".join(f"<a:tc><a:txBody>{para(c)}</a:txBody></a:tc>" for c in row) + "</a:tr>" for row in (("Mode", "Writers"), ("a|b", "one")))
+        self.assertEqual(self.slide(f"<p:graphicFrame><a:graphic><a:graphicData><a:tbl>{rows}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>")[0],
+                         "## Slide 1\n\n| Mode | Writers |\n| a\\|b | one |")
+
+    def test_what_is_said_twice_for_old_programs_is_read_once(self):
+        self.assertEqual(self.slide(f"<mc:AlternateContent><mc:Choice>{shape(para('New form'))}</mc:Choice><mc:Fallback>{shape(para('New form'))}</mc:Fallback></mc:AlternateContent>")[0], "## Slide 1\n\nNew form")
+
+    def test_the_author_describes_a_picture(self):
+        for said, want in (("Plan of the vacuum process", "[image: Plan of the vacuum process]"), ("K:\\my projects\\cow\\pict.png", ""), ("logo", ""), ("A close up of a map&#10;&#10;Description automatically generated", "[image: A close up of a map]")):
+            text = self.slide(shape(para("Text")) + f'<p:pic><p:nvPicPr><p:cNvPr id="1" descr="{said}"/></p:nvPicPr></p:pic>')[0]
+            self.assertEqual(text, "## Slide 1\n\nText" + (f"\n\n{want}" if want else ""), said)
+
+    def test_a_diagram_is_a_list(self):
+        def point(key, text, kind=""):
+            return f'<d:pt modelId="{key}" type="{kind}"><d:t>{para(text) if text else ""}</d:t></d:pt>'
+        data = f'<d:dataModel {A}><d:ptLst>{point("1", "Analyze")}{point("0", "", "doc")}{point("2", "Vacuum")}{point("3", "dead rows")}{point("9", "Loose")}</d:ptLst><d:cxnLst><d:cxn srcId="0" destId="1" srcOrd="1"/><d:cxn srcId="0" destId="2" srcOrd="0"/><d:cxn srcId="2" destId="3" srcOrd="0"/><d:cxn srcId="3" destId="2" srcOrd="0"/><d:cxn type="presOf" srcId="1" destId="3" srcOrd="0"/></d:cxnLst></d:dataModel>'
+        rel, frame = '<Relationship Id="rId2" Target="../diagrams/data1.xml"/>', '<p:graphicFrame><d:relIds r:dm="rId2"/></p:graphicFrame>'
+        self.assertEqual(self.slide(frame, {"ppt/diagrams/data1.xml": data}, rel)[0], "## Slide 1\n\n- Vacuum\n  - dead rows\n- Analyze\n- Loose")
+        self.assertEqual(self.slide(shape(para("Text")) + frame, {"ppt/diagrams/data1.xml": "<broken"}, rel)[0], "## Slide 1\n\nText\n\n[diagram that could not be read]")
+        self.assertIn("diagram that could not be read", self.slide(frame, {}, rel)[0], "the file is not there")
+
+    def chart(self, series, title="Rows per second"):
+        data = f"<c:chartSpace {A}><c:chart><c:title><c:tx><c:rich>{para(title)}</c:rich></c:tx></c:title><c:plotArea><c:lineChart>{series}</c:lineChart><c:valAx><c:title>{para('ms')}</c:title></c:valAx></c:plotArea></c:chart></c:chartSpace>"
+        return self.slide('<p:graphicFrame><c:chart r:id="rId3"/></p:graphicFrame>', {"ppt/charts/chart1.xml": data}, '<Relationship Id="rId3" Target="/ppt/charts/chart1.xml"/>')[0].split("\n\n", 1)[1]
+
+    def test_a_chart_is_a_table(self):
+        self.assertEqual(self.chart(curve("WAL", ["1", "8"], ["4.4000000000000004", "9"]) + curve("DELETE", ["1", "8"], ["2"])),
+                         "[chart: Rows per second / ms]\n\n|  | WAL | DELETE |\n| 1 | 4.4 | 2 |\n| 8 | 9 |  |")
+        self.assertIn("| 2026-05-01 | 3 |", self.chart(curve("a", ["46143"], ["3"], "m/d/yyyy")))
+        self.assertEqual(self.chart(curve("a", ["1"], ["3"]) + curve("b", ["2"], ["4"])).count("\n\n"), 2, "two curves over other values are two tables")
+
+    def test_a_long_chart_is_cut_and_says_so(self):
+        n = convert.CHART_ROWS + 7
+        text = self.chart(curve("a", range(n), range(n)))
+        self.assertEqual((text.count("\n| "), text.endswith("[7 more rows of the chart are left out]")), (1 + convert.CHART_ROWS, True))
+
+    def test_a_chart_in_a_word_document_follows_its_paragraph(self):
+        body = f"<w:document {A}><w:body><w:p><w:r><w:t>Before.</w:t></w:r><w:r><w:drawing><c:chart r:id=\"rId3\"/></w:drawing></w:r></w:p><w:p><w:r><w:t>After.</w:t></w:r></w:p></w:body></w:document>"
+        make_zip(self.tmp / "a.docx", {"word/document.xml": body, "word/_rels/document.xml.rels": RELS.format('<Relationship Id="rId3" Type="x/chart" Target="charts/chart1.xml"/>'),
+                                       "word/charts/chart1.xml": f"<c:chartSpace {A}>{curve('WAL', ['1'], ['4'])}</c:chartSpace>"})
+        self.assertEqual(convert.convert(self.tmp / "a.docx")[0], "Before.\n\n[chart]\n\n|  | WAL |\n| 1 | 4 |\n\nAfter.")
+
+    def test_a_text_box_on_a_sheet_is_read(self):
+        make_zip(self.tmp / "a.xlsx", {"xl/workbook.xml": f'<workbook {A}><sheets><sheet name="Notes" r:id="rId1"/></sheets></workbook>', "xl/_rels/workbook.xml.rels": RELS.format('<Relationship Id="rId1" Target="worksheets/sheet1.xml"/>'),
+                                       "xl/worksheets/sheet1.xml": "<worksheet><sheetData/></worksheet>", "xl/worksheets/_rels/sheet1.xml.rels": RELS.format('<Relationship Id="rId1" Target="../drawings/drawing1.xml"/>'),
+                                       "xl/drawings/drawing1.xml": f"<x {A}>{shape(para('Read this first'))}</x>"})
+        self.assertEqual(convert.convert(self.tmp / "a.xlsx")[0], "## Notes\n\nRead this first")
+
+    def test_tables_inside_tables_without_end_get_a_clear_message(self):
+        deep = 3000
+        make_zip(self.tmp / "a.docx", {"word/document.xml": f"<w:document {A}><w:body>" + "<w:tbl><w:tr><w:tc>" * deep + "</w:tc></w:tr></w:tbl>" * deep + "</w:body></w:document>"})
+        with self.assertRaisesRegex(convert.Unreadable, "too deeply"):
+            convert.convert(self.tmp / "a.docx")
+
+
+class Small(ForgeCase):
+    """Faults of other formats that real files showed (TRDD-AG1JTAC6)."""
+
+    def test_results_of_a_notebook_are_read_and_long_ones_counted(self):
+        def result(**k):
+            return json.dumps(k)
+        outputs = ",".join((result(output_type="stream", text=["3 rows\n", "```\n"]), result(data={"text/plain": "<Figure size 640x480 with 1 Axes>"}), result(data={"text/plain": ["   n\n", "0  1"]}),
+                            result(output_type="error", ename="ValueError", evalue="no rows"), result(text="x" * (convert.OUTPUT + 1)), "7", result(text=5)))
+        write_text(self.tmp / "a.ipynb", '{"cells": [{"cell_type": "code", "source": "f()", "outputs": [' + outputs + "]}]}")
+        self.assertEqual(convert.convert(self.tmp / "a.ipynb"), ("```python\nf()\n```\n\n````text\n3 rows\n```\n````\n\n```text\n   n\n0  1\n```\n\n```text\nValueError: no rows\n```", ["outputs of more than 2000 signs, left out: 1"]))
+
+    def test_a_script_with_an_odd_end_does_not_hide_the_page(self):
+        self.assertEqual(convert.from_html('<head><script lang="x">var a;</script language></head><body><p>This is a test.</p>'), "This is a test.")
+
+    def test_a_first_letter_that_is_a_picture_stays(self):
+        self.assertEqual(convert.from_html('<p><span><img alt="E" src="e.png"></span>LIZABETH passed.</p><p>Press <img alt="x"> now</p>'), "ELIZABETH passed.\n\nPress  now")
+
+    def test_letters_that_textutil_garbles_are_refused(self):
+        """Word 6 and 95 in Cyrillic: 75,000 words of one file came out as Western letters."""
+        (self.tmp / "a.doc").write_bytes(b"\xd0\xcf\x11\xe0")
+        words = "Проверка установки программы и запуск на данном компьютере"
+        for text, fine in ((words.encode("cp1251").decode("cp1252"), False), (words, True), ("Überprüfung der Größe: où êtes-vous", True)):
+            def fake(args, *_, text=text, **__):
+                make_zip(Path(args[4]), {"word/document.xml": f"<w:document {A}><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>"})
+                return subprocess.CompletedProcess(args, 0, "", "")
+            with mock.patch.object(convert, "office", return_value=None), mock.patch.object(convert.shutil, "which", return_value="/usr/bin/textutil"), mock.patch.object(convert, "run", side_effect=fake):
+                if fine:
+                    self.assertEqual(convert.convert(self.tmp / "a.doc")[0], text)
+                else:
+                    with self.assertRaisesRegex(convert.Unreadable, "LibreOffice"):
+                        convert.convert(self.tmp / "a.doc")
 
 
 class Entities(unittest.TestCase):

@@ -177,6 +177,8 @@ class Markdown(HTMLParser):
             self.raised = True
         elif tag == "img" and len(given.get("alt", "").split()) > 2:
             self.say(f"[image: {' '.join(given['alt'].split())}]")
+        elif tag == "img" and re.fullmatch(r"[^\W\d_]", given.get("alt", "").strip()) and re.search(r"(?:\A|\n) *\Z", "".join(self.out[-1][-3:])):
+            self.say(given["alt"].strip())  # the large first letter of a chapter, drawn as a picture
         elif tag in self.BLOCK:
             self.block()
 
@@ -242,7 +244,7 @@ def mark_unclosed(text):
 
 
 def from_html(text, drop=Markdown.DROP):
-    text = mark_unclosed(text)
+    text = mark_unclosed(re.sub(r"(?i)</(script|style)\s[^<>]*>", r"</\1>", text))  # Python 3.9 takes `</script language>` for script, and the page with it
     while True:
         parser = Markdown()
         parser.DROP = drop
@@ -400,6 +402,111 @@ def value(node, name="val"):
     return next((v for k, v in node.attrib.items() if local(k) == name), "") if node is not None else ""
 
 
+def links(z, name):
+    """{id: file in the archive} of what a part of an Office file refers to."""
+    folder, base = posixpath.split(name)
+    rels = posixpath.join(folder, "_rels", base + ".rels")
+    return {value(r, "Id"): posixpath.normpath(posixpath.join("/", folder, value(r, "Target")))[1:]
+            for r in (xml_root(z.read(rels)) if rels in z.namelist() else ()) if value(r, "TargetMode") != "External"}
+
+
+def formula(tag, text):
+    """A part of a formula, so that x squared does not become x2."""
+    if tag in ("sup", "sub", "den") and text:
+        return {"sup": "^", "sub": "_", "den": "/"}[tag] + (f"({text})" if len(text) > 1 else text)
+    return f"({text})" if tag == "num" and len(text) > 1 else text
+
+
+def drawn_text(node):
+    """The text of a paragraph on a slide, in a shape, a diagram or a chart."""
+    said = []
+    for e in node:
+        tag = local(e.tag)
+        if tag == "t":
+            said.append(e.text or "")
+        elif tag == "br":
+            said.append("\n")
+        elif tag not in Word.SKIP | {"endParaRPr"}:
+            text, raised = drawn_text(e), value(child(e, "rPr"), "baseline")
+            said.append("^" + text if tag == "r" and raised.isdigit() and int(raised) and re.match(r"[\d+\u2212-]", text) else formula(tag, text))
+    return "".join(said)
+
+
+def one_line_of(node):
+    return " ".join(" ".join(drawn_text(p) for p in node.iter() if local(p.tag) == "p").split()) if node is not None else ""
+
+
+def table_of(rows):
+    return "\n".join("| " + " | ".join(text.replace("|", "\\|") for text in row) + " |" for row in rows if any(row))
+
+
+def description(node):
+    """What the author says of a picture. A path is no description, and neither is a word or two."""
+    said = " ".join((value(node, "descr") or value(node, "title")).replace("Description automatically generated", "").split())
+    return f"[image: {said}]" if len(said.split()) > 2 and not re.search(r"(?i)[\\/][^\\/ ]+[\\/]|\.(?:png|jpe?g|gif|bmp|tiff?|emf|wmf|svg)$", said) else ""
+
+
+def diagram(root):
+    """SmartArt as a list: each point below the one it belongs to."""
+    points, below, out, seen = {value(p, "modelId"): p for p in root.iter() if local(p.tag) == "pt"}, {}, [], set()
+    for c in root.iter():
+        if local(c.tag) == "cxn" and value(c, "type") in ("", "parOf"):
+            place = value(c, "srcOrd")
+            below.setdefault(value(c, "srcId"), []).append((int(place) if place.isdigit() else 0, value(c, "destId")))
+
+    def put(key, depth):
+        if key in points and key not in seen:
+            seen.add(key)
+            text = one_line_of(points[key])
+            if text:
+                out.append("  " * depth + "- " + text)
+            for _, lower in sorted(below.get(key, [])):
+                put(lower, depth + bool(text))
+
+    for key in sorted(points, key=lambda k: value(points[k], "type") != "doc"):  # the root of the tree first, then what nothing leads to
+        put(key, 0)
+    return "\n".join(out)
+
+
+CHART_ROWS = 60  # of one chart; a measured curve can have thousands of points
+
+
+def chart(root):
+    """The titles of a chart and its numbers as a table. The file keeps what the chart shows, whether or not the workbook behind it is there."""
+    def cached(node):
+        found = {}
+        for level in node.iter() if node is not None else ():
+            code = getattr(child(level, "formatCode"), "text", None) or ""
+            for p in level:
+                if local(p.tag) == "pt" and value(p, "idx").isdigit():
+                    text, at = " ".join((getattr(child(p, "v"), "text", None) or "").split()), int(value(p, "idx"))
+                    text = shown(text, "", code)
+                    found[at] = f"{text} / {found[at]}" if at in found else text  # an outer group of the axis comes later
+        return found
+
+    titles = [t for t in (one_line_of(e) for e in root.iter() if local(e.tag) == "title") if t]
+    tables = {}
+    for s in (e for e in root.iter() if local(e.tag) == "ser"):
+        name = " ".join(cached(child(s, "tx")).values()) or getattr(child(s, "tx", "v"), "text", None) or ""
+        across, up = (next((cached(child(s, kind)) for kind in kinds if child(s, kind) is not None), {}) for kinds in (("cat", "xVal"), ("val", "yVal")))
+        if up:
+            tables.setdefault(tuple(sorted(across.items())), []).append((name, up))
+    out = ["[chart" + (f": {' / '.join(titles)}" if titles else "") + "]"] if titles or tables else []
+    for across, series in tables.items():
+        across, at = dict(across), sorted(set(dict(across)).union(*(up for _, up in series)))
+        rows = [["", *(name for name, _ in series)], *([across.get(i, str(i + 1)), *(up.get(i, "") for _, up in series)] for i in at[:CHART_ROWS])]
+        out.append(table_of(rows) + (f"\n[{len(at) - CHART_ROWS} more rows of the chart are left out]" if len(at) > CHART_ROWS else ""))
+    return "\n\n".join(out)
+
+
+def figure(z, name, tag):
+    """The text of a chart or a diagram that stands in a file of its own. A damaged one must not cost the document."""
+    try:
+        return (chart if tag == "chart" else diagram)(xml_root(z.read(name)))
+    except (Unreadable, KeyError):
+        return f"[{'chart' if tag == 'chart' else 'diagram'} that could not be read]"
+
+
 def child(node, *names):
     """The element down this path of names, or None."""
     for name in names:
@@ -416,7 +523,7 @@ class Word:
         main = self.related("").get("officeDocument", "word/document.xml")
         if main not in self.names:
             raise Unreadable("not a Word document")
-        parts = self.related(main)
+        parts, self.links = self.related(main), links(z, main)
         root = {name: xml_root(z.read(parts[name])) if parts.get(name) in self.names else () for name in ("styles", "numbering", "footnotes", "endnotes")}
         self.styles = {value(s, "styleId"): s for s in root["styles"] if local(s.tag) == "style"}
         self.notes = {(kind[:-1] + "Reference", value(n, "id")): n for kind in ("footnotes", "endnotes") for n in root[kind] if not value(n, "type")}
@@ -504,10 +611,11 @@ class Word:
                     self.cited.append((tag, value(e, "id")))
                     said.append(f"[^{'e' if tag[0] == 'e' else ''}{value(e, 'id')}]")
             elif tag == "drawing":
-                about = next((" ".join(t.split()) for d in e.iter() if local(d.tag) in ("docPr", "cNvPr") for t in (value(d, "descr"), value(d, "title")) if len(t.split()) > 2), "")
                 text, more = self.inline(e)
                 boxes += more
-                said.append((f"[image: {about}]" if about else "") + text)
+                said.append(next(filter(None, (description(d) for d in e.iter() if local(d.tag) in ("docPr", "cNvPr"))), "") + text)
+            elif tag in ("chart", "relIds") and (value(e, "id") or value(e, "dm")) in self.links:
+                boxes.append(figure(self.z, self.links[value(e, "id") or value(e, "dm")], tag))
             elif tag == "txbxContent":
                 boxes.append(e)
             else:
@@ -520,11 +628,7 @@ class Word:
                         text = f"<!--{text}-->"  # as a comment, so that the security gate sees it before it is removed
                     elif value(child(e, "rPr", "vertAlign")) == "superscript" and re.match(r"[\d+\u2212-]", text):
                         text = "^" + text
-                elif tag in ("sup", "sub", "den") and text:  # of a formula
-                    text = {"sup": "^", "sub": "_", "den": "/"}[tag] + (f"({text})" if len(text) > 1 else text)
-                elif tag == "num" and len(text) > 1:
-                    text = f"({text})"
-                said.append(text)
+                said.append(formula(tag, text))
         return "".join(said), boxes
 
     def blocks(self, node):
@@ -559,7 +663,10 @@ class Word:
             mark = self.marker(node)
             self.out.append(("item", mark + text.strip().replace("\n", "\n" + " " * len(mark))) if mark else ("text", plain(text.strip())))
         for box in boxes:
-            self.blocks(box)
+            if isinstance(box, str):
+                self.out += [("text", box)] * bool(box)
+            else:
+                self.blocks(box)
 
     def table(self, node):
         def under(node, name):
@@ -611,31 +718,61 @@ def from_docx(path):
         return word.text(), notes
 
 
+RUNNING = {"sldNum", "dt", "ftr", "hdr"}  # places of a slide for its number, the date, the footer and the header: the same on every slide
+
+
+def slide_text(z, name, feet):
+    """(title, text) of a slide or its notes: shapes in the order of the file, tables, diagrams, charts and what the author says of a picture. Footers are only counted."""
+    title, parts = [], links(z, name)
+
+    def walk(node, out):
+        for e in node:
+            tag = local(e.tag)
+            if tag == "sp":
+                kind, lines = value(child(e, "nvSpPr", "nvPr", "ph"), "type"), []
+                walk(e, lines)
+                if kind in RUNNING:
+                    feet.update(lines if kind in ("ftr", "hdr") else ())
+                elif kind in ("title", "ctrTitle") and lines and not title:
+                    title.append(" ".join(" ".join(lines).split()))
+                elif lines:
+                    out.append("\n".join(lines))
+            elif tag == "p":
+                text, depth = drawn_text(e).strip(), value(child(e, "pPr"), "lvl")
+                if text:
+                    out.append(f"{'  ' * int(depth)}- {text}" if depth.isdigit() and int(depth) else text)
+            elif tag == "tbl":
+                out.append(table_of([[one_line_of(cell) for cell in row if local(cell.tag) == "tc"] for row in e if local(row.tag) == "tr"]))
+            elif tag == "pic":
+                out.append(description(child(e, "nvPicPr", "cNvPr")))
+            elif tag in ("chart", "relIds") and (value(e, "id") or value(e, "dm")) in parts:
+                out.append(figure(z, parts[value(e, "id") or value(e, "dm")], tag))
+            elif tag != "Fallback":  # the same once more, for programs that cannot show the other form
+                walk(e, out)
+
+    out = []
+    walk(xml_root(z.read(name)), out)
+    return "".join(title), "\n\n".join(filter(None, out)) or "".join(title)
+
+
 def from_pptx(path):
     """(text, notes). Slides in the order of the presentation, each with its own notes. The numbers in the file names say neither."""
     with open_zip(path) as z:
         names = set(z.namelist())
-
-        def links(name):
-            """{id: file} of what a part of the presentation refers to."""
-            folder, _, last = name.rpartition("/")
-            rels = f"{folder}/_rels/{last}.rels"
-            return {r.get("Id"): posixpath.normpath(posixpath.join("/", folder, r.get("Target", ""))).lstrip("/") for r in xml_root(z.read(rels))} if rels in names else {}
-
-        def said(name):
-            paras = ["".join(t.text or "" for t in p.iter() if local(t.tag) == "t") for p in xml_root(z.read(name)).iter() if local(p.tag) == "p"]
-            return "\n".join(p for p in paras if p.strip())
-
         there = sorted((n for n in names if re.fullmatch(r"ppt/slides/\w+\d+\.xml", n)), key=lambda n: int(re.search(r"(\d+)\.xml", n).group(1)))
         index = "ppt/presentation.xml"
         order = [next((v for k, v in e.attrib.items() if k.startswith("{") and local(k) == "id"), "") for e in xml_root(z.read(index)).iter() if local(e.tag) == "sldId"] if index in names else []
-        shown = [links(index).get(rid) for rid in order] or there
-        out = []
-        for n, slide in enumerate(shown, 1):
+        parts = links(z, index)
+        wanted = [parts.get(rid) for rid in order] or there
+        out, feet = [], Counter()
+        for n, slide in enumerate(wanted, 1):
             if slide in names:
-                out += [f"## {label} {n}\n\n{text}" for label, part in [("Slide", slide), *(("Notes", f) for f in links(slide).values() if "/notesSlides/" in f"/{f}" and f in names)] for text in [said(part)] if text]
-        missing, unseen = sum(s not in names for s in shown), len(set(there) - set(shown))
+                for label, part in [("Slide", slide), *(("Notes", f) for f in links(z, slide).values() if "/notesSlides/" in f"/{f}" and f in names)]:
+                    title, text = slide_text(z, part, feet)
+                    out += [f"## {label} {n}{f': {title}' if title else ''}\n\n{text}"] * bool(text)
+        missing, unseen = sum(s not in names for s in wanted), len(set(there) - set(wanted))
         notes = [f"slides missing from the file: {missing}"] * bool(missing) + [f"slides that the presentation does not show, left out: {unseen}"] * bool(unseen)
+        notes += [f"footers of slides, left out: {sum(feet.values())}, for example " + "; ".join(f"\"{' '.join(k.split())[:80]}\" x{n}" for k, n in feet.most_common(3))] * bool(feet)
     return "\n\n".join(out), notes
 
 
@@ -644,8 +781,23 @@ def rich(node):
     return "".join((e.text or "") if local(e.tag) == "t" else rich(e) for e in node if local(e.tag) in ("t", "r")) if node is not None else ""
 
 
+def shown(raw, form, code, day_zero=datetime.datetime(1899, 12, 30)):
+    """A stored number as a date, a time or a percentage, if its format says that it is one."""
+    code = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", code)
+    try:
+        if form.isdigit() and (14 <= int(form) <= 22 or 45 <= int(form) <= 47) or re.search(r"(?i)[ymdh]", code):
+            days = float(raw)
+            when = day_zero + datetime.timedelta(seconds=round(days * 86400))
+            return when.strftime("%H:%M" if days < 1 else "%Y-%m-%d" if days == int(days) else "%Y-%m-%d %H:%M")
+        if form in ("9", "10") or "%" in code:
+            return f"{float(raw) * 100:.10g}%"
+    except (ValueError, OverflowError):
+        pass
+    return f"{float(raw):.15g}" if re.fullmatch(r"-?\d+\.\d{14,}(?:E[-+]?\d+)?", raw) else raw  # 4.4000000000000004 is how the file keeps 4.4
+
+
 def from_xlsx(path):
-    """(text, notes). One table per sheet, in the order of the workbook. Dates and percentages are shown as such, other numbers as they are stored."""
+    """(text, notes). One table per sheet, in the order of the workbook, then the text boxes on it. Dates and percentages are shown as such, other numbers as they are stored."""
     with open_zip(path) as z:
         names = set(z.namelist())
 
@@ -655,24 +807,14 @@ def from_xlsx(path):
         if "xl/workbook.xml" not in names:
             raise Unreadable("not an Excel workbook")
         shared = [rich(e) for e in elements("xl/sharedStrings.xml", "si")]
-        codes = {value(e, "numFmtId"): re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", value(e, "formatCode")) for e in elements("xl/styles.xml", "numFmt")}
+        codes = {value(e, "numFmtId"): value(e, "formatCode") for e in elements("xl/styles.xml", "numFmt")}
         styles = [value(e, "numFmtId") for group in elements("xl/styles.xml", "cellXfs") for e in group]
         old = any(value(e, "date1904") in ("1", "true") for e in elements("xl/workbook.xml", "workbookPr"))
         day_zero = datetime.datetime(1904, 1, 1) if old else datetime.datetime(1899, 12, 30)
 
         def number(raw, style):
             form = styles[int(style)] if style.isdigit() and int(style) < len(styles) else "0"
-            code = codes.get(form, "")
-            try:
-                if form.isdigit() and (14 <= int(form) <= 22 or 45 <= int(form) <= 47) or re.search(r"(?i)[ymdh]", code):
-                    days = float(raw)
-                    when = day_zero + datetime.timedelta(seconds=round(days * 86400))
-                    return when.strftime("%H:%M" if days < 1 else "%Y-%m-%d" if days == int(days) else "%Y-%m-%d %H:%M")
-                if form in ("9", "10") or "%" in code:
-                    return f"{float(raw) * 100:.10g}%"
-            except (ValueError, OverflowError):
-                pass
-            return raw
+            return shown(raw, form, codes.get(form, ""), day_zero)
 
         def said(cell):
             kind, raw = value(cell, "t"), getattr(child(cell, "v"), "text", None) or ""
@@ -701,11 +843,14 @@ def from_xlsx(path):
                         cells[column] = text
                 if cells:
                     rows.append(cells)
+            lines = []
             if rows:
                 used = sorted(set().union(*rows))  # an empty column says nothing, and one far to the right would cost thousands of signs a row
                 lines = ["| " + " | ".join(row.get(c, "") for c in used) + " |" for row in rows]
                 lines.insert(1, "|" + " --- |" * len(used))
-                out.append(f"## {value(sheet, 'name')}\n\n" + "\n".join(lines))
+            boxes = [drawn_text(p).strip() for part in links(z, files.get(value(sheet, "id"), "")).values() if "/drawings/drawing" in part for p in elements(part, "p")]
+            if rows or any(boxes):
+                out.append(f"## {value(sheet, 'name')}\n\n" + "\n\n".join(filter(None, ["\n".join(lines), *boxes])))
     return "\n\n".join(out), [f"hidden sheets, left out: {hidden}"] * bool(hidden)
 
 
@@ -731,7 +876,13 @@ def from_old(path):
         if not out.is_file():
             said = (r.stderr or r.stdout).strip().split("\n")[-1]
             raise Unreadable(f"{Path(program).name}: {said[:160] or 'it made no file'}")
-        return {"epub": from_epub, "docx": from_docx, "pptx": from_pptx, "xlsx": from_xlsx}[kind](out)
+        text, notes = {"epub": from_epub, "docx": from_docx, "pptx": from_pptx, "xlsx": from_xlsx}[kind](out)
+        if program == "textutil" and not_western(text.encode("cp1252", "ignore")):  # it takes the letters of Word 6 and 95 for Western ones, whatever they are
+            raise Unreadable("textutil of macOS does not know the letters of this old file and garbles them; it needs LibreOffice (soffice)")
+        return text, notes
+
+
+OUTPUT = 2000  # signs of one output of a notebook: a table or a few results; more is a log or raw data
 
 
 def from_ipynb(text):
@@ -748,7 +899,7 @@ def from_ipynb(text):
     spec = meta.get("kernelspec") if isinstance(meta, dict) else None
     lang = spec.get("language") if isinstance(spec, dict) else None
     lang = lang if isinstance(lang, str) else "python"  # it only names the code blocks
-    out = []
+    out, long = [], 0
     for cell in cells:
         src = cell.get("source") or []
         if not isinstance(src, str) and not (isinstance(src, list) and all(isinstance(line, str) for line in src)):
@@ -756,7 +907,16 @@ def from_ipynb(text):
         src = "".join(src)
         if src.strip():
             out.append(f"```{lang}\n{src}\n```" if cell.get("cell_type") == "code" else src)
-    return "\n\n".join(out)
+        for result in cell.get("outputs") if isinstance(cell.get("outputs"), list) else []:
+            result = result if isinstance(result, dict) else {}
+            data = result.get("data") if isinstance(result.get("data"), dict) else {}
+            said = result.get("text") or data.get("text/plain") or (f"{result.get('ename')}: {result.get('evalue')}" if result.get("ename") else "")
+            said = said if isinstance(said, str) else "".join(line for line in said if isinstance(line, str)) if isinstance(said, list) else ""
+            if len(said) > OUTPUT:
+                long += 1
+            elif said.strip() and not re.fullmatch(r"<[^\n]*>", said.strip()):  # "<Figure size 640x480 with 1 Axes>" says nothing
+                out.append(fenced("text", said.strip("\n").split("\n")))
+    return "\n\n".join(out), [f"outputs of more than {OUTPUT} signs, left out: {long}"] * bool(long)
 
 
 def from_subtitles(text):
@@ -1491,16 +1651,12 @@ def convert(path, lang="eng", ocr=True, cache=None):
     ext = path.suffix.lower()
     if ext == ".pdf":
         return from_pdf(path, lang, ocr, cache)
-    if ext == ".epub":
-        return from_epub(path)
-    if ext == ".docx":
-        return from_docx(path)
-    if ext == ".pptx":
-        return from_pptx(path)
-    if ext == ".xlsx":
-        return from_xlsx(path)
-    if ext in OLD_OFFICE or ext in EBOOKS:
-        return from_old(path)
+    reader = {".epub": from_epub, ".docx": from_docx, ".pptx": from_pptx, ".xlsx": from_xlsx}.get(ext) or (from_old if ext in OLD_OFFICE or ext in EBOOKS else None)
+    if reader:
+        try:
+            return reader(path)
+        except RecursionError as e:
+            raise Unreadable("its tables or boxes stand inside each other too deeply") from e
     if ext in PANDOC:
         if not shutil.which("pandoc"):
             raise Unreadable(f"{ext} needs pandoc")
@@ -1518,7 +1674,8 @@ def convert(path, lang="eng", ocr=True, cache=None):
     if ext in HTML:
         return from_html(text), notes
     if ext == ".ipynb":
-        return from_ipynb(text), notes
+        text, more = from_ipynb(text)
+        return text, notes + more
     if ext in (".srt", ".vtt"):
         return from_subtitles(text), notes
     if ext in CODE:
