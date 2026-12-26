@@ -81,6 +81,14 @@ class SkillReviewer(unittest.TestCase):
         self.assertNotRegex(text, r"\*\*Third Person\*\*|must be imperative")
 
 
+class RealTools(unittest.TestCase):
+    def test_no_guide_calls_a_tool_like_a_function(self):
+        """An example called `await tools.github_actions_trigger_workflow({...})`, which nothing can run (TRDD-GPV91G75)."""
+        for path in sorted((ROOT / "skills").rglob("*.md")):
+            with self.subTest(path.relative_to(ROOT)):
+                self.assertNotRegex(path.read_text(encoding="utf-8"), r"\btools\.\w+\(")
+
+
 class NoVersionInSkills(unittest.TestCase):
     def test_no_skill_or_skill_template_of_these_guides_has_a_version_field(self):
         """`version` is no skill field: Claude Code ignores it, and an upload to claude.ai refuses it (TRDD-AUT3TQ0O)."""
