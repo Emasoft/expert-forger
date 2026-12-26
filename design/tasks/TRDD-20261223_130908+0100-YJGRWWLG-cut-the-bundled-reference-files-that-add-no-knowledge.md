@@ -1,10 +1,10 @@
 ---
 trdd-id: YJGRWWLG
 title: Cut the bundled reference files that add no knowledge
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T13:09:08+0100
-updated: 2026-12-26T03:00:57+0100
+updated: 2026-12-26T10:07:51+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -35,6 +35,7 @@ Confirm for each file that no unique fact is lost, move unique facts to the owni
 ## Approval log
 
 - 2026-12-23T13:09:08+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T10:07:51+0100 — column → dev by main-agent@expert-forger.
 
 ## Result
 
