@@ -5,12 +5,13 @@ import json
 import re
 import time
 import unittest
+from unittest import mock
 
 from helper import ForgeCase
 
 # isort: split
 import test_output
-from forgekit import cli, digest, draft
+from forgekit import cli, core, digest, draft
 from forgekit.core import ForgeError, read_jsonl, write_json, write_jsonl, write_text
 
 
@@ -249,6 +250,17 @@ class LargeTopic(unittest.TestCase):
         self.assertEqual(digest.conflicts(atoms), [])
         self.assertEqual(digest.counterparts(atoms, {a["id"] for a in atoms[::2]}), [])
         self.assertLess(time.process_time() - began, 3)
+
+    def test_a_section_is_prepared_once_for_all_its_statements(self):
+        """`status` read the numbers of a section again for each statement, and laid out its signs also for an exact quote (TRDD-7C4UR08S)."""
+        said = [f"Keep value{i} at {i} MB on servers of this size." for i in range(20, 40)]
+        chunk = {"text": "A section of its own.\n\n" + " ".join(said), "reuse": "verbatim"}
+        with mock.patch.object(core, "spelled", wraps=core.spelled) as read, mock.patch.object(digest, "flat", wraps=digest.flat) as laid:
+            for one in said:
+                self.assertIsNone(digest.judge_atom({"topic": "a", "type": "rule", "value": "high", "text": one, "quote": one}, chunk, {}))
+                self.assertEqual(digest.as_written(chunk["text"], one), one)
+            self.assertLessEqual(read.call_count, 2)
+            laid.assert_not_called()
 
 
 if __name__ == "__main__":

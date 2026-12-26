@@ -1,4 +1,5 @@
 """Workspace layout, JSONL files, text normalisation, token estimates and the check log."""
+import functools
 import hashlib
 import json
 import os
@@ -308,6 +309,20 @@ def unproven(text, proof, counts=True, words=False, versions=""):
     `words=True` also takes "two" to "ten" without a unit for numbers. In prose they often count what the writer lists.
     `versions` names the versions that the text is about. "17" may then stand in it, "17 ms" may not.
     """
+    known = known_numbers(proof, versions)
+    text = PLACE.sub(" ", text)
+    lost = {n: n for n in numbers(text) if n not in known}
+    for n, unit, word in measures(text):
+        if unit is None and (word and (not words or n in ("0", "1")) or not counts and n.isdigit() and int(n) <= 10):
+            continue
+        if n not in known or unit and not known[n] & {unit, None}:
+            lost[n] = f"{n} {unit}" if unit else n
+    return sorted(lost.values())
+
+
+@functools.lru_cache(maxsize=256)  # one section stands behind several statements; nobody changes the result
+def known_numbers(proof, versions):
+    """{number: units it has in a proof} for `unproven`."""
     known = {}
     for n, unit, _ in measures(re.sub(rf"(?i)\ban? (?=(?:{UNIT})\b)", "1 ", proof)):
         known.setdefault(n, set()).add(unit)
@@ -317,14 +332,7 @@ def unproven(text, proof, counts=True, words=False, versions=""):
         known.setdefault(n, set()).add(unit)
     for n in numbers(versions) | {n for n, _, _ in measures(versions)}:
         known.setdefault(n, set()).add("version")
-    text = PLACE.sub(" ", text)
-    lost = {n: n for n in numbers(text) if n not in known}
-    for n, unit, word in measures(text):
-        if unit is None and (word and (not words or n in ("0", "1")) or not counts and n.isdigit() and int(n) <= 10):
-            continue
-        if n not in known or unit and not known[n] & {unit, None}:
-            lost[n] = f"{n} {unit}" if unit else n
-    return sorted(lost.values())
+    return known
 
 
 STOP = set("the a an of to in is are be and or for on with by it as at from that this these those can may must should "

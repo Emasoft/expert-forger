@@ -327,7 +327,7 @@ class Atoms(ForgeCase):
         kept = {a["text"]: a["quote"] for a in read_jsonl(self.ws.atoms)}
         self.assertEqual([*kept.values()], ["See section 14. 500 rows are **inserted** in one batch", "in the Café at 10² degrees", "ws are **inserted** in one batch, in the C"])
         for quote, want in (("rows are **inserted** in one\nbatch,", "rows are **inserted** in one batch,"), ("See section 14. 500 rows (are)", "See section 14. 500 rows are"), ("is 0", "is 0.25")):
-            self.assertEqual(digest.as_written(digest.flat(c["text"] + " It is 0.25 now."), quote), want)
+            self.assertEqual(digest.as_written(c["text"] + " It is 0.25 now.", quote), want)
         atoms = {a["id"]: a for a in read_jsonl(self.ws.atoms)}
         self.assertEqual(digest.unfounded_numbers("It inserts 14,500 rows.", atoms, atoms), ["14500"])
 

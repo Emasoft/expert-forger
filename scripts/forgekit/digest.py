@@ -328,6 +328,9 @@ def versions_of(source):
     """What a source says of versions: its title, its version and its year. The month and the day of its date are no versions."""
     return f"{source.get('title') or ''} {source.get('version') or ''} {''.join(re.findall(r'[0-9]{4}', str(source.get('date') or ''))[:1])}"
 
+section_words = functools.lru_cache(maxsize=256)(norm)
+
+
 def judge_atom(a, chunk, alias, about=""):
     """Return a reason to reject the atom, or None. The quote and the numbers tie every claim to its source. `about`: versions_of() that source.
 
@@ -345,7 +348,7 @@ def judge_atom(a, chunk, alias, about=""):
         return f"unknown topic '{a['topic']}'"
     if len(a["text"]) + len(ALONE.findall(a["text"])) < 15:
         return "text too short to stand alone"
-    source, quote = norm(chunk["text"]), norm(a["quote"])
+    source, quote = section_words(chunk["text"]), norm(a["quote"])
     if len(quote) < 10 and quote != source:
         return "quote too short to be evidence"
     if f" {quote} " not in f" {source} " and not (len(quote) > 20 and quote in source):
@@ -376,6 +379,7 @@ def is_prose(text):
     return 2 * sum(c > "\u024f" for c in letters) > len(letters) or sum(w in SMALL for w in words) >= 0.12 * len(words)  # names and values are written in Latin letters
 
 
+@functools.lru_cache(maxsize=8)  # the statements of one section follow each other
 def flat(text):
     """(the text as norm() gives it, for each of its characters the place in the source, the source). Accents are put on their letters first."""
     text, out, at = unicodedata.normalize("NFC", text), [], []
@@ -396,10 +400,11 @@ def flat(text):
 
 def as_written(source, quote):
     """The passage that a quote stands for, with the signs of the source. The words were compared without them, and "14. 500 rows" is no evidence for 14,500."""
-    words, at, text = source
+    text = unicodedata.normalize("NFC", source)
     exact, quote = " ".join(quote.split()), norm(quote)
     if exact in " ".join(text.split()) and not (exact[:1].isdigit() or exact[-1:].isdigit()):  # a digit at the end can be half a number
         return exact
+    words, at, text = flat(source)  # slow, and most quotes are exact
     start = f" {words} ".find(f" {quote} ")
     start = words.find(quote) if start < 0 else start
     if start < 0 or not quote:
@@ -610,7 +615,6 @@ def check_atoms(ws, save=True):
         slips.update(r["id"].split() if matter(r["line"])[4] else [])
     if not any(ws.atom_files.glob("p*.jsonl")):
         raise ForgeError(f"no atoms yet; workers write {ws.atom_files}/<packet>.jsonl")
-    source = functools.lru_cache(None)(lambda cid: flat(chunks[cid]["text"]))
     about = {s["sid"]: versions_of(s) for s in read_jsonl(ws.sources_db)}
     for f in sorted(ws.packets.glob("p*.json")):
         packet = read_json(f)
@@ -669,7 +673,7 @@ def check_atoms(ws, save=True):
                 if alias.get(a["topic"]) == OUT:
                     continue
                 kept[aid] = {"id": aid, "chunk": cid, "topic": alias.get(a["topic"], a["topic"]), "type": a["type"], "value": a["value"],
-                             "text": a["text"].strip(), "quote": as_written(source(cid), a["quote"]) or a["quote"].strip(), "version": str(a.get("version") or "")}
+                             "text": a["text"].strip(), "quote": as_written(chunks[cid]["text"], a["quote"]) or a["quote"].strip(), "version": str(a.get("version") or "")}
             # Rejected lines leave the worker's file, so the next check judges only new work.
             text = "".join(g + "\n" for g in good)
             if save and text.encode("utf-8") != data:  # an unchanged file keeps its age, or topics would look stale
