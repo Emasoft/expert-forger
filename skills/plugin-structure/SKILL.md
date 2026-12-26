@@ -371,64 +371,17 @@ Claude Code automatically discovers and loads components:
 
 **Override behavior**: `commands` and `agents` paths in `plugin.json` replace the default folders; `skills` paths add to it
 
-## Best Practices
-
-### Organization
-
-1. **Logical grouping**: Group related components together
-   - Put test-related commands, agents, and skills together
-   - Create subdirectories in `scripts/` for different purposes
-
-2. **Minimal manifest**: Keep `plugin.json` lean
-   - Only specify custom paths when necessary
-   - Rely on auto-discovery for standard layouts
-   - Use inline configuration only for simple cases
-
-3. **Documentation**: Include README files
-   - Plugin root: Overall purpose and usage
-   - Component directories: Specific guidance
-   - Script directories: Usage and requirements
-
-### Naming
-
-1. **Consistency**: Use consistent naming across components
-   - If command is `test-runner`, name related agent `test-runner-agent`
-   - Match skill directory names to their purpose
-
-2. **Clarity**: Use descriptive names that indicate purpose
-   - Good: `api-integration-testing/`, `code-quality-checker.md`
-   - Avoid: `utils/`, `misc.md`, `temp.sh`
-
-3. **Length**: Balance brevity with clarity
-   - Commands: 2-3 words (`review-pr`, `run-ci`)
-   - Agents: Describe role clearly (`code-reviewer`, `test-generator`)
-   - Skills: Topic-focused (`error-handling`, `api-design`)
-
-### Portability
-
-1. **Always use <PLUGIN_ROOT>**: Never hardcode paths
-2. **Test on multiple systems**: Verify on macOS, Linux, Windows
-3. **Document dependencies**: List required tools and versions
-4. **Avoid system-specific features**: Use portable bash/Python constructs
-
-### Maintenance
-
-1. **Version consistently**: Update version in plugin.json for releases
-2. **Deprecate gracefully**: Mark old components clearly before removal
-3. **Document breaking changes**: Note changes affecting existing users
-4. **Test thoroughly**: Verify all components work after changes
-
 ## Common Patterns
 
 ### Minimal Plugin
 
-Single command with no dependencies:
+One command, and a manifest with nothing but `{"name": "my-plugin"}`:
 ```
 my-plugin/
 ├── .claude-plugin/
-│   └── plugin.json    # Just name field
+│   └── plugin.json
 └── commands/
-    └── hello.md       # Single command
+    └── hello.md       # /my-plugin:hello
 ```
 
 ### Full-Featured Plugin
@@ -492,7 +445,6 @@ my-plugin/
 ## Additional Resources
 
 - `references/manifest-reference.md`: every `plugin.json` field, path rules, validation errors
-- `references/component-patterns.md`: layouts for commands, agents, skills, hooks and scripts as a plugin grows
-- `examples/minimal-plugin.md`: one command and a manifest
+- `references/component-patterns.md`: how to split commands, agents, skills, hooks and shared code as a plugin grows
 - `examples/standard-plugin.md`: commands, agents, skills and hooks working together
 - `examples/advanced-plugin.md`: subfolders, three MCP servers and hooks on several events

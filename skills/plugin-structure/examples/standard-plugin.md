@@ -266,136 +266,25 @@ The full style guide by language is in `references/style-guide.md`.
 
 ```bash
 #!/bin/bash
-# Validate code quality before task completion
-
-set -e
+# Lints the changed files before Claude stops
 
 # Already continuing because of a Stop hook: let it end
 if [ "$(jq -r '.stop_hook_active')" = "true" ]; then
   exit 0
 fi
 
-# Check if there are any uncommitted changes
-if [[ -z $(git status -s) ]]; then
-  echo '{"systemMessage": "No changes to validate. Task complete."}'
-  exit 0
-fi
-
-# Run linter on changed files
-CHANGED_FILES=$(git diff --name-only --cached | grep -E '\.(js|ts|py)$' || true)
-
-if [[ -z "$CHANGED_FILES" ]]; then
-  echo '{"systemMessage": "No code files changed. Validation passed."}'
-  exit 0
-fi
-
-# Run appropriate linters
-ISSUES=0
-
-for file in $CHANGED_FILES; do
+# Staged, not staged and new files. A name with a space stays one name
+found=""
+while IFS= read -r file; do
   case "$file" in
-    *.js|*.ts)
-      if ! npx eslint "$file" --quiet; then
-        ISSUES=$((ISSUES + 1))
-      fi
-      ;;
-    *.py)
-      if ! python -m pylint "$file" --errors-only; then
-        ISSUES=$((ISSUES + 1))
-      fi
-      ;;
+    *.js|*.ts) said=$(npx eslint --quiet "$file" 2>&1) || found+="$file:"$'\n'"$said"$'\n' ;;
+    *.py) said=$(python3 -m pylint --errors-only "$file" 2>&1) || found+="$file:"$'\n'"$said"$'\n' ;;
   esac
-done
+done < <(git diff --name-only --diff-filter=d --relative HEAD; git ls-files --others --exclude-standard)
 
-if [[ $ISSUES -gt 0 ]]; then
+if [ -n "$found" ]; then
   # Exit code 2 blocks the stop, and Claude reads stderr. Exit code 1 would only report an error.
-  echo "Found $ISSUES code quality issues. Fix them before completing." >&2
+  printf 'Fix these before you finish:\n%s' "$found" >&2
   exit 2
 fi
-
-echo '{"systemMessage": "Code quality checks passed. Ready to commit."}'
-exit 0
 ```
-
-## Usage Examples
-
-### Running Commands
-
-```
-$ claude
-> /code-quality:lint
-Running linter checks...
-
-Critical Issues (2):
-  src/api/users.js:45 - SQL injection vulnerability
-  src/utils/helpers.js:12 - Unhandled promise rejection
-
-Warnings (5):
-  src/components/Button.tsx:23 - Missing PropTypes
-  ...
-
-Style Suggestions (8):
-  src/index.js:1 - Use const instead of let
-  ...
-
-> /code-quality:test
-Running test suite...
-
-Test Results:
-  ✓ 245 passed
-  ✗ 3 failed
-  ○ 2 skipped
-
-Coverage: 87.3%
-
-Untested Files:
-  src/utils/cache.js - 0% coverage
-  src/api/webhooks.js - 23% coverage
-
-Failed Tests:
-  1. User API › GET /users › should handle pagination
-     Expected 200, received 500
-  ...
-```
-
-### Using Agents
-
-```
-> Review the changes in src/api/users.js
-
-[code-reviewer agent selected automatically]
-
-Code Review: src/api/users.js
-
-Critical Issues:
-  1. Line 45: SQL injection vulnerability
-     - Using string concatenation for SQL query
-     - Replace with parameterized query
-     - Priority: CRITICAL
-
-  2. Line 67: Missing error handling
-     - Database query without try/catch
-     - Could crash server on DB error
-     - Priority: HIGH
-
-Suggestions:
-  1. Line 23: Consider caching user data
-     - Frequent DB queries for same users
-     - Add Redis caching layer
-     - Priority: MEDIUM
-```
-
-## Key Points
-
-1. **Complete manifest**: All recommended metadata fields
-2. **Multiple components**: Commands, agents, skills, hooks
-3. **Rich skills**: References and examples for detailed information
-4. **Automation**: Hooks enforce standards automatically
-5. **Integration**: Components work together cohesively
-
-## When to Use This Pattern
-
-- Production plugins for distribution
-- Team collaboration tools
-- Plugins requiring consistency enforcement
-- Complex workflows with multiple entry points

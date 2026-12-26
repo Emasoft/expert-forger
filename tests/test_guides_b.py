@@ -1,7 +1,13 @@
 """The bundled authoring guides for agents, skills and plugin layout say what is true: forged plugins copy them."""
+import json
+import os
 import re
+import shutil
+import subprocess
+import tempfile
 import textwrap
 import unittest
+from pathlib import Path
 
 from helper import ROOT
 
@@ -120,12 +126,12 @@ class ConnectedAgents(unittest.TestCase):
 class NoRedundantFiles(unittest.TestCase):
     def test_the_copies_are_gone_and_nothing_names_them(self):
         """Two files repeated the agent-creator agent, and a README repeated its own skill (TRDD-YJGRWWLG)."""
-        gone = ("skills/agent-development/references/agent-creation-system-prompt.md", "skills/agent-development/examples/agent-creation-prompt.md", "skills/plugin-structure/README.md",
+        gone = ("skills/agent-development/references/agent-creation-system-prompt.md", "skills/agent-development/examples/agent-creation-prompt.md", "skills/plugin-structure/README.md", "skills/plugin-structure/examples/minimal-plugin.md",
                 "skills/hook-development/references/migration.md", "skills/hook-development/scripts/README.md", "skills/command-development/README.md", "skills/command-development/examples/plugin-commands.md",
                 *(f"skills/command-development/references/{name}.md" for name in ("documentation-patterns", "marketplace-considerations", "testing-strategies")))
         self.assertEqual([name for name in gone if (ROOT / name).exists()], [])
         for path in ROOT.glob("skills/**/*.md"):
-            self.assertNotRegex(path.read_text(encoding="utf-8"), r"agent-creation-(system-)?prompt|documentation-patterns\.md|marketplace-considerations|testing-strategies\.md|plugin-commands\.md", path)
+            self.assertNotRegex(path.read_text(encoding="utf-8"), r"agent-creation-(system-)?prompt|documentation-patterns\.md|marketplace-considerations|testing-strategies\.md|plugin-commands\.md|minimal-plugin\.md", path)
 
     def test_every_link_of_a_guide_leads_to_a_file(self):
         """A guide that names a missing file costs a failed read, and its reader looks no further (TRDD-YJGRWWLG)."""
@@ -134,9 +140,9 @@ class NoRedundantFiles(unittest.TestCase):
             for target in re.findall(r"\]\((?!https?:|#)([^)#\s]+)", re.sub(r"(?ms)^[ \t]*(```+).*?^[ \t]*\1[ \t]*$", "", path.read_text(encoding="utf-8"))):
                 seen += 1
                 self.assertTrue((path.parent / target).exists(), f"{path}: {target}")
-        self.assertGreater(seen, 15)
+        self.assertGreaterEqual(seen, 25)
 
-    def test_what_the_removed_files_alone_said_stands_in_the_guides(self):
+    def test_a_sample_of_what_the_removed_files_alone_said_stands_in_the_guides(self):
         for name, facts in (("command-development/SKILL.md", (r"No shell reads the body", r"command -v", r"permission check failed", r"no argument, one, too many")),
                             ("command-development/references/plugin-features-reference.md", (r"Injected commands all run", r"CLAUDE_PLUGIN_DATA", r"--plugin-dir", r"fit it to the letter")),
                             ("command-development/references/advanced-workflows.md", (r"stays as literal text", r"only after its step has succeeded")),
@@ -158,7 +164,57 @@ class NoRedundantFiles(unittest.TestCase):
         layout = "skills/plugin-structure/"
         self.assertNotRegex(read(layout + "examples/advanced-plugin.md"), r"\btools\.\w+\(|## Kubernetes|## Scaling Considerations")
         self.assertNotIn("# Comprehensive Style Guide", read(layout + "examples/standard-plugin.md"))
-        self.assertNotIn("## Best Practices", read(layout + "references/component-patterns.md"))
+        self.assertNotIn("## Best Practices", read(layout + "references/component-patterns.md") + read(layout + "references/manifest-reference.md"))
+
+
+SHELL = r"(?:Bash\(|[`&|;(] *|\b(?:bash|sh|node|python3?|source|test -\w|ls|cat|mkdir -p) )(?:\$\{CLAUDE_PLUGIN_(?:ROOT|DATA)\}|<PLUGIN_(?:ROOT|DATA)>)/"
+
+
+class ShellExamples(unittest.TestCase):
+    """Forged plugins copy these commands."""
+
+    def test_the_path_of_the_plugin_stands_in_quotes(self):
+        """Unquoted it breaks where the home folder holds a space, and the guide itself asked for quotes (TRDD-YJGRWWLG)."""
+        for text, bad in (("`node ${CLAUDE_PLUGIN_ROOT}/a.js`", True), ("Bash(${CLAUDE_PLUGIN_ROOT}/a.sh:*)", True), ("`<PLUGIN_ROOT>/a.sh`", True), ("test -f ${CLAUDE_PLUGIN_ROOT}/a", True),
+                          ('`node "${CLAUDE_PLUGIN_ROOT}/a.js"`', False), ('Bash("${CLAUDE_PLUGIN_ROOT}/a.sh" *)', False), ("@${CLAUDE_PLUGIN_ROOT}/a.md", False), ("`@${CLAUDE_PLUGIN_ROOT}/a.md`", False)):
+            self.assertEqual(bool(re.search(SHELL, text)), bad, text)
+        for path in [*ROOT.glob("skills/**/*.md"), *ROOT.glob("commands/*.md"), *ROOT.glob("agents/*.md")]:
+            for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                self.assertIsNone(re.search(SHELL, line), f"{path}:{n}: {line}")
+
+    def test_no_injected_script_hides_its_failure(self):
+        """With `|| true` a script that fails without a message looks like a success (TRDD-YJGRWWLG)."""
+        for path in ROOT.glob("skills/**/*.md"):
+            for run in re.findall(r"(?:!|BANG)`([^`\n]+)`", path.read_text(encoding="utf-8")):
+                self.assertNotRegex(run, r"\.(sh|js|py)\"? *\|\| *(true|:)", path)
+
+    @unittest.skipUnless(all(map(shutil.which, ("bash", "jq", "git"))), "needs bash, jq and git")
+    def test_the_stop_hook_of_the_standard_example_sees_every_changed_file(self):
+        """It looked at staged files only and then reported that the validation had passed (TRDD-YJGRWWLG)."""
+        script = re.search(r"(?ms)^### hooks/scripts/validate-commit\.sh\n.*?^```bash\n(.*?)^```", read("skills/plugin-structure/examples/standard-plugin.md"))[1]
+        with tempfile.TemporaryDirectory() as folder:
+            home, tools = Path(folder) / "project", Path(folder) / "tools"
+            home.mkdir()
+            tools.mkdir()
+            (tools / "hook.sh").write_text(script)
+            (tools / "npx").write_text('#!/bin/sh\necho "finding in $3"\nexit 1\n')
+            (tools / "npx").chmod(0o755)
+
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.org", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args], cwd=home, check=True, capture_output=True)
+
+            def stop(active=False):
+                return subprocess.run(["bash", str(tools / "hook.sh")], cwd=home, input=json.dumps({"stop_hook_active": active}), capture_output=True, text=True, timeout=120, env={**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"})
+            git("init", "-q")
+            (home / "my file.js").write_text("a\n")
+            git("add", "my file.js")
+            git("commit", "-q", "-m", "x")
+            self.assertEqual(stop().returncode, 0)
+            (home / "my file.js").write_text("b\n")
+            (home / "new.ts").write_text("c\n")
+            r = stop()
+            self.assertEqual((r.returncode, "finding in my file.js" in r.stderr, "finding in new.ts" in r.stderr), (2, True, True), r)
+            self.assertEqual(stop(active=True).returncode, 0, "or Claude could never stop")
 
 
 class EveryFileIsNamed(unittest.TestCase):

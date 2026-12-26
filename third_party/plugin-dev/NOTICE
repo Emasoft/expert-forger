@@ -68,14 +68,17 @@ MODIFICATIONS:
     other, or gave general advice, were removed (listed below); what only they said moved into the two SKILL.md files.
     advanced-workflows.md, interactive-commands.md, plugin-features-reference.md and simple-commands.md were written
     again, shorter: one example for each mechanism, no question with more than four options, the steps of a condition
-    never injected.
+    never injected, every plugin path in quotes. skills/plugin-structure: minimal-plugin.md was removed (SKILL.md
+    shows that layout), component-patterns.md written again, general advice cut from SKILL.md and
+    manifest-reference.md, and the invented output from standard-plugin.md, whose Stop hook now looks at changes
+    that are not staged and tells Claude what the linters found.
 
 FILES, compared with the upstream commit above (a path after a colon is inside that component):
   Removed:
     skills/agent-development: examples/agent-creation-prompt.md, references/agent-creation-system-prompt.md, scripts/validate-agent.sh
     skills/command-development: README.md, examples/plugin-commands.md, references/documentation-patterns.md, references/marketplace-considerations.md, references/testing-strategies.md
     skills/hook-development: references/migration.md, scripts/README.md, scripts/validate-hook-schema.sh
-    skills/plugin-structure: README.md
+    skills/plugin-structure: README.md, examples/minimal-plugin.md
     skills/skill-development: references/skill-creator-original.md
   Added:
     skills/skill-development: references/mistakes-and-layouts.md
@@ -86,5 +89,5 @@ FILES, compared with the upstream commit above (a path after a colon is inside t
     skills/hook-development: SKILL.md, examples/load-context.sh, examples/validate-bash.sh, examples/validate-write.sh, references/advanced.md, references/patterns.md, scripts/hook-linter.sh, scripts/test-hook.sh
     skills/mcp-integration: SKILL.md, examples/http-server.json, examples/sse-server.json, examples/stdio-server.json, references/authentication.md, references/server-types.md, references/tool-usage.md
     skills/plugin-settings: SKILL.md, examples/create-settings-command.md, examples/example-settings.md, examples/read-settings-hook.sh, references/parsing-techniques.md, references/real-world-examples.md, scripts/parse-frontmatter.sh, scripts/validate-settings.sh
-    skills/plugin-structure: SKILL.md, examples/advanced-plugin.md, examples/minimal-plugin.md, examples/standard-plugin.md, references/component-patterns.md, references/manifest-reference.md
+    skills/plugin-structure: SKILL.md, examples/advanced-plugin.md, examples/standard-plugin.md, references/component-patterns.md, references/manifest-reference.md
     skills/skill-development: SKILL.md

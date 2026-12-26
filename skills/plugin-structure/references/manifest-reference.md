@@ -67,17 +67,6 @@ Semantic versioning guidelines:
 
 Brief explanation of plugin purpose and functionality.
 
-**Best practices**:
-- Focus on what the plugin does, not how
-- Use active voice
-- Mention key features or benefits
-
-**Examples**:
-- ✅ "Generates comprehensive test suites from code analysis and coverage reports"
-- ✅ "Integrates with Jira for automatic issue tracking and sprint management"
-- ❌ "A plugin that helps you do testing stuff"
-- ❌ "This is a very long description that goes on and on about every single feature..."
-
 ### Metadata Fields
 
 #### author
@@ -94,12 +83,6 @@ Brief explanation of plugin purpose and functionality.
   }
 }
 ```
-
-**Use cases**:
-- Credit and attribution
-- Contact for support or questions
-- Marketplace display
-- Community recognition
 
 #### homepage
 
@@ -133,12 +116,6 @@ Source code repository location.
 }
 ```
 
-**Use cases**:
-- Source code access
-- Issue reporting
-- Community contributions
-- Transparency and trust
-
 #### license
 
 **Type**: String
@@ -171,19 +148,6 @@ Software license identifier.
 
 Tags for plugin discovery and categorization.
 
-**Best practices**:
-- Use 5-10 keywords
-- Include functionality categories
-- Add technology names
-- Use common search terms
-- Avoid duplicating plugin name
-
-**Categories to consider**:
-- Functionality: `testing`, `debugging`, `documentation`, `deployment`
-- Technologies: `typescript`, `python`, `docker`, `aws`
-- Workflows: `ci-cd`, `code-review`, `git-workflow`
-- Domains: `web-development`, `data-science`, `devops`
-
 ### Component Path Fields
 
 #### commands
@@ -214,11 +178,6 @@ Flat `.md` command files or directories of them. The object form maps a command 
 
 **Behavior**: Replaces the default `commands/` scan; list `./commands` to keep it
 
-**Use cases**:
-- Organizing commands by category
-- Separating stable from experimental commands
-- Loading commands from shared locations
-
 #### agents
 
 **Type**: String or Array of strings
@@ -228,11 +187,6 @@ Flat `.md` command files or directories of them. The object form maps a command 
 Agent `.md` files. Directories are not accepted.
 
 **Behavior**: Replaces the default `agents/` scan
-
-**Use cases**:
-- Grouping agents by specialization
-- Separating general-purpose from task-specific agents
-- Loading agents from plugin dependencies
 
 #### hooks
 
@@ -419,105 +373,3 @@ Fix: Add ./ prefix
   "hooks": "./hooks/hooks.json"  // ✅
 }
 ```
-
-## Minimal vs. Complete Examples
-
-### Minimal Plugin
-
-Bare minimum for a working plugin:
-
-```json
-{
-  "name": "hello-world"
-}
-```
-
-Relies entirely on default directory discovery.
-
-### Recommended Plugin
-
-Good metadata for distribution:
-
-```json
-{
-  "name": "code-review-assistant",
-  "version": "1.0.0",
-  "description": "Automates code review with style checks and suggestions",
-  "author": {
-    "name": "Jane Developer",
-    "email": "jane@example.com"
-  },
-  "homepage": "https://docs.example.com/code-review",
-  "repository": "https://github.com/janedev/code-review-assistant",
-  "license": "MIT",
-  "keywords": ["code-review", "automation", "quality", "ci-cd"]
-}
-```
-
-### Complete Plugin
-
-Full configuration with all features:
-
-```json
-{
-  "name": "enterprise-devops",
-  "version": "2.3.1",
-  "description": "Comprehensive DevOps automation for enterprise CI/CD pipelines",
-  "author": {
-    "name": "DevOps Team",
-    "email": "devops@company.com",
-    "url": "https://company.com/devops"
-  },
-  "homepage": "https://docs.company.com/plugins/devops",
-  "repository": "https://github.com/company/devops-plugin",
-  "license": "Apache-2.0",
-  "keywords": [
-    "devops",
-    "ci-cd",
-    "automation",
-    "kubernetes",
-    "docker",
-    "deployment"
-  ],
-  "commands": [
-    "./commands",
-    "./admin-commands"
-  ],
-  "agents": ["./custom-agents/reviewer.md"],
-  "hooks": "./config/hooks.json",
-  "mcpServers": "./.mcp.json"
-}
-```
-
-## Best Practices
-
-### Metadata
-
-1. **Always include version**: Track changes and updates
-2. **Write clear descriptions**: Help users understand plugin purpose
-3. **Provide contact information**: Enable user support
-4. **Link to documentation**: Reduce support burden
-5. **Choose appropriate license**: Match project goals
-
-### Paths
-
-1. **Use defaults when possible**: Minimize configuration
-2. **Organize logically**: Group related components
-3. **Document custom paths**: Explain why non-standard layout used
-4. **Test path resolution**: Verify on multiple systems
-
-### Maintenance
-
-1. **Bump version on changes**: Follow semantic versioning
-2. **Update keywords**: Reflect new functionality
-3. **Keep description current**: Match actual capabilities
-4. **Maintain changelog**: Track version history
-5. **Update repository links**: Keep URLs current
-
-### Distribution
-
-1. **Complete metadata before publishing**: All fields filled
-2. **Test on clean install**: Verify plugin works without dev environment
-3. **Validate manifest**: Use validation tools
-4. **Include README**: Document installation and usage
-5. **Specify license file**: Include LICENSE file in plugin root

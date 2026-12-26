@@ -91,7 +91,7 @@ class HookPatterns(unittest.TestCase):
                     if hook.get("type") == "prompt":
                         seen += 1
                         self.assertIs(hook.get("continueOnBlock"), True, f"{path}: {hook}")
-        self.assertGreater(seen, 5)
+        self.assertGreater(seen, 7)
 
     def test_no_text_says_that_one_matching_hook_can_spare_another(self):
         for path in HOOKS.rglob("*.md"):
