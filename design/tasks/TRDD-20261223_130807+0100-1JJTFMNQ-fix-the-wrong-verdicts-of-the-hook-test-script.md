@@ -4,7 +4,7 @@ title: Fix the wrong verdicts of the hook test script
 column: ai_review
 status: tasked
 created: 2026-12-23T13:08:07+0100
-updated: 2026-12-26T02:13:55+0100
+updated: 2026-12-26T03:16:14+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -35,7 +35,7 @@ run the script by quoted absolute path, no `bash -c` string; usage error exits 2
 
 ## Acceptance
 - [x] The reproduction above gives the right result
-- [x] A regression test fails without the fix and passes with it
+- [ ] A regression test fails without the fix and passes with it
 - [x] README, skills and agent files say what the code now does
 
 ## Approval log
@@ -48,3 +48,4 @@ run the script by quoted absolute path, no `bash -c` string; usage error exits 2
 
 By the report of the worker (2026-12-25): On the current code, test-hook.sh exits 0 for a bare name (ok.sh) and for a path with a space, and 1 for a missing second argument. tests/test_bundled.py Examples.test_the_hook_tester_gives_the_verdict_of_the_hook covers these and passes. I did not run it against the old code. No change.
 It left open: The card's design says a usage error exits 2. It exits 1, and the existing test pins 1, so I left it.
+The box on the regression test is open: the test for this was never seen to fail. Earlier work had fixed the script.

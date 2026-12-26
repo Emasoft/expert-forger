@@ -1,10 +1,10 @@
 ---
 trdd-id: UXOYTUN4
 title: Allow only reading commands on corpus paths instead of listing forbidden ones
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:55:06+0100
-updated: 2026-12-23T12:55:06+0100
+updated: 2026-12-26T02:59:09+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:55:06+0100
 priority: 2
+implementation-commits: [1ad5b99, 79df3ff]
 ---
 
 # Allow only reading commands on corpus paths instead of listing forbidden ones
@@ -41,10 +42,19 @@ The main agent repeated the reproduction on 2026-12-23 with the same result.
 invert the rule: deny any command that names a corpus path unless every word using it belongs to a read-only allow list (cat, head, grep, rg, wc, ls, diff, expert-forge). Correct the test docstring.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:55:06+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T02:59:04+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-26T02:59:09+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+By the report of the worker (2026-12-25): Reproduced: 42 of the new cases in tests/test_guard.py OnlyLookingIsAllowed failed on the old code (wrapper values, loops, find -exec, copies, redirects, unlisted runners, links, letter case, globs). hooks/scripts/guard_exec.py is rewritten: its own one-pass reader follows the command as the shell does. A corpus path is allowed only for commands known to only look, for a program of the user's own given as a script, and for the data part of `npm run X`, `go test X` and similar. The docstring no longer claims 'any spelling'. The whole code change is in this snapshot; most later snapshots add only the proof. All 29 tests pass on Python 3.15 and passed on 3.9.6 before two test inputs were made smaller. A fuzz of 20,000 random commands raised no exception; three small changes to the guard came after it.
+It left open: It stays a seat belt. `python3 -c` or a script of the user's own can still open and run a corpus file. A program unknown to the guard is refused on corpus paths even if it only reads (for example `open` or `prettier --check`).
+Repaired after an independent review: Reproduced: `npm run build --prefix S`, `go run -tags dev S/main.go` and `docker run --name n -v S:/d img ...` were allowed. New method run_from in hooks/scripts/guard_exec.py looks at every word up to `--`, treats a word after an option only as its value, checks docker everywhere, and for go also checks every .go file and further test packages. Attached forms (`-CDIR`, `-v/path:/d`) are seen too. The test test_guard.Runners had 14 failing cases before and passes now; the reviewer's c6.py gives deny on all lines. All listed forms were allowed. (shortened)
+A second attack with over 150 commands found no crash and nothing refused in a project without a run. What it found is fixed in 79df3ff, but for three rare ways: cd into a computed folder, a corpus script sent to a remote shell, and programs that walk a whole project (jest, go test, npm test), which the README names.

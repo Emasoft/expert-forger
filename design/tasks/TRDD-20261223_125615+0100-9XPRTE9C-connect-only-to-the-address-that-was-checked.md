@@ -4,7 +4,7 @@ title: Connect only to the address that was checked
 column: ai_review
 status: tasked
 created: 2026-12-23T12:56:15+0100
-updated: 2026-12-26T02:24:44+0100
+updated: 2026-12-26T03:17:16+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -46,3 +46,4 @@ connect to the validated address; refuse 64:ff9b::/96.
 By the report of the worker (2026-12-25): Before: a second DNS answer of 127.0.0.1 was connected to, and http://[64:ff9b::7f00:1]/ passed the check. Now the connection goes to the addresses that were checked, and a NAT64 address is judged by the IPv4 address inside it (64:ff9b:1::/48 is refused). test_fetch.CheckedAddress: the rebinding and NAT64 tests failed before; the other two guard normal fetching and a local proxy.
 It left open: Differs from the card's design: 64:ff9b::/96 is not refused as a whole, because that would refuse every IPv4-only site on an IPv6 network. Through a proxy the proxy still looks the name up. A successful HTTPS fetch was not tried: the tests only show that HTTPS to an inside address is refused.
 Another reader fetched real pages over HTTPS with Python 3.15 and 3.9: the certificate is checked against the host name, and a wrong and an expired one are refused.
+On Python 3.9 the 6to4 form of 127.0.0.1 passed the check; fixed, with a test.

@@ -1,10 +1,10 @@
 ---
 trdd-id: IUXXYGGZ
 title: Keep the guard active when the shell stands inside the workspace
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:54:58+0100
-updated: 2026-12-23T12:54:58+0100
+updated: 2026-12-26T02:42:55+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:54:58+0100
 priority: 2
+implementation-commits: [1ad5b99, 79df3ff]
 ---
 
 # Keep the guard active when the shell stands inside the workspace
@@ -34,10 +35,16 @@ The main agent repeated the reproduction on 2026-12-23 with the same result.
 drop the early exit; resolve paths against cwd and match `sources` under any ancestor holding `brief.json`.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:54:58+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T02:42:47+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-26T02:42:55+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+By the report of the worker (2026-12-25): Every command of the card was already refused by the current code. One case still failed: a shell in another folder of the run, `bash ../sources/s1/x.sh` from merged/. The guard now looks upwards for the run. Proof: InsideTheWorkspace.

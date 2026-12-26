@@ -1,10 +1,10 @@
 ---
 trdd-id: D9LZC6DV
 title: Keep the guard within its time limit on very long commands
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:55:23+0100
-updated: 2026-12-23T12:55:23+0100
+updated: 2026-12-26T02:31:10+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:55:23+0100
 priority: 3
+implementation-commits: [1ad5b99, 79df3ff]
 ---
 
 # Keep the guard within its time limit on very long commands
@@ -31,10 +32,18 @@ Normal latency (50 runs, ms, median/p95/max): `python3 -c pass` 39/55/70; hook u
 deny (or regex-scan) commands over ~50 KB that name a corpus path.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:55:23+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T02:31:05+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-26T02:31:10+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+By the report of the worker (2026-12-25): Reproduced: LongCommands on the old code was still running after 60 s. The new reader handled a quoted 2 MB command in about 0.1 s of processor time. Above 200,000 letters, or after 3 s, a command is only searched and refused if it names a corpus path. That also covers deep nesting and variables that double each time.
+It left open: Between 50 KB and 200 KB commands are followed normally, not refused as the card suggested.
+Repaired after an independent review: Reproduced: a 10,000-letter line with no run near took 3.4 s of CPU in the reviewed state, and the 150,000-letter version of the test did not end within 400 s. PATHS now starts only at the start of a word, so its time grows with the length only. A clock (signal.setitimer) also raises out of the middle of a slow pattern, and the simpler search that follows has its own clock and refuses near a run when it is late as well. SlowSearches: the 10,000-letter case failed on the reviewed file and the slow-pattern case did not end in 15 s there; both pass now. (shortened)

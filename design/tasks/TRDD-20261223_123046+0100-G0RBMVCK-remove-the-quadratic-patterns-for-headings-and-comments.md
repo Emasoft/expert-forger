@@ -4,7 +4,7 @@ title: Remove the quadratic patterns for headings and comments
 column: ai_review
 status: tasked
 created: 2026-12-23T12:30:46+0100
-updated: 2026-12-26T02:34:46+0100
+updated: 2026-12-26T03:17:46+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:30:46+0100
 priority: 3
-implementation-commits: [e461b24]
+implementation-commits: [e461b24, d26c19f]
 ---
 
 # Remove the quadratic patterns for headings and comments
@@ -45,3 +45,4 @@ See the problem.
 
 By the report of the worker (2026-12-25): The heading-with-spaces, open-comment and curl cases of the card were already fast. Measured still slow: spaces in a pre block (12 s at 80 KB), eyJ- runs, rm -rrr, subtitle '<', long heading lines, comment signs in an epub. All made linear or bounded; text files over 50 MB are a gap. test_read.HostileSizes failed before (48 s and 23 s CPU) and passes.
 It left open: 50 MB and the 4000-character bound on the first part of a JWT are my choices.
+d26c19f: open comment signs still cost over 10 seconds for 1 MB, because each looked 20,000 characters ahead. The end is looked for once now. 21 kinds of hostile text of 250 KB were tried: each took under 0.8 seconds in gate and chunker. The 7,076 study documents give the same text as before.

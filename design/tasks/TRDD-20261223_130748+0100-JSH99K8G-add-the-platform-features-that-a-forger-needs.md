@@ -1,10 +1,10 @@
 ---
 trdd-id: JSH99K8G
 title: Add the platform features that a forger needs
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T13:07:48+0100
-updated: 2026-12-23T13:07:48+0100
+updated: 2026-12-26T02:44:38+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T13:07:48+0100
 priority: 2
+implementation-commits: [8317630]
 ---
 
 # Add the platform features that a forger needs
@@ -35,10 +36,17 @@ platform features a forger needs are missing
 one line each in the owning SKILL.md.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T13:07:48+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T02:44:35+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-26T02:44:38+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+By the report of the worker (2026-12-25): Added: hook fields and the Stop block cap (hook-development/SKILL.md); skill folder variable, compaction budget and claude plugin eval (command-development/SKILL.md); no AskUserQuestion in subagents (interactive-commands.md); url without type, per-server timeout and tool-name characters (mcp-integration SKILL.md and server-types.md). test_guides_a.Features failed before and passes now.
+It left open: The reduced tool set of background agents belongs in agent-development, and skill-development may also want the skill and eval facts; neither is my file. See docs.

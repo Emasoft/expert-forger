@@ -1,10 +1,10 @@
 ---
 trdd-id: ELFB2LAR
 title: Read shell options correctly in the guard
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:55:02+0100
-updated: 2026-12-23T12:55:02+0100
+updated: 2026-12-26T02:33:06+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:55:02+0100
 priority: 2
+implementation-commits: [1ad5b99, 79df3ff]
 ---
 
 # Read shell options correctly in the guard
@@ -32,10 +33,16 @@ The main agent repeated the reproduction on 2026-12-23 with the same result.
 per-interpreter option tables; for shells only `-c`, `-o`/`-O` (also as last letter of a cluster) take a value.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:55:02+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T02:33:02+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-26T02:33:06+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+By the report of the worker (2026-12-25): Reproduced: `bash -e`, `sh -e`, `bash -euo pipefail`, `bash -euxo pipefail` and more were allowed (9 cases of ShellOptions failed on the old code, one of them a wrong refusal of `python3 -I tool.py <corpus file>`). Each interpreter now has its own option table; in shells only options with c, o or O matter, also inside a cluster.

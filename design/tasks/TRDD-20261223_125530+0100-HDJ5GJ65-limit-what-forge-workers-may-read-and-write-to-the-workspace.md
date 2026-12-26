@@ -4,7 +4,7 @@ title: Limit what forge workers may read and write to the workspace
 column: ai_review
 status: tasked
 created: 2026-12-23T12:55:30+0100
-updated: 2026-12-26T02:39:21+0100
+updated: 2026-12-26T03:16:50+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -33,7 +33,7 @@ Consequence: an injection that passes the gate (I-03) could write a hook, plugin
 a PreToolUse hook on Write|Edit limiting forge workers to the workspace; add Monitor to the matcher.
 
 ## Acceptance
-- [x] The reproduction above gives the right result
+- [ ] The reproduction above gives the right result
 - [x] A regression test fails without the fix and passes with it
 - [x] README, skills and agent files say what the code now does
 
@@ -49,3 +49,4 @@ By the report of the worker (2026-12-25): Reproduced: no hook matched Write, Edi
 It left open: The title also says 'read', the design only Write|Edit: workers with the Read tool can still read any file the session allows. Not tried with a live worker.
 Repaired after an independent review: Reproduced on this Mac: a worker could write to OUT/ and Out/. The name of the folder is now compared without case, and `out` itself is refused as well. OutInCapitals failed before and passes now; `outline/` stays allowed.
 Reading is not limited: a worker with the Read tool can read what the session allows. The design asked for writing only.
+The first box is open: this was tried in tests, not with a live worker.

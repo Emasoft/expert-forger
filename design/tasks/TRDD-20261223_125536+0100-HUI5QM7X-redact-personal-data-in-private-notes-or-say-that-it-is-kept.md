@@ -1,10 +1,10 @@
 ---
 trdd-id: HUI5QM7X
 title: Redact personal data in private notes or say that it is kept
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:55:36+0100
-updated: 2026-12-23T12:55:36+0100
+updated: 2026-12-26T02:40:36+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:55:36+0100
 priority: 3
+implementation-commits: [e461b24]
 ---
 
 # Redact personal data in private notes or say that it is kept
@@ -30,10 +31,18 @@ gate.py:34, :43-56. `find_secrets(personal=True)` has no caller (`redact` :53 an
 redact PII in `clean()` for local/notes sources, or delete the dead patterns and say so in README.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:55:36+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T02:40:29+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-26T02:40:36+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+By the report of the worker (2026-12-25): The uncalled e-mail and phone patterns and the 'personal' parameter are deleted; a comment in gate.py says personal data is kept. test_read.PersonalData failed before (patterns present) and passes.
+It left open: README must say that personal data is kept (sentence in docs).
+The README says that personal data is kept.

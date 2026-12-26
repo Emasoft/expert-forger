@@ -4,7 +4,7 @@ title: Strip tokens and user names from addresses in SOURCES.md
 column: ai_review
 status: tasked
 created: 2026-12-23T12:55:40+0100
-updated: 2026-12-26T02:27:59+0100
+updated: 2026-12-26T03:17:28+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -47,3 +47,4 @@ By the report of the worker (2026-12-25): Reproduced: a source address with a pa
 It left open: audit.py still writes the raw address of a skipped source into AUDIT.md (see docs). A secret in the path itself, or under a parameter name the list does not know, stays.
 Repaired after an independent review: On a copy of HEAD, test_text.Addresses fails: SOURCES.md shows the user name, password and token of an address as given. The uncommitted change in draft.py removes them, and the test passes in the worktree. I changed nothing in it this round.
 A token in the address also stood in the title of a page added without one; fixed in 14671b3.
+Correction: AUDIT.md cleans the address too, since 0b5532e.

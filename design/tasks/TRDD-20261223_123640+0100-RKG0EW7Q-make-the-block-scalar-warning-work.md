@@ -1,10 +1,10 @@
 ---
 trdd-id: RKG0EW7Q
 title: Make the block scalar warning work
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:36:40+0100
-updated: 2026-12-23T12:36:40+0100
+updated: 2026-12-26T02:54:39+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:36:40+0100
 priority: 3
+implementation-commits: [0b5532e]
 ---
 
 # Make the block scalar warning work
@@ -29,10 +30,16 @@ low. validate.py:77, core.py:182. Skill with `description: >` block; `CLI valida
 test the raw line.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T12:36:40+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T02:54:32+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-26T02:54:39+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+By the report of the worker (2026-12-25): Reproduced: `description: >` and `|` gave no warning, and a quoted description starting with `>` got one by mistake. The raw frontmatter line is now tested. tests/test_scan.py BlockScalar failed (5 failures) before and passes now.

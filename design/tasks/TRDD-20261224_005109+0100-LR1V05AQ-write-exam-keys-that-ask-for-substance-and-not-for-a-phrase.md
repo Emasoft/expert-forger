@@ -4,7 +4,7 @@ title: Write exam keys that ask for substance and not for a phrase
 column: todo
 status: tasked
 created: 2026-12-24T00:51:09+0100
-updated: 2026-12-24T11:27:55+0100
+updated: 2026-12-26T02:47:00+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-24T00:51:09+0100
 priority: 1
+implementation-commits: [0ca4f4a]
 ---
 
 # Write exam keys that ask for substance and not for a phrase
@@ -48,3 +49,9 @@ The examiner writes a `must` point only for what changes the advice or the actio
 - 2026-12-24: third and last run, marks set before the start. A point falls only if both readers call it extra; the text says that a cause the person asked for is needed. Passed if all 3 original phrase points fall, at least 2 of 3 other natural reasons fall, and at most 2 needed points fall. Otherwise the method is dropped.
 - 2026-12-24: the marks of the second run were written after it had ended and its totals (20 and 19 needed) had been shown, but before single verdicts were read. The 3 original phrase points are 2 different ones, one asked twice. The third text also said that a reader who hesitates answers needed.
 - 2026-12-24: third run failed. All 3 original and 3 of 3 other phrase points fell, but also 3 of 27 needed points (2 allowed), or 4 of 29 with the alternatives counted. The method is not used to remove points, and the field `without` is taken out again. With a neutral text both readers caught all 10 natural phrase points of the two runs, so they can find such points but not decide. Open design: grade as before, then let such readers mark the points, and have the score and the audit say how many wins rest on marked points only. Nothing is removed, so a wrong mark costs a remark and no point. Only the writing rule in forge-examiner stands now; its effect is not shown.
+
+## Result
+
+By the report of the worker (2026-12-25): Reproduced: a wrongly shaped `optional` was accepted, the key-review packet did not ask about an outside expert, and the examiner examples had no `optional`; the three tests in test_arms.Substance failed before. Keys now take an `optional` list that is never graded, and a point in both `must` and `optional` is refused. The examiner has the rule with the query-plan example. The key-review packet asks the question, and an `ok` verdict with `reason: extra: ...` shows as a note in `exam-check`; the point is still graded. The two trial questions are in the test with rewritten keys. Leaving the phrase out of the graded block already held before the change, since unknown fields were ignored. Last runs: test_arms with Outside, Platform and Malformed OK (37 tests); before the final `.gitignore` change also Exam, FieldExam and Record OK (99 tests); Practice OK. `validate --strict` exit 0. (shortened)
+It left open: The card's Design says failed points become optional, but its later Notes dropped removal by readers after three failed trials, so no reader verdict moves a point. The marks reach `exam-check` only, not the score or the audit. No model ran, so no test shows a grader passing an answer like the two trial ones. agents/forge-verifier.md still needs the rule (see docs).
+Not done: no grader has passed an answer like the two of the trial, and marked points do not reach the score or the audit yet. No model was run.

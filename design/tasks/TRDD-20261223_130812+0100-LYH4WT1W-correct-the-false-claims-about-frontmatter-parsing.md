@@ -1,10 +1,10 @@
 ---
 trdd-id: LYH4WT1W
 title: Correct the false claims about frontmatter parsing
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T13:08:12+0100
-updated: 2026-12-23T13:08:12+0100
+updated: 2026-12-26T02:48:29+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T13:08:12+0100
 priority: 2
+implementation-commits: [8317630]
 ---
 
 # Correct the false claims about frontmatter parsing
@@ -32,10 +33,16 @@ false parsing claims
 stop the frontmatter at the second marker (awk); use `|| true`.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The reproduction above gives the right result
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-23T13:08:12+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T02:48:23+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-26T02:48:29+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+By the report of the worker (2026-12-25): Reproduced: parse-frontmatter.sh returned 'from-body' for a field that stood only in the body. Every frontmatter and body command in plugin-settings, and the one in testing-strategies.md, now cuts at the second marker with awk; the explanations match. test_guides_a.Frontmatter (2 tests) failed before and passes now. The grep -c '|| echo' part was already fixed.

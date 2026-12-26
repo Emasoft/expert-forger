@@ -4,7 +4,7 @@ title: Handle broken servers and endless downloads when a page is fetched
 column: ai_review
 status: tasked
 created: 2026-12-23T12:56:12+0100
-updated: 2026-12-26T02:19:30+0100
+updated: 2026-12-26T03:17:22+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -49,3 +49,4 @@ catch `http.client.HTTPException` and `ValueError`, check length, add a deadline
 
 By the report of the worker (2026-12-25): Before: a garbage status line, port 99999 and a git clone timeout ended in tracebacks; a body shorter than Content-Length was accepted; a slow drip ran to its end. Now each ends in a ForgeError with a reason, and a page has 600 s as a whole. test_fetch.BrokenServers: five of its tests failed before the fix. The long URL ending was already solved; its test passed before the change.
 It left open: Clone size is still unbounded. A gh call that times out (60 s) is still not caught.
+Correction: a gh call that times out is caught since 3c6ad36.
