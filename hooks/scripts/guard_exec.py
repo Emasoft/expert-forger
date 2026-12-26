@@ -734,7 +734,8 @@ def guard(data):
             if examinee and own_folder(path):
                 return
             if not run or re.match(r"(?i)out(/|$)", os.path.relpath(path, run).replace(os.sep, "/")):  # a script makes out/, and it holds a plugin with its hooks; OUT/ is the same folder on a Mac
-                deny(f"'{path}' is not a file for a worker", "A worker of the forge writes the file it was asked for, in the workspace of the run and never in its out/ folder")
+                where = "in the out/ folder of a run" if run else "outside of any run"  # whoever sent the worker there has to learn what was wrong
+                deny(f"'{path}' is not a file for a worker. It is {where}", "A worker of the forge writes the file it was asked for, in the workspace of the run and never in its out/ folder")
     elif tool == "Read" and examinee and isinstance(path, str):
         path = os.path.realpath(place(cwd, path))
         inside = in_whole_run(path)

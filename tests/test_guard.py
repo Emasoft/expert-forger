@@ -284,6 +284,14 @@ class WhatWorkersWrite(Case):
                 for path in ("forge/pg/atoms/p001.jsonl", "forge/pg/merged/new/vacuum.md", str(self.cwd / "forge/pg/exam/answers-a.md"), "forge/pg/outline.md"):
                     self.assertEqual(self.call(tool, name, file_path=path), "", path)
 
+    def test_the_refusal_says_which_of_the_two(self):
+        """A live digester was sent to notes/ beside the run, read of out/ and could not tell why it was refused (TRDD-HDJ5GJ65)."""
+        outside, in_out = "It is outside of any run.", "It is in the out/ folder of a run."
+        for path, why, other in (("notes/p001.jsonl", outside, in_out), ("forge/pg/out/e/a.md", in_out, outside), ("forge/pg/OUT/e/a.md", in_out, outside)):
+            said = self.call("Write", WORKER, file_path=path)
+            self.assertIn(why, said, path)
+            self.assertNotIn(other, said, path)
+
     def test_everybody_else_is_left_alone(self):
         for agent in (None, "general-purpose", "expert-forger:expert-forger-agent"):
             self.assertEqual(self.call("Write", agent, file_path="/anywhere/a.md"), "")
