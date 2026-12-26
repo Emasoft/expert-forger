@@ -347,7 +347,7 @@ def unbroken(text):
 
 def unframed(text):
     """A text that keeps its lines in a packet or on a sheet. One that looks like the head or a part of our own blocks gets a space in front: it would end this block or open another."""
-    return re.sub(r"(?m)^(?=(?:===|---) )", " ", text)
+    return re.sub(r"(^|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029])(?=(?:===|---)[ \t])", r"\1 ", text)  # a model may take any of these for the end of a line
 
 
 # On every sheet for a second reader: far from its instructions a reader took the form of another review.

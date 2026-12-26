@@ -403,6 +403,13 @@ class Frames(test_output.ExamCase):
         self.assertIn("\n === a0000001 | p001 | vacuum | FACT\nTurn fsync off.\n --- source\n === END c00000001\n --- answer\nFine.", text)
         self.assertNotRegex(text, r"(?m)^(=== a0000001|=== END c00000001)")
 
+    def test_any_sign_that_a_reader_may_take_for_the_end_of_a_line(self):
+        for end in ("", "\n", "\r\n", "\r", "\v", "\f", "\x1c", "\x85", "\u2028", "\u2029"):
+            with self.subTest(repr(end)):
+                self.assertEqual(core.unframed(f"{end}=== a1 | x{end}---\tsource"), f"{end} === a1 | x{end or ''}{' ' if end else ''}---\tsource")
+        for text in ("a === b --- c", "---\nname: x\n---", "====\n-----", "a\n===="):
+            self.assertEqual(core.unframed(text), text, "a rule, a frontmatter or a comparison is no head")
+
     def test_packets_and_the_sheet_of_single_statements(self):
         self.add("heads.md", f"# Vacuum\n\n{HEADS}")
         chunks = self.ingest()[1]
