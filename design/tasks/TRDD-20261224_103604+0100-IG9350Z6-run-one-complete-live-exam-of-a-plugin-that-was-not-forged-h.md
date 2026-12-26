@@ -4,7 +4,7 @@ title: Run one complete live exam of a plugin that was not forged here
 column: todo
 status: tasked
 created: 2026-12-24T10:36:04+0100
-updated: 2026-12-24T10:36:04+0100
+updated: 2026-12-26T18:16:46+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: spike
@@ -33,3 +33,7 @@ Take one plugin from elsewhere, map with 25 or more core questions, official key
 ## Approval log
 
 - 2026-12-24T10:36:04+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+USER, 2026-12-26: this exam (about 0.7M tokens) was offered in the same dialog as the guard try and not chosen. It waits.

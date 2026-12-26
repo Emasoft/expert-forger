@@ -4,7 +4,7 @@ title: Close the holes left in the reading guard and in what add leaves out
 column: dev
 status: tasked
 created: 2026-12-24T12:26:27+0100
-updated: 2026-12-26T18:16:15+0100
+updated: 2026-12-26T18:47:17+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -15,7 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-24T12:26:27+0100
-implementation-commits: [1ad5b99, 79df3ff, 2e7fce2, 3c6ad36]
+implementation-commits: [1ad5b99, 79df3ff, 2e7fce2, 3c6ad36, 348a99e]
 ---
 
 # Close the holes left in the reading guard and in what add leaves out
@@ -36,7 +36,7 @@ Found by the review after TRDD-P1S3DY3M and TRDD-RR49KCTK were closed (2026-12-2
 
 ## Acceptance
 - [x] A recursive search from above a run is refused, a search in merged/ is not
-- [ ] The committed hook refuses `W=forge/x; cat $W/packets/p001.md` live and lets a digester read
+- [x] The committed hook refuses `W=forge/x; cat $W/packets/p001.md` live and lets a digester read
 - [x] docs/build with documents beside a Makefile is read
 - [x] The output says how many files an import from GitHub left out
 - [x] The cost of the hook for each Grep is measured and stated
@@ -58,3 +58,4 @@ It left open: Point 2 (live run) and points 4, 5 and 7 were not done here; point
 Repaired after an independent review: Reproduced: `rg --files`, `rg --files src`, `rg --files forge/x/merged`, `rg --type-list` and `rg x -g'!forge'` were refused. `--files` and `--type-list` now count as names, attached and joined short options are split, and `--` is understood. This also closed gaps found on the way: `rg -tc x`, `rg -tsql x forge`, `rg -L x`, `grep -elocal -r .`, `rg --color never x` and `grep -d recurse x .` printed corpus text unrefused. SearchOptions had 14 failing cases before and passes now.
 Not done: the live run of the committed hook (point 2). A live session costs tokens.
 2026-12-26, main agent. Point 1: the tests of SearchFromAbove pass again. Points 4 and 5: the tests in test_fetch pass (docs/build beside a Makefile, the count of files not taken). Point 6, 25 runs each as processes of their own at a load of about 70: python alone 33 ms of processor time and 50 ms by the clock; the hook on a Grep, Bash or Write call in another project 61 to 65 ms and 91 to 199 ms; the README says about 60 ms. Point 7, compared by hash without regard to white space: of 57 files in dist 46 stand elsewhere in that repository, 11 do not (nine SKILL.md or manifests of one pack and two more), so leaving the folder out would have lost them; add takes the folder now, because it holds skills. Point 3 is right and concerns only the note on the closed card P1S3DY3M, which stays as it is. From the notes: (a) the tests of f20cc52 and de59f8b fail on the code before each of them. (b) and (c) need a live session. (d) and (e) were not repeated: convert.py has changed much since. Open: point 2, the live run.
+2026-12-26, live run, main agent. Two sessions with Haiku (claude --bg, acceptEdits, only this plugin, at the committed hook of 462e2de), the expected results written down before. Nine steps, all as expected. Refused by the hook: `W=forge/pg; cat $W/packets/p001.md`, the Read tool on that packet, `grep -rn heap .`, `sh` on a script of the corpus (its marker file was not made), a write of the digester to notes/ beside the run, a read of exam/questions.jsonl by the examinee. Gone through: the digester read its packet and wrote atoms/p001.jsonl, the examinee wrote answers-a.md and answers-b.md in the folders of the arms. check-atoms keeps both live statements and ends with exit 1, because no second reader has read them; that is what it should say at this point. Use: about 187,000 and 149,000 tokens, with what is read again from the cache counted as a tenth. The first session stopped by itself after step 5, the second one did the rest. Notes (b) and (c), /forge-status and /forge-scan in a live session of this version, were not tried. Not tried on Linux or Windows.

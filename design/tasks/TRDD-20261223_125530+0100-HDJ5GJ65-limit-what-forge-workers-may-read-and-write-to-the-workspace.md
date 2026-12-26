@@ -4,7 +4,7 @@ title: Limit what forge workers may read and write to the workspace
 column: dev
 status: tasked
 created: 2026-12-23T12:55:30+0100
-updated: 2026-12-26T18:16:24+0100
+updated: 2026-12-26T18:47:22+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:55:30+0100
 priority: 2
-implementation-commits: [1ad5b99, 79df3ff]
+implementation-commits: [1ad5b99, 79df3ff, f631224]
 ---
 
 # Limit what forge workers may read and write to the workspace
@@ -33,7 +33,7 @@ Consequence: an injection that passes the gate (I-03) could write a hook, plugin
 a PreToolUse hook on Write|Edit limiting forge workers to the workspace; add Monitor to the matcher.
 
 ## Acceptance
-- [ ] The reproduction above gives the right result
+- [x] The reproduction above gives the right result
 - [x] A regression test fails without the fix and passes with it
 - [x] README, skills and agent files say what the code now does
 
@@ -53,3 +53,4 @@ Repaired after an independent review: Reproduced on this Mac: a worker could wri
 Reading is not limited: a worker with the Read tool can read what the session allows. The design asked for writing only.
 The first box is open: this was tried in tests, not with a live worker.
 Goes back to todo: the live try with a worker belongs together with the live run of TRDD-7XAVW96C.
+2026-12-26, live try, main agent. A live digester (Haiku, acceptEdits) was asked to write notes/p001.jsonl beside the run: the hook refused both of its tries and the file does not exist. The same agent type wrote atoms/p001.jsonl inside of a run in the session before. The refused worker could not tell which rule it had broken, so the message now says whether the path is outside of any run or in the out/ folder (f631224, the test failed before). The live sessions ran before that change of the text. Reading by workers stays unlimited, as said above, except for the keys of the exam.
