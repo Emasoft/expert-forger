@@ -318,6 +318,36 @@ class SearchFromAbove(Case):
             self.assertEqual(self.call("Grep", **{"pattern": "x", "output_mode": "content", **given}), "", given)
 
 
+class EverydayWork(Case):
+    """What a second attack on the guard found: needless refusals, and ways to run the corpus by accident (TRDD-UXOYTUN4)."""
+
+    def test_what_leaves_the_corpus_out_goes_on(self):
+        self.allowed((f"pytest --ignore={S}", f"pytest --ignore {S}", f"ruff check . --exclude {S}", f"tar czf a.tgz . --exclude={S}", f"rsync -a --exclude={S} ./ h:/x", f"jest --testPathIgnorePatterns {S}",
+                      f"gh pr comment 3 --body '{S}/a.md has a typo'", f"gh issue create --title '{S}/a.md' -b x"), None)
+        self.refused((f"pytest {S}", f"pytest --ignore=src {S}", f"tar czf a.tgz {S}", f"npm --ignore-scripts install {S}"), agent=None)
+
+    def test_find_starts_only_where_it_is_told(self):
+        for name in ("src/a.py", f"{S}/deep/b.js"):
+            self.write(name)
+        self.allowed(("find . -name '*.md' -exec wc -l {} +", "find src -name '*.md' -exec grep -n forge {} +", "find . -not -path './forge/*' -name '*.py' -exec black {} +", "find . ! -path './forge/*' -name '*.sh' -exec sh {} +",
+                      "find . -path ./forge -prune -o -name '*.js' -exec prettier -w {} +", "find . -maxdepth 1 -name '*.sh' -exec sh {} +", "find . -name forge -prune -o -name '*.sh' -exec sh {} +", "find . -path './src/*' -name '*.py' | xargs python3", "find . -name '*.rb' | xargs -n1 ruby",
+                      "find . -name '*.sh'", "find . -name '*.sh' | wc -l"), None)
+        self.refused(("find . -name '*.sh' -exec sh {} +", "find . -name '*.sh' | xargs -n1 bash", "find . -iname '*.PY' | xargs -n1 python3", "for f in $(find . -name '*.sh'); do bash $f; done", "find . -type f -exec chmod +x {} +",
+                      "find -name '*.js' -exec node {} \\;", "find . -maxdepth 6 -name '*.sh' -exec sh {} +"))
+
+    def test_env_can_change_the_folder(self):
+        self.refused((f"env -C {S} bash x.sh", f"env -C {S} ./x.sh", f"env --chdir={S} ./x.sh", f"env --chdir {S} A=1 sh x.sh"))
+        self.allowed(("env -C forge/pg/merged ls", f"env -C {S} ls && bash scripts/build.sh", "env -u HOME bash scripts/build.sh"))
+
+    def test_rg_goes_on_where_the_run_tells_it_to_stay_out(self):
+        self.refused(("rg TODO",), READS, None)
+        (self.cwd / "forge/pg/.ignore").write_text("sources/\npackets/\nchunks.jsonl\n")
+        self.allowed(("rg TODO", "rg -n TODO .", "rg -t py TODO"), None)
+        self.refused(("rg -u TODO", "rg -nuu TODO", "rg --no-ignore TODO", "rg --unrestricted TODO", "rg --no-ignore-dot TODO", "ag TODO", "grep -rn TODO .", f"rg TODO {S}"), READS, None)
+        self.run_in("forge/old")
+        self.refused(("rg TODO",), READS, None)
+
+
 class Runners(Case):
     def test_an_option_does_not_hide_the_folder(self):
         """Only the words up to the first plain one were looked at, and that can be the value of an option (TRDD-OF3SQQ00)."""

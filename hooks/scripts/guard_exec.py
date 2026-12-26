@@ -46,6 +46,8 @@ LOADED = re.compile(r"BASH_ENV|ENV|ZDOTDIR|PROMPT_COMMAND|PATH|(?:LD|DYLD)_\w+|P
 LETTERS_WITH_VALUE = {"rg": "ABCEMTdefgjmrt", "ag": "ABCGWmp"}  # of a search; the others are as in grep
 LONG_WITH_VALUE = re.compile(r"--(?:i?glob|type|type-not|include|exclude|exclude-dir|max-count|(?:after-|before-)?context|regexp|file|max-depth|sort|directories)")
 LONG_WITH_VALUE_RG = re.compile(r"--(?:colors?|encoding|replace|ignore-file|max-columns|max-filesize|threads|pre|pre-glob|sortr|type-add|type-clear|engine|path-separator)")
+LEAVES_OUT = re.compile(r"--(?:ignore|ignore-pattern|ignore-glob|exclude|exclude-dir|extend-exclude|deselect|omit|testPathIgnorePatterns)")  # the value names what a command does not touch
+SPEAKS = re.compile(r"--(?:body|title|notes|message|subject)|-[btnm]")  # of gh: the value is a text
 AWK_RUNS, SED_RUNS = re.compile(r"system\s*\(|\|&|\|\s*\"|\"\s*\|\s*getline"), re.compile(r"(?:^|[;{}\n])\s*(?:[\d$,]+|/[^/]*/)?\s*e(?:[\s;}]|$)|^s([^\w\s]).*\1.*\1[gpimIM\d]*e[gpimIM\d]*$")
 GIT_LOOKS = {"add", "rm", "mv", "status", "commit", "ls-files", "ls-tree", "check-ignore", "check-attr", "rev-parse", "rev-list", "tag", "branch", "describe", "remote", "clean", "restore", "checkout",
              "switch", "reset", "stash", "show-ref", "for-each-ref", "symbolic-ref", "shortlog", "count-objects", "hash-object", "update-index", "clone", "version", "help"}
@@ -72,6 +74,21 @@ def deny_search(run):
 
 # ---------------------------------------------------------------- places
 
+def above_it(path):
+    """The folders on the way to a path as it is written, from the nearest up."""
+    while os.path.dirname(path) not in ("", path):
+        path = os.path.dirname(path)
+        yield path
+
+
+def walked(root):
+    """A file, or the files below a folder."""
+    if os.path.isfile(root):
+        yield root
+    for here, _, files in os.walk(root):
+        yield from (os.path.join(here, f) for f in files)
+
+
 @functools.lru_cache(maxsize=None)
 def run_at(folder):
     """The folder when it is the workspace of a run, or None. `init` writes both files. The path can hold a `*` of the command, or brackets that belong to a name."""
@@ -88,6 +105,12 @@ def run_in(folder):
 
 def run_below(folder):
     return run_at(folder) or run_at(os.path.join(folder, "*")) or run_at(os.path.join(folder, "forge", "*"))
+
+
+def closed_to_rg(folder):
+    """Whether every run at or below a folder tells rg to stay out of its corpus. A run of an earlier version has no such file."""
+    near = [folder, *glob.glob(os.path.join(glob.escape(folder), "*")), *glob.glob(os.path.join(glob.escape(folder), "forge", "*"))]
+    return all(os.path.isfile(os.path.join(run, ".ignore")) for run in near if os.path.isfile(os.path.join(run, "brief.json")) and run_at(run))
 
 
 def run_around(path):
@@ -301,7 +324,7 @@ class Shell:
         if depth > 20:
             raise RecursionError
         self.cwd, self.worker, self.command, self.known, self.depth = cwd, worker, command, dict(known or {}), depth
-        self.left, self.inner = [], []
+        self.left, self.inner, self.away = [], [], None
 
     def child(self, text, more=None):
         return Shell(self.cwd, self.worker, self.command, {**self.known, **(more or {})}, self.depth + 1).look(text)
@@ -393,6 +416,9 @@ class Shell:
                 lines = target
         told = SOME if lines and self.speaks_of(lines) else None  # a here-document that names corpus files
         words = self.unwrapped(words, fed or told)
+        if self.away:  # env -C DIR
+            there, self.away = self.away, None
+            return Shell(there, self.worker, self.command, self.known, self.depth + 1).one(words, files, fed, piped) if words else None
         if not words:
             if not read:
                 return None
@@ -417,7 +443,8 @@ class Shell:
             if SOME in " ".join(args):
                 deny("eval would run text of the corpus")
             return self.child(" ".join(args))
-        hit = next(filter(None, map(self.corpus, args)), None)
+        aside = SPEAKS if name == "gh" else LEAVES_OUT
+        hit = next(filter(None, (self.corpus(a) for before, a in zip(["", *args], args) if not aside.fullmatch(before) and not aside.fullmatch(a.partition("=")[0]))), None)
         family = re.sub(r"^(python|pypy)[\d.]*$", "python", name)
         if family in INTERPRETERS:
             return self.interpret(name, family, args, fed, lines) or hit or fed
@@ -495,9 +522,15 @@ class Shell:
 
     def unwrapped(self, words, fed):
         """The words without what stands before the program: keywords, assignments, and wrappers with their options, such as `timeout 30s`."""
-        wrapped = option = False
+        wrapped = option = env = False
         while words:
             name, assigned = os.path.basename(words[0]), ASSIGNED.match(words[0])
+            folder = re.match(r"(?:-C|--chdir)(?:=|$)(.*)|-C(.+)", words[0]) if env else None
+            env = name == "env" or env and (words[0].startswith("-") or option or bool(assigned))
+            if folder:
+                self.away = place(self.cwd, folder[1] or folder[2] or "".join(words[1:2]))
+                words, option = words[1 if folder[1] or folder[2] else 2:], False
+                continue
             if assigned:
                 self.assign(assigned[1], words[0][assigned.end():])
             elif name in WRAPPERS or name in RUN_WRAPPERS and words[1:2] == ["run"]:
@@ -529,13 +562,40 @@ class Shell:
 
     def find(self, args):
         """What `find` finds of the corpus. With -exec it runs a command on it."""
-        starts = [place(self.cwd, a) for a in args if not a.startswith("-")]
-        root = next(filter(corpus, starts), None) or next((f"{run}/sources" for run in map(run_in, starts) if run), None)
+        first = next((n for n, a in enumerate(args) if re.match(r"-(?![HLPEX]+$)|[!(]", a)), len(args))
+        root = next(filter(None, (self.found(a, args[first:]) for a in [a for a in args[:first] if not a.startswith("-")] or ["."])), None)
         for i, a in enumerate(args):
             if a in ("-exec", "-execdir", "-ok", "-okdir"):
                 end = next((n for n in range(i, len(args)) if args[n] in (";", "+")), len(args))
                 self.one([w.replace("{}", root or "{}") for w in args[i + 1:end]], [], None, False)
         return root
+
+    def found(self, start, tests):
+        """A file of the corpus that `find START TESTS` can come upon, or None. Only the tests on names, paths and depth are followed; a test that is not known lets everything through."""
+        top = place(self.cwd, start)
+        roots = [top] if corpus(top) else [os.path.join(run, name) for run in filter(None, (run_at(top), run_in(top), run_below(top))) for name in CORPUS]
+        wanted, out, deep, no = [], [], 99, False
+        for test, value in zip(tests, [*tests[1:], ""]):
+            if test in ("-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename"):
+                (out if no or "-prune" in tests and re.search(r"\bforge\b", value) else wanted).append((test, value))
+            elif test == "-maxdepth" and value.isdigit():
+                deep = int(value)
+            no = test in ("!", "-not")
+        some = any if "-o" in tests or "-or" in tests else all
+
+        def fits(path, test, value):
+            text = os.path.basename(path) if "name" in test and "whole" not in test else path
+            return fnmatch.fnmatchcase(text.lower(), value.lower()) if test.startswith("-i") else fnmatch.fnmatchcase(text, value)
+
+        for root in roots:
+            for count, path in enumerate(walked(root)):
+                in_time()
+                shown = os.path.join(start, os.path.relpath(path, top))  # as find prints it
+                if len(os.path.relpath(path, top).split(os.sep)) <= deep and not any(fits(above, *t) for above in [shown, *above_it(shown)] for t in out) and (not wanted or some(fits(shown, *t) for t in wanted)):
+                    return path
+                if count > 5000:  # enough: a corpus of that size holds what is asked for
+                    return root
+        return None
 
     def interpret(self, name, family, args, fed, lines):
         """A shell or another interpreter: deny when its program comes from the corpus. Files after its own script are data."""
@@ -626,6 +686,8 @@ class Shell:
             if whole and not files and not read and not piped:
                 files = ["."]
             if any(re.match(r"--exclude-dir=|(?:-\w*g|--i?glob)=!", a) and re.search(r"\bforge\b", a) for a in flags):
+                whole = False
+            if name == "rg" and not any(re.match(r"-\w*u|--no-ignore|--unrestricted", a) for a in flags) and all(closed_to_rg(place(self.cwd, a)) for a in files):
                 whole = False
         if not self.worker:
             for a in files + read:

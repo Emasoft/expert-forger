@@ -77,6 +77,13 @@ PAGE_TYPES = {"text/html": ".html", "application/xhtml+xml": ".html", "applicati
 UNKNOWN = "So nobody can say here whether its rules rest on evidence, how well it uses what it was built from, or whether it repeats text that its sources do not allow to copy."
 
 
+def keep_out(ws):
+    """Tools of the project around a run go through its folders too: git would commit private books, rg print the corpus, and pytest run the tests that came with a source."""
+    for name, text in ((".gitignore", "*\n"), (".ignore", "sources/\npackets/\nchunks.jsonl\n"), ("conftest.py", 'collect_ignore_glob = ["*"]  # nothing in a forge run is a test of yours\n')):
+        if not (ws.root / name).exists():
+            write_text(ws.root / name, text)
+
+
 def init(ws, name, subject, audience, tasks, examine=None):
     if not NAME.match(name):
         raise ForgeError("the name must be kebab-case, for example postgres-tuning-expert")
@@ -84,8 +91,7 @@ def init(ws, name, subject, audience, tasks, examine=None):
         raise ForgeError(f"{ws.brief} exists; continue that run or choose another name")
     plugin = examinable(examine) if examine else None
     ws.sources.mkdir(parents=True, exist_ok=True)
-    # The corpus can hold copyrighted books and private notes: keep the whole workspace out of any repository.
-    write_text(ws.root / ".gitignore", "*\n")
+    keep_out(ws)
     write_json(ws.brief, {"name": name, "subject": subject, "audience": audience, "tasks": tasks,
                           "created": time.strftime("%Y-%m-%d"), **({"examines": str(plugin)} if plugin else {})})
     write_text(ws.map, "topic\tpriority\ttitle\tquestions\n")
@@ -281,6 +287,7 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
     """
     if meta.get("kind") and meta["kind"] not in RANK:
         raise ForgeError(f"unknown kind '{meta['kind']}'; use one of: {', '.join(RANK)}")
+    keep_out(ws)
     rows = read_jsonl(ws.sources_db)
     same = [r for r in rows if unpinned(r["origin"]) == unpinned(origin)]
     old = next((r for r in same if not r.get("skip")), None)

@@ -303,6 +303,18 @@ class BoughtBooks(Added):
         self.assertIn("--license own", out)
 
 
+class KeptOut(ForgeCase):
+    def test_tools_of_the_project_stay_out_of_the_corpus(self):
+        """A plain pytest in the project collected and ran the tests that came with a source (TRDD-UXOYTUN4)."""
+        shield = {name: (self.ws.root / name).read_text() for name in ("conftest.py", ".ignore", ".gitignore")}
+        self.assertRegex(shield["conftest.py"], r'^collect_ignore_glob = \["\*"\]  # [^\n]+\n$')
+        self.assertEqual(shield[".ignore"].split(), ["sources/", "packets/", "chunks.jsonl"])
+        for name in shield:
+            (self.ws.root / name).unlink()
+        self.add("a.md", "# A\n\nText.")
+        self.assertEqual({name: (self.ws.root / name).read_text() for name in shield}, shield, "a run of an earlier version gets them with its next source")
+
+
 class HostileStart(Added):
     def test_a_row_of_spaces_does_not_hold_the_search_for_a_number(self):
         """A file of 1 KB took 15 seconds, one of 10 KB hours: three parts of the pattern shared the same spaces (TRDD-IOC0GC4N)."""
