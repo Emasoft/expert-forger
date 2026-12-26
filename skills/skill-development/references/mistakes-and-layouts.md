@@ -138,9 +138,9 @@ Study the skills in this plugin as examples of best practices:
 **hook-development skill:**
 - Excellent trigger phrases: "create a hook", "add a PreToolUse hook", etc.
 - Lean SKILL.md
-- 3 references/ files for detailed content
+- 2 references/ files for detailed content
 - 3 examples/ of working hooks
-- 3 scripts/ utilities
+- 2 scripts/ that test and check a hook
 
 **agent-development skill:**
 - Strong triggers: "create an agent", "agent frontmatter", etc.

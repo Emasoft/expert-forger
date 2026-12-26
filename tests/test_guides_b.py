@@ -120,10 +120,39 @@ class ConnectedAgents(unittest.TestCase):
 class NoRedundantFiles(unittest.TestCase):
     def test_the_copies_are_gone_and_nothing_names_them(self):
         """Two files repeated the agent-creator agent, and a README repeated its own skill (TRDD-YJGRWWLG)."""
-        gone = ("skills/agent-development/references/agent-creation-system-prompt.md", "skills/agent-development/examples/agent-creation-prompt.md", "skills/plugin-structure/README.md")
+        gone = ("skills/agent-development/references/agent-creation-system-prompt.md", "skills/agent-development/examples/agent-creation-prompt.md", "skills/plugin-structure/README.md",
+                "skills/hook-development/references/migration.md", "skills/hook-development/scripts/README.md", "skills/command-development/README.md", "skills/command-development/examples/plugin-commands.md",
+                *(f"skills/command-development/references/{name}.md" for name in ("documentation-patterns", "marketplace-considerations", "testing-strategies")))
         self.assertEqual([name for name in gone if (ROOT / name).exists()], [])
         for path in ROOT.glob("skills/**/*.md"):
-            self.assertNotRegex(path.read_text(encoding="utf-8"), r"agent-creation-(system-)?prompt", path)
+            self.assertNotRegex(path.read_text(encoding="utf-8"), r"agent-creation-(system-)?prompt|documentation-patterns\.md|marketplace-considerations|testing-strategies\.md|plugin-commands\.md", path)
+
+    def test_every_link_of_a_guide_leads_to_a_file(self):
+        """A guide that names a missing file costs a failed read, and its reader looks no further (TRDD-YJGRWWLG)."""
+        seen = 0
+        for path in ROOT.glob("skills/**/*.md"):
+            for target in re.findall(r"\]\((?!https?:|#)([^)#\s]+)", re.sub(r"(?ms)^[ \t]*(```+).*?^[ \t]*\1[ \t]*$", "", path.read_text(encoding="utf-8"))):
+                seen += 1
+                self.assertTrue((path.parent / target).exists(), f"{path}: {target}")
+        self.assertGreater(seen, 15)
+
+    def test_what_the_removed_files_alone_said_stands_in_the_guides(self):
+        for name, facts in (("command-development/SKILL.md", (r"No shell reads the body", r"command -v", r"permission check failed", r"no argument, one, too many")),
+                            ("command-development/references/plugin-features-reference.md", (r"Injected commands all run", r"CLAUDE_PLUGIN_DATA", r"--plugin-dir", r"fit it to the letter")),
+                            ("command-development/references/advanced-workflows.md", (r"stays as literal text", r"only after its step has succeeded")),
+                            ("hook-development/SKILL.md", (r"misses `rm -fr`", r"--create-sample", r"neither can spare the other"))):
+            for fact in facts:
+                with self.subTest(name, fact=fact):
+                    self.assertRegex(read("skills/" + name), fact)
+
+    def test_no_example_question_breaks_the_limits_of_the_tool(self):
+        """The guide allowed 2 to 4 options and showed questions with five and six (TRDD-YJGRWWLG)."""
+        text = read("skills/command-development/references/interactive-commands.md")
+        lists = re.findall(r'header "([^"]+)"[^\n]*(?:\noptions:)?\n((?: *- [^\n]+\n)+)', text)
+        self.assertEqual(len(lists), 4, lists)
+        for header, options in lists:
+            self.assertLessEqual(len(header), 12, header)
+            self.assertIn(options.count("- "), (2, 3, 4), header)
 
     def test_the_layout_examples_hold_no_invented_tools_or_general_advice(self):
         layout = "skills/plugin-structure/"

@@ -1,92 +1,32 @@
-# Simple Command Examples
+# Command Examples
 
-Basic slash command patterns for common use cases.
+Six complete commands for a project (`.claude/commands/`) or for yourself (`~/.claude/commands/`). Each shows another mechanism. All are written as instructions to Claude, not as messages to the user.
 
-**Important:** All examples below are written as instructions FOR Claude (agent consumption), not messages TO users. Commands tell Claude what to do, not tell users what will happen.
+## 1. Read Only: `review.md`
 
-## Example 1: Code Review Command
-
-**File:** `.claude/commands/review.md`
+`allowed-tools` only pre-approves; `disallowed-tools` takes the writing tools away.
 
 ```markdown
 ---
-description: Review code for quality and issues
-allowed-tools: Read, Bash(git:*)
+description: Review code for bugs and security issues
+allowed-tools: Read, Grep, Bash(git diff:*)
+disallowed-tools: Write, Edit
 ---
 
-Review the code in this repository for:
+Changed files: !`git diff --name-only`
 
-1. **Code Quality:**
-   - Readability and maintainability
-   - Consistent style and formatting
-   - Appropriate abstraction levels
+Review these files for logic errors, unhandled edge cases, injection, missing authorization and
+secrets in the code.
 
-2. **Potential Issues:**
-   - Logic errors or bugs
-   - Edge cases not handled
-   - Performance concerns
-
-3. **Best Practices:**
-   - Design patterns used correctly
-   - Error handling present
-   - Documentation adequate
-
-Provide specific feedback with file and line references.
+For each finding give the file and line, the severity, what goes wrong with which input, and the fix.
+The most serious come first. If there are none, say so.
 ```
 
-**Usage:**
-```
-> /review
-```
+Call: `/review`
 
----
+## 2. One Argument for a Shell Command: `test-file.md`
 
-## Example 2: Security Review Command
-
-**File:** `.claude/commands/security-review.md`
-
-```markdown
----
-description: Review code for security vulnerabilities
-allowed-tools: Read, Grep
-model: sonnet
----
-
-Perform comprehensive security review checking for:
-
-**Common Vulnerabilities:**
-- SQL injection risks
-- Cross-site scripting (XSS)
-- Authentication/authorization issues
-- Insecure data handling
-- Hardcoded secrets or credentials
-
-**Security Best Practices:**
-- Input validation present
-- Output encoding correct
-- Secure defaults used
-- Error messages safe
-- Logging appropriate (no sensitive data)
-
-For each issue found:
-- File and line number
-- Severity (Critical/High/Medium/Low)
-- Description of vulnerability
-- Recommended fix
-
-Prioritize issues by severity.
-```
-
-**Usage:**
-```
-> /security-review
-```
-
----
-
-## Example 3: Test Command with File Argument
-
-**File:** `.claude/commands/test-file.md`
+The argument stays out of any injected command. Claude quotes it.
 
 ```markdown
 ---
@@ -97,70 +37,15 @@ allowed-tools: Bash(npm test:*)
 
 Use the Bash tool to run `npm test` on the file $0, quoted as one argument.
 
-Analyze results:
-- Tests passed/failed
-- Code coverage
-- Performance issues
-- Flaky tests
-
-If failures found, suggest fixes based on error messages.
+Say which tests failed and why, and suggest a fix for each. If no file stands above, explain the
+usage instead: /test-file [test-file]
 ```
 
-**Usage:**
-```
-> /test-file src/utils/helpers.test.ts
-```
+Call: `/test-file src/utils/helpers.test.ts`
 
----
+## 3. State of the Project: `git-status.md`
 
-## Example 4: Documentation Generator
-
-**File:** `.claude/commands/document.md`
-
-```markdown
----
-description: Generate documentation for file
-argument-hint: [source-file]
----
-
-Generate comprehensive documentation for @$0
-
-Include:
-
-**Overview:**
-- Purpose and responsibility
-- Main functionality
-- Dependencies
-
-**API Documentation:**
-- Function/method signatures
-- Parameter descriptions with types
-- Return values with types
-- Exceptions/errors thrown
-
-**Usage Examples:**
-- Basic usage
-- Common patterns
-- Edge cases
-
-**Implementation Notes:**
-- Algorithm complexity
-- Performance considerations
-- Known limitations
-
-Format as Markdown suitable for project documentation.
-```
-
-**Usage:**
-```
-> /document src/api/users.ts
-```
-
----
-
-## Example 5: Git Status Summary
-
-**File:** `.claude/commands/git-status.md`
+Injected commands run before Claude reads the text. They hold no argument.
 
 ```markdown
 ---
@@ -168,70 +53,18 @@ description: Summarize Git repository status
 allowed-tools: Bash(git:*)
 ---
 
-Repository Status Summary:
+Branch: !`git branch --show-current`
+Status: !`git status --short`
+Recent commits: !`git log --oneline -5`
 
-**Current Branch:** !`git branch --show-current`
-
-**Status:** !`git status --short`
-
-**Recent Commits:** !`git log --oneline -5`
-
-**Remote Status:** !`git fetch && git status -sb`
-
-Provide:
-- Summary of changes
-- Suggested next actions
-- Any warnings or issues
+Summarize what has changed, name anything unusual, and suggest the next step.
 ```
 
-**Usage:**
-```
-> /git-status
-```
+Call: `/git-status`
 
----
+## 4. Two Files: `compare-files.md`
 
-## Example 6: Deployment Command
-
-**File:** `.claude/commands/deploy.md`
-
-```markdown
----
-description: Deploy to specified environment
-argument-hint: "[environment] [version]"
-allowed-tools: Bash(kubectl:*), Read
----
-
-Deploy to $0 environment using version $1
-
-**Pre-deployment Checks:**
-1. Verify $0 configuration exists
-2. Check version $1 is valid
-3. Verify cluster accessibility: !`kubectl cluster-info`
-
-**Deployment Steps:**
-1. Update deployment manifest with version $1
-2. Apply configuration to $0
-3. Monitor rollout status
-4. Verify pod health
-5. Run smoke tests
-
-**Rollback Plan:**
-Document current version for rollback if issues occur.
-
-Proceed with deployment? (yes/no)
-```
-
-**Usage:**
-```
-> /deploy staging v1.2.3
-```
-
----
-
-## Example 7: Comparison Command
-
-**File:** `.claude/commands/compare-files.md`
+`@` puts the content of a file into the text.
 
 ```markdown
 ---
@@ -241,42 +74,15 @@ argument-hint: "[file1] [file2]"
 
 Compare @$0 with @$1
 
-**Analysis:**
-
-1. **Differences:**
-   - Lines added
-   - Lines removed
-   - Lines modified
-
-2. **Functional Changes:**
-   - Breaking changes
-   - New features
-   - Bug fixes
-   - Refactoring
-
-3. **Impact:**
-   - Affected components
-   - Required updates elsewhere
-   - Migration requirements
-
-4. **Recommendations:**
-   - Code review focus areas
-   - Testing requirements
-   - Documentation updates needed
-
-Present as structured comparison report.
+Say what behaves differently, not which lines differ: breaking changes first, then new features,
+then fixes. Name what else in the project has to change.
 ```
 
-**Usage:**
-```
-> /compare-files src/old-api.ts src/new-api.ts
-```
+Call: `/compare-files src/old-api.ts src/new-api.ts`
 
----
+## 5. Free Text and a Small Model: `quick-fix.md`
 
-## Example 8: Quick Fix Command
-
-**File:** `.claude/commands/quick-fix.md`
+`$ARGUMENTS` is everything after the name of the command.
 
 ```markdown
 ---
@@ -285,219 +91,36 @@ argument-hint: [issue-description]
 model: haiku
 ---
 
-Quickly fix: $ARGUMENTS
+Fix this issue: $ARGUMENTS
 
-**Approach:**
-1. Identify the issue
-2. Find relevant code
-3. Propose fix
-4. Explain solution
-
-Focus on:
-- Simple, direct solution
-- Minimal changes
-- Following existing patterns
-- No breaking changes
-
-Provide code changes with file paths and line numbers.
+Find the code, make the smallest change that solves it, and keep to the style around it. If it needs
+more than a few lines, stop and say why.
 ```
 
-**Usage:**
-```
-> /quick-fix button not responding to clicks
-> /quick-fix typo in error message
-```
+Call: `/quick-fix button not responding to clicks`
 
----
+## 6. Only by Hand: `deploy.md`
 
-## Example 9: Research Command
-
-**File:** `.claude/commands/research.md`
+`disable-model-invocation` keeps Claude from starting it by itself.
 
 ```markdown
 ---
-description: Research best practices for topic
-argument-hint: [topic]
-model: sonnet
+description: Deploy to specified environment
+argument-hint: "[environment] [version]"
+allowed-tools: Bash(kubectl:*), Read
+disable-model-invocation: true
 ---
 
-Research best practices for: $ARGUMENTS
+Cluster: !`kubectl cluster-info || echo "cluster not reachable"`
 
-**Coverage:**
+Deploy version $1 to $0. If the environment is not staging or production, or the version is missing,
+deploy nothing and show the usage: /deploy [environment] [version]. If the cluster is not reachable,
+stop.
 
-1. **Current State:**
-   - How we currently handle this
-   - Existing implementations
-
-2. **Industry Standards:**
-   - Common patterns
-   - Recommended approaches
-   - Tools and libraries
-
-3. **Comparison:**
-   - Our approach vs standards
-   - Gaps or improvements needed
-   - Migration considerations
-
-4. **Recommendations:**
-   - Concrete action items
-   - Priority and effort estimates
-   - Resources for implementation
-
-Provide actionable guidance based on research.
+1. Note the version that runs now, for a rollback.
+2. Show the changes to the manifest and ask for a yes.
+3. Apply them, and watch the rollout until it ends.
+4. If it fails, go back to the noted version and report the error.
 ```
 
-**Usage:**
-```
-> /research error handling in async operations
-> /research API authentication patterns
-```
-
----
-
-## Example 10: Explain Code Command
-
-**File:** `.claude/commands/explain.md`
-
-```markdown
----
-description: Explain how code works
-argument-hint: [file-or-function]
----
-
-Explain @$0 in detail
-
-**Explanation Structure:**
-
-1. **Overview:**
-   - What it does
-   - Why it exists
-   - How it fits in system
-
-2. **Step-by-Step:**
-   - Line-by-line walkthrough
-   - Key algorithms or logic
-   - Important details
-
-3. **Inputs and Outputs:**
-   - Parameters and types
-   - Return values
-   - Side effects
-
-4. **Edge Cases:**
-   - Error handling
-   - Special cases
-   - Limitations
-
-5. **Usage Examples:**
-   - How to call it
-   - Common patterns
-   - Integration points
-
-Explain at level appropriate for junior engineer.
-```
-
-**Usage:**
-```
-> /explain src/utils/cache.ts
-> /explain AuthService.login
-```
-
----
-
-## Key Patterns
-
-### Pattern 1: Read-Only Analysis
-
-```markdown
----
-allowed-tools: Read, Grep
-disallowed-tools: Write, Edit
----
-
-Analyze but don't modify...
-```
-
-**Use for:** Code review, documentation, analysis
-
-### Pattern 2: Git Operations
-
-```markdown
----
-allowed-tools: Bash(git:*)
----
-
-!`git status`
-Analyze and suggest...
-```
-
-**Use for:** Repository status, commit analysis
-
-### Pattern 3: Single Argument
-
-```markdown
----
-argument-hint: [target]
----
-
-Process $0...
-```
-
-**Use for:** File operations, targeted actions
-
-### Pattern 4: Multiple Arguments
-
-```markdown
----
-argument-hint: "[source] [target] [options]"
----
-
-Process $0 to $1 with $2...
-```
-
-**Use for:** Workflows, deployments, comparisons
-
-### Pattern 5: Fast Execution
-
-```markdown
----
-model: haiku
----
-
-Quick simple task...
-```
-
-**Use for:** Simple, repetitive commands
-
-### Pattern 6: File Comparison
-
-```markdown
-Compare @$0 with @$1...
-```
-
-**Use for:** Diff analysis, migration planning
-
-### Pattern 7: Context Gathering
-
-```markdown
----
-allowed-tools: Bash(git:*), Read
----
-
-Context: !`git status`
-Files: @file1 @file2
-
-Analyze...
-```
-
-**Use for:** Informed decision making
-
-## Tips for Writing Simple Commands
-
-1. **Start basic:** Single responsibility, clear purpose
-2. **Add complexity gradually:** Start without frontmatter
-3. **Test incrementally:** Verify each feature works
-4. **Use descriptive names:** Command name should indicate purpose
-5. **Document arguments:** Always use argument-hint
-6. **Provide examples:** Show usage in comments
-7. **Handle errors:** Consider missing arguments or files
+Call: `/deploy staging v1.2.3`

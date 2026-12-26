@@ -22,6 +22,8 @@ When a user invokes `/command-name`, the command content becomes Claude's instru
 - Correct: `Review this code for SQL injection and XSS. Provide line numbers and severity ratings.`
 - Incorrect: `This command will review your code. You'll receive a report.` (tells the user what will happen, instructs nothing)
 
+No shell reads the body: `if [ ... ]; then`, `echo` or `exit` in it is only text. Write the condition as a sentence, and let Claude run what has to run with the Bash tool.
+
 ### Command Locations
 
 | Kind | Location | Scope | Label in `/help` |
@@ -140,9 +142,21 @@ A command can also coordinate the plugin's other parts:
 - **Skills** (in the plugin's `skills/`): mention the skill by name to have Claude invoke it.
 - **Hooks**: they run automatically on tool events. The command can prepare state for them and tell Claude how to read their output.
 
-Open [plugin-features-reference.md](references/plugin-features-reference.md) for plugin discovery, command patterns (configuration, template, multi-script, data folder), component integration, and validation of arguments, files, plugin resources and failed scripts.
+Open [plugin-features-reference.md](references/plugin-features-reference.md) for the two path variables, exact grants for plugin scripts, examples with configuration, templates, several scripts, environments and kept results, commands that use agents, skills and hooks, and checks before the work.
 
 After a compaction Claude keeps only the first 5,000 tokens of each invoked skill or command, within 25,000 for all of them: put what must last at the top.
+
+## Commands for Other Users
+
+- Say what should happen, not which program of your machine does it ("copy it to the clipboard with the program of this platform; if there is none, print it").
+- Name the tools it needs, have Claude check them with `command -v`, and say what to do without one.
+- Give each setting a default. If a file such as `.claude/plugin-name.local.md` can change it, say so.
+- Make a second run harmless: look first whether the work is done already.
+- Usage notes, a changelog and help for people belong in the README of the plugin: whatever stands in the command is loaded at each call.
+
+## Trying a Command
+
+Call it with no argument, one, too many, one with spaces and quotes, and a file that does not exist. Look at what Claude does, not only at whether it ends.
 
 `claude plugin eval <plugin folder>` runs the cases in the plugin's `evals/` folder and scores them, so that a command or skill can be tested with real prompts. The runs cost model calls.
 
@@ -150,15 +164,11 @@ After a compaction Claude keeps only the first 5,000 tokens of each invoked skil
 
 - **Command not appearing:** check the directory, the `.md` extension and the Markdown format; restart Claude Code.
 - **Arguments not working:** positions are 0-based; `argument-hint` should match the usage.
-- **Bash execution failing:** see the two causes of an abort above; test the command in a terminal.
+- **Bash execution failing:** see the two causes of an abort above; test the command in a terminal. `Shell command permission check failed for pattern "..."` means that a rule refused it or that nothing allows it.
 - **File references not working:** check the `@` syntax, the path, and that the Read tool is allowed.
 
 ## Further Reading
 
 - [interactive-commands.md](references/interactive-commands.md): open when the command must ask the user (AskUserQuestion).
-- [advanced-workflows.md](references/advanced-workflows.md): open for multi-step or chained commands and state kept between them.
-- [testing-strategies.md](references/testing-strategies.md): open to test a command before release or to debug a failing one.
-- [documentation-patterns.md](references/documentation-patterns.md): open to document a command (comment blocks, help, errors, README).
-- [marketplace-considerations.md](references/marketplace-considerations.md): open when the command will be distributed to other users.
-- [simple-commands.md](examples/simple-commands.md): open for complete project and personal command examples.
-- [plugin-commands.md](examples/plugin-commands.md): open for complete plugin command examples.
+- [advanced-workflows.md](references/advanced-workflows.md): open for multi-step or chained commands, state kept between them, resuming and locks, and arguments with defaults.
+- [simple-commands.md](examples/simple-commands.md): open for six complete commands, each with another mechanism.

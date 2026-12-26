@@ -29,7 +29,7 @@ The model answers `{"ok": true}` or `{"ok": false, "reason": "..."}`; `<ARGUMENT
 
 ### Command Hooks
 
-Run a command for fast deterministic checks, file system operations and external tools:
+Run a command for fast deterministic checks (a size, a fixed list), file system operations, and external tools that answer yes or no. A text pattern is a poor judge of intent: one that looks for `rm -rf` misses `rm -fr` and `rm -r -f`. Describe such a rule to a prompt hook as a list of criteria instead. Both can watch the same tool: they run at the same time, and neither can spare the other.
 
 ```json
 {
@@ -239,12 +239,10 @@ Open when needed:
 
 - [references/patterns.md](references/patterns.md): for a ready pattern (security, tests, build, context loading, MCP, asking the user, linting, flag-file and config-driven hooks)
 - [references/advanced.md](references/advanced.md): for caching, state shared across events, external systems, security scripts, testing
-- [references/migration.md](references/migration.md): when turning command hooks into prompt hooks
 - [examples/validate-write.sh](examples/validate-write.sh): when guarding file writes
 - [examples/validate-bash.sh](examples/validate-bash.sh): when guarding Bash commands
 - [examples/load-context.sh](examples/load-context.sh): when writing a SessionStart context loader
-- [scripts/README.md](scripts/README.md): before using the two tools below, for options and troubleshooting
-- [scripts/test-hook.sh](scripts/test-hook.sh): to run a hook on sample input before deployment
-- [scripts/hook-linter.sh](scripts/hook-linter.sh): to check a shell hook script for common issues
+- [scripts/test-hook.sh](scripts/test-hook.sh): to run a hook on sample input before deployment. `test-hook.sh --create-sample PreToolUse > in.json` writes an input; `test-hook.sh -v -t 30 HOOK in.json` runs the hook with it for at most 30 seconds and shows its output, exit code and time
+- [scripts/hook-linter.sh](scripts/hook-linter.sh): to check one or more shell hook scripts for common issues; it finds unquoted variables only where `shellcheck` is installed
 
 Official docs: https://code.claude.com/docs/en/hooks. A further example is the security-guidance plugin in the marketplace.

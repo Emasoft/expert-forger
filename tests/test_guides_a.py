@@ -91,11 +91,11 @@ class HookPatterns(unittest.TestCase):
                     if hook.get("type") == "prompt":
                         seen += 1
                         self.assertIs(hook.get("continueOnBlock"), True, f"{path}: {hook}")
-        self.assertGreater(seen, 8)
+        self.assertGreater(seen, 5)
 
     def test_no_text_says_that_one_matching_hook_can_spare_another(self):
-        for name in ("advanced.md", "migration.md"):
-            self.assertIsNone(re.search(r"quickly approves obviously safe|followed by intelligent analysis|multi-stage validation", (HOOKS / "references" / name).read_text()), name)
+        for path in HOOKS.rglob("*.md"):
+            self.assertIsNone(re.search(r"quickly approves obviously safe|followed by intelligent analysis|multi-stage validation", path.read_text()), path)
 
     @unittest.skipUnless(shutil.which("bash") and shutil.which("jq"), "needs bash and jq")
     def test_the_stop_hook_of_the_guide_blocks_only_once(self):
@@ -162,8 +162,8 @@ class Tmux(unittest.TestCase):
 class Commands(unittest.TestCase):
     def test_no_distributed_command_carries_a_script_that_never_runs(self):
         """Shell lines in the body of a command are text to the model, and a command that "monitors processes" starts none (TRDD-KB4IDBSS)."""
-        for name in ("marketplace-considerations.md", "advanced-workflows.md"):
-            path = ROOT / "skills/command-development/references" / name
+        for path in (ROOT / "skills/command-development").rglob("*.md"):
+            name = path.name
             for block in fenced(path, "markdown"):
                 self.assertEqual(re.findall(r"(?m)^\s*(?:if \[.*|if command .*|elif .*|fi|for \w+ in .*|case .* in|esac|done|[A-Z_]+=.*|.*\$\(.*|echo .*|rm .*)$", block), [], name)
                 # A result or a saved file that no step of the command produces is reported as fact by the model
