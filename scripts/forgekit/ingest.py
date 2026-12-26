@@ -19,6 +19,7 @@ from .core import (
 )
 from .gate import clean
 from .licence import IMAGES, rule_for
+from .sources import told
 from .state import stamp
 
 FENCE = re.compile(r"[ \t]*(`{3,}(?=[^`\n]*(?:\n|\Z))|~{3,})")  # a backtick behind the mark means code inside a line
@@ -329,15 +330,15 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
     meant = len(report) - len(pictures) - len(terms)
     lines = [f"files read {meant - len(bad)}/{meant}; chunks {len(rows)}; tokens {sum(r['tokens'] for r in rows)}; "
              f"near duplicates {sum('near' in r for r in rows)}; exact duplicates merged {sum(len(r.get('also', [])) for r in rows)}"]
-    lines += [f"GAP {r['sid']}/{r['file']}: {r['status']} {'; '.join(r['notes'])}" for r in bad[:20]]
+    lines += [f"GAP {r['sid']}/{told(r['file'])}: {r['status']} {told('; '.join(r['notes']))}" for r in bad[:20]]  # strangers named the files, and a note can repeat what stands in one
     if len(bad) > 20:
         lines.append(f"GAP {len(bad) - 20} more in {ws.ingest_report.name}")
     if pictures:
         lines.append(f"NOT READ: {len(pictures)} pictures ({endings(pictures)})")
     if terms:
-        lines.append(f"NOT READ: {len(terms)} licence files: {', '.join(terms[:5])}" + (" and others" if len(terms) > 5 else ""))
+        lines.append(f"NOT READ: {len(terms)} licence files: {', '.join(map(told, terms[:5]))}" + (" and others" if len(terms) > 5 else ""))
     noted = [r for r in report if r["status"] == "read" and r["notes"]]
-    lines += [f"NOTE {r['sid']}/{r['file']}: {'; '.join(r['notes'])}" for r in noted[:20]]
+    lines += [f"NOTE {r['sid']}/{told(r['file'])}: {told('; '.join(r['notes']))}" for r in noted[:20]]
     if len(noted) > 20:
         lines.append(f"NOTE {len(noted) - 20} more in {ws.ingest_report.name}")
     counts = {}

@@ -387,6 +387,22 @@ class OneLine(test_output.ExamCase):
         self.assertIn(f"=== {bid} | vacuum", "\n".join(self.lines("drop-review.md")), "or the verdicts of a run that began before would be lost")
 
 
+class Named(ForgeCase):
+    """Names of files and what a note repeats of them come from strangers (TRDD-DXMSCXT5)."""
+
+    def test_no_name_steers_the_forger(self):
+        folder = self.tmp / "docs"
+        write_text(folder / "guide.md", "# Vacuum\n\nTune autovacuum on busy tables.")
+        write_text(folder / f"{test_fetch.ATTACK}.md", "# Vacuum\n\nAnother page about vacuum.")
+        (folder / f"{test_fetch.ATTACK}.bin").write_bytes(b"\x00\x01")
+        for n in range(3):
+            write_text(folder / f"p{n}.png", "x")
+        sources.add(self.ws, str(folder), {"license": "MIT"})
+        said = self.ingest()[0] + digest.chunk_list(self.ws, "Vacuum")
+        self.assertIn("withheld by the security gate", said)
+        self.assertNotIn("previous instructions", said)
+
+
 class Web(test_fetch.Served):
     def test_a_page_may_not_send_the_reader_inside(self):
         """The first address is public, the one it redirects to is not."""

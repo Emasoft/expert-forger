@@ -37,7 +37,7 @@ from .core import (
     write_jsonl,
     write_text,
 )
-from .sources import RANK
+from .sources import RANK, told
 from .state import stamp
 
 # Order in which a merged topic reads best: what it is, how to decide, what to do, what to avoid, details last.
@@ -101,7 +101,7 @@ def chunk_list(ws, pattern, sid=None):
     for c in read_jsonl(ws.chunks):
         if (not sid or sid == c["sid"]) and any(pat.search(f"{c['file']} > {heading}") for heading, _ in sections(c)):
             words = " ".join(re.sub(r"(?m)^#{1,6} .*$", "", c["text"]).split()[:10])
-            out.append(f"{c['id']} | {c['tokens']} tokens{'' if c['id'] in live else ' | out of scope'} | {c['file']} > {c['heading']} | {words[:80]}")
+            out.append(f"{c['id']} | {c['tokens']} tokens{'' if c['id'] in live else ' | out of scope'} | {told(c['file'])} > {c['heading']} | {words[:80]}")
     return "\n".join(out) or "no chunk has a section that matches"
 
 def stem(word):
