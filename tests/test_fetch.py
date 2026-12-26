@@ -139,6 +139,11 @@ class CheckedAddress(Served):
 
         return mock.patch.object(socket, "getaddrinfo", ask)
 
+    def test_an_old_address_inside_another_is_judged_by_itself(self):
+        """Python 3.9 calls the 6to4 form of 127.0.0.1 a public address (TRDD-9XPRTE9C)."""
+        for address, want in (("2002:7f00:1::1", True), ("2002:c0a8:101::", True), ("2002:808:808::1", False), ("2001:0:4136:e378:8000:63bf:80ff:fffe", True), ("::ffff:127.0.0.1", True), ("8.8.8.8", False)):
+            self.assertEqual(sources.inside(address), want, address)
+
     def test_a_second_answer_cannot_lead_inside(self):
         port = self.serve(OK + b"Content-Length: 6\r\n\r\nsecret")
         for scheme in ("http", "https"):

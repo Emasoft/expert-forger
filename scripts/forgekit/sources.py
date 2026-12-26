@@ -404,6 +404,9 @@ def inside(address):
     ip = ipaddress.ip_address(address.split("%")[0])
     if ip in NAT64:
         ip = ipaddress.ip_address(int(ip) & 0xFFFFFFFF)
+    held = [x for x in (getattr(ip, "ipv4_mapped", None), getattr(ip, "sixtofour", None), *(getattr(ip, "teredo", None) or ())) if x]  # old ways to carry an IPv4 address: Python 3.9 does not look inside
+    if held:
+        return any(not x.is_global for x in held) or getattr(ip, "teredo", None) is not None
     return not ip.is_global or ip in NAT64_LOCAL
 
 
