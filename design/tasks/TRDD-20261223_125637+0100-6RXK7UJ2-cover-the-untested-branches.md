@@ -1,10 +1,10 @@
 ---
 trdd-id: 6RXK7UJ2
 title: Cover the untested branches
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-23T12:56:37+0100
-updated: 2026-12-23T12:56:37+0100
+updated: 2026-12-26T04:54:56+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T12:56:37+0100
 priority: 2
+implementation-commits: [8724bf5, b2921c4]
 ---
 
 # Cover the untested branches
@@ -27,8 +28,16 @@ No test exists for: skipped paid graders, the skill scanner, hook checks, topic 
 Add tests with small fixtures and fake executables for the external tools.
 
 ## Acceptance
-- [ ] Each named branch has a test that fails when the branch is broken
+- [x] Each named branch has a test that fails when the branch is broken
 
 ## Approval log
 
 - 2026-12-23T12:56:37+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T04:54:52+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-26T04:54:56+0100 — column → ai_review by main-agent@expert-forger.
+
+## Result
+
+The reach of the tests was measured: 94 percent of the lines and branches of forgekit; uce_worker.py, which needs the model, is not reached at all. New file tests/test_edges.py with 28 tests for refusals and failing tools. Most branches named above had tests by then; topic packets in parts and skipped paid graders had none.
+Then 32 behaviours were broken one at a time in a copy: the named branches, some others, and four behaviours of the critical cards. Four went unnoticed at first (tilde block in the chunker, a tesseract that fails, a redirect to ftp, a packet that nobody read) and are noticed now. Of the critical cards K7LJTZ2Z and 0BLCWCGX only their commits were checked: both brought tests.
+Found on the way: the validator knew a plugin by its folder, and an installed one lies in a folder named after its version, so its own names with a prefix gave a warning.
