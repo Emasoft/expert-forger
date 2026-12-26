@@ -27,7 +27,7 @@ PIECE = re.compile(r"[^\s'\"`;&|()<>=:,]+")
 LIMIT, SECONDS = 200_000, 3  # a command with more letters, or that takes longer to follow, is only searched: after the timeout of the hook the platform would run it
 WORKERS = {"forge-digester", "forge-verifier", "forge-merger", "forge-examiner", "forge-examinee", "forge-grader"}
 ARM, ANSWERS = re.compile(r"arm-[0-9a-f]{8}"), re.compile(r"answers-\w+\.md")  # what `exam-sheet` makes for an examinee, and what that one writes there
-EXAM_READS = re.compile(r"packets/[^/]+\.md|exam/sheet\.md|exam/answers-\w+\.md")  # the third arm answers from the raw sources
+EXAM_READS = re.compile(r"packets/[^/]+\.md|exam/sheet\.md|exam/answers-[c-z]\w*\.md")  # the third arm answers from the raw sources, and has no folder of its own; exam-grade moves the answers of a and b here
 SEARCHERS = {"grep", "egrep", "fgrep", "rg", "ag"}
 READERS = SEARCHERS | {"cat", "head", "tail", "less", "more", "bat", "tldr", "sed", "awk", "gawk", "cut", "nl", "tac", "fold", "paste", "column",
                        "sort", "uniq", "diff", "comm", "strings", "od", "xxd", "hexdump", "jq", "json.tool", "base64", "zcat", "gzcat"}

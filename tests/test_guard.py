@@ -316,7 +316,7 @@ class Examinees(Case):
         self.assertIn("is not a file for a worker", self.call("Write", WORKER, file_path=f"{self.ARM}/answers-a.md"))
 
     def test_it_reads_no_key(self):
-        for path in ("exam/questions.jsonl", "exam/field.jsonl", "exam/key/packets/p001.md", "exam/key/chunks.jsonl", "exam/../exam/questions.jsonl", "sources/s1/a.md", "packets/../exam/questions.jsonl"):
+        for path in ("exam/questions.jsonl", "exam/field.jsonl", "exam/key/packets/p001.md", "exam/key/chunks.jsonl", "exam/../exam/questions.jsonl", "sources/s1/a.md", "packets/../exam/questions.jsonl", "exam/answers-a.md", "exam/answers-b2.md"):
             with self.subTest(path):
                 self.assertIn("is not for an examinee", self.call("Read", self.WHO, file_path=f"forge/pg/{path}"))
         for path in ("forge/pg/exam/sheet.md", "forge/pg/exam/answers-c.md", "forge/pg/packets/p001.md", f"{self.ARM}/sheet.md", f"{self.ARM}/answers-a.md", f"{self.ARM}/plugin/skills/x/SKILL.md", "elsewhere/exam/a.md"):
