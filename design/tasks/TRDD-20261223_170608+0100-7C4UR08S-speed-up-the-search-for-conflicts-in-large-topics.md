@@ -1,10 +1,10 @@
 ---
 trdd-id: 7C4UR08S
 title: Speed up the search for conflicts in large topics
-column: dev
+column: ai_review
 status: tasked
 created: 2026-12-23T17:06:08+0100
-updated: 2026-12-26T17:44:49+0100
+updated: 2026-12-26T18:03:58+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-23T17:06:08+0100
 priority: 3
-implementation-commits: [1141940]
+implementation-commits: [1141940, c7e50e5]
 ---
 
 # Speed up the search for conflicts in large topics
@@ -28,13 +28,14 @@ On random texts and a loaded machine, `conflicts` took 10 to 13 s for 3,000 stat
 Skip pairs without a shared setting or word by an index; keep the result of one run in the workspace, bound to the hash of the statements.
 
 ## Acceptance
-- [ ] `status` on 3,000 statements in one topic takes under 5 s on an idle machine
-- [ ] Same pairs as before on the trial
+- [x] `status` on 3,000 statements in one topic takes under 5 s on an idle machine
+- [x] Same pairs as before on the trial
 
 ## Approval log
 
 - 2026-12-23T17:06:08+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-26T17:44:49+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-26T18:03:58+0100 — column → ai_review by main-agent@expert-forger.
 
 ## Result
 
@@ -42,3 +43,4 @@ By the report of the worker (2026-12-25): conflicts and counterparts now compare
 It left open: The 'status under 5 s' acceptance is not shown: on a 3000-statement workspace status went from 12.04 to 9.63 s CPU at a load above 80, and check_atoms alone took about 7 s (number checks against whole chunks, mostly core.py). No idle machine was available. That run stopped at DIGEST. Pairs were not compared on the real trial. No result is cached on disk.
 Repaired after an independent review: On a copy of HEAD, test_text.LargeTopic takes 17.3 s of CPU against a limit of 3 s. It passes in the worktree. I changed nothing in it this round.
 Not shown: status on 3,000 statements in under 5 s on an idle machine (9.6 s of processor time in one run on a busy one). The pairs are the same as before on 20 random topics of 200 statements and 3 of 3,000; the trial itself was not compared.
+2026-12-26, main agent: status on 3,000 made-up statements in one topic (600 sections, 219,581 tokens; scripts_dev/tools/big_ws.py) took 5.3, 5.4 and 6.1 s of processor time before and 3.0, 2.9 and 2.9 s after, on a busy machine (load 70 to 90), so an idle one is not slower. The merge of that workspace was open; a run with a finished merge and a draft was not measured. The pairs of conflicts and counterparts are the same as with the code before 1141940 on the SQLite trial and on the PostgreSQL run.

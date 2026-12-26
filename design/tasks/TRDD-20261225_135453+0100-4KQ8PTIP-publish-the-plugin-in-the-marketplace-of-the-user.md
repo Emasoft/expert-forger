@@ -4,7 +4,7 @@ title: Publish the plugin in the marketplace of the user
 column: dev
 status: tasked
 created: 2026-12-25T13:54:53+0100
-updated: 2026-12-26T17:43:45+0100
+updated: 2026-12-26T18:04:00+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: infra
@@ -49,3 +49,4 @@ History searched again on 2026-12-26, on a8cf7b9: every added line of main and e
 Correction: the search noted above as made on a8cf7b9 ran one commit earlier, on c264fbd, left out merges, file names and the real name of the user, and ran no secret scanner. Repeated in full on dd248d6 (376 commits, 60,848 added lines with merges, 559 file names, all messages, authors and tags; login, real name, both names of the machine, the handle of the account address, disks, home folders, phone prefix, network addresses; gitleaks): the same two traces and nothing else, no secret. It must run again on the commit that is published. Besides, design/ quotes orders of the user word for word.
 CPV on dd248d6: 6 critical, 23 major. The 28 findings of eb84e59 are the same (cards moved to archived, line numbers changed); the new one is the quoted example path /home/postgres in card 8WI5SLH1, no defect. Still real: the two guides over 5,000 tokens.
 On a224810, 2026-12-26: 658 of 658 tests and the strict check pass on macOS with Python 3.15 and 3.9. The history search (390 commits, merges, file names, messages, authors, gitleaks) finds the same two traces and no secret. CPV: 6 critical, 22 major; the size of plugin-structure is no finding any more, and that of skill-development was corrected right after it (d8acfcd), so none of the known findings is a defect. Both run again on the commit that is published.
+On b914161: 659 of 659 tests and the strict check pass with Python 3.15 and 3.9; CPV gives 6 critical and 20 major findings, none about the size of a guide any more.
