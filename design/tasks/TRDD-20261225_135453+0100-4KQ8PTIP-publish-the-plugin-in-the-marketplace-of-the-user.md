@@ -4,7 +4,7 @@ title: Publish the plugin in the marketplace of the user
 column: blocked
 status: tasked
 created: 2026-12-25T13:54:53+0100
-updated: 2026-12-26T19:03:47+0100
+updated: 2026-12-26T19:04:29+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: infra
@@ -18,6 +18,7 @@ approval-datetime: 2026-12-25T13:54:53+0100
 unblock-when: [decision:user-adds-the-git-remote]
 pre-block-column: dev
 review-after: 2026-12-28
+blocked-by: [decision:user-adds-the-git-remote]
 ---
 
 # Publish the plugin in the marketplace of the user

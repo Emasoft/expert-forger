@@ -4,7 +4,7 @@ title: Run one complete live exam of a plugin that was not forged here
 column: blocked
 status: tasked
 created: 2026-12-24T10:36:04+0100
-updated: 2026-12-26T19:03:51+0100
+updated: 2026-12-26T19:04:31+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: spike
@@ -18,6 +18,7 @@ approval-datetime: 2026-12-24T10:36:04+0100
 unblock-when: [decision:user-grants-the-tokens]
 pre-block-column: todo
 review-after: 2027-01-02
+blocked-by: [decision:user-grants-the-tokens]
 ---
 
 # Run one complete live exam of a plugin that was not forged here
