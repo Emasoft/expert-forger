@@ -1,10 +1,10 @@
 ---
 trdd-id: LR1V05AQ
 title: Write exam keys that ask for substance and not for a phrase
-column: todo
+column: ai_review
 status: tasked
 created: 2026-12-24T00:51:09+0100
-updated: 2026-12-26T02:47:00+0100
+updated: 2026-12-26T09:17:11+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-24T00:51:09+0100
 priority: 1
-implementation-commits: [0ca4f4a]
+implementation-commits: [0ca4f4a, 1cb95d8]
 ---
 
 # Write exam keys that ask for substance and not for a phrase
@@ -30,16 +30,18 @@ In the SQLite trial the graders split on three answers of the baseline. Two fail
 The examiner writes a `must` point only for what changes the advice or the action, not for a reason or a wording of the source. The key review asks for each point: would a correct expert who never read this source say it? Points that fail this become optional and are not graded.
 
 ## Acceptance
-- [ ] The agent files for examiner and key review hold this rule with an example
-- [ ] The two keys above are rewritten by the rule, and an answer like the ones above passes
-- [ ] A regression test fails without the fix and passes with it
-- [ ] README, skills and agent files say what the code now does
+- [x] The agent files for examiner and key review hold this rule with an example
+- [x] The two keys above are rewritten by the rule, and an answer like the ones above passes
+- [x] A regression test fails without the fix and passes with it
+- [x] README, skills and agent files say what the code now does
 
 ## Approval log
 
 - 2026-12-24T00:51:09+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T10:50:55+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-24T11:27:55+0100 — column → todo by main-agent@expert-forger.
+- 2026-12-26T08:19:18+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-26T09:17:11+0100 — column → ai_review by main-agent@expert-forger.
 
 ## Notes
 
@@ -55,3 +57,4 @@ The examiner writes a `must` point only for what changes the advice or the actio
 By the report of the worker (2026-12-25): Reproduced: a wrongly shaped `optional` was accepted, the key-review packet did not ask about an outside expert, and the examiner examples had no `optional`; the three tests in test_arms.Substance failed before. Keys now take an `optional` list that is never graded, and a point in both `must` and `optional` is refused. The examiner has the rule with the query-plan example. The key-review packet asks the question, and an `ok` verdict with `reason: extra: ...` shows as a note in `exam-check`; the point is still graded. The two trial questions are in the test with rewritten keys. Leaving the phrase out of the graded block already held before the change, since unknown fields were ignored. Last runs: test_arms with Outside, Platform and Malformed OK (37 tests); before the final `.gitignore` change also Exam, FieldExam and Record OK (99 tests); Practice OK. `validate --strict` exit 0. (shortened)
 It left open: The card's Design says failed points become optional, but its later Notes dropped removal by readers after three failed trials, so no reader verdict moves a point. The marks reach `exam-check` only, not the score or the audit. No model ran, so no test shows a grader passing an answer like the two trial ones. agents/forge-verifier.md still needs the rule (see docs).
 Not done: no grader has passed an answer like the two of the trial, and marked points do not reach the score or the audit yet. No model was run.
+Completed on 2026-12-26 (1cb95d8). The score and the audit now name the questions won whose key holds a point that its reader marked, and what is left of the gain when these wins are taken for draws; no verdict changes. The two keys of the trial, as rewritten in test_arms.TRIAL, were tried with two blind Haiku graders that followed agents/forge-grader.md (started as plain workers, not from the loaded plugin): two answers written in the trial that lack the phrases pass under the new keys and fail under the old ones, for the phrase alone, and two wrong answers fail. Both graders agreed on all six blocks. That is one sample; how often examiners still write such points was not measured. Sheet and verdicts: reports_dev/forge-exam/substance/ (not in git). 650 of 650 tests pass on 1cb95d8 with Python 3.15 and 3.9.
