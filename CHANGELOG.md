@@ -18,11 +18,11 @@ First public release.
 
 - One forge ran from start to audit: a small expert on SQLite performance, from about 24,500 tokens of source text. No forge of a whole book has been tried.
 - All tests ran on macOS with Python 3.9 and 3.15.
+- The guard hook was tried in two live sessions on macOS with Haiku: four ways to print or run corpus text, a write of a worker outside of the run and an examinee that opened the questions were refused, and the workers did what they are allowed to do. No live session was tried on Linux or Windows.
 - See `Limits` in the README for what the checks cannot see.
 
 ### Known open points
 
-- The guard hook was tried in tests, not in a live session of this version.
 - A key of the exam can still ask for a reason instead of an action; no script or reader takes such a point out. The score and the audit say how many wins may rest on one, and what is left of the gain without them; an exam can still pass when nothing is left.
 - An examinee can open the packets of the run, because the arm that answers from the raw sources needs them. The guard keeps it from the keys only.
 - `status` takes 3 to 4 seconds of processor time on 3,000 statements in one topic.
