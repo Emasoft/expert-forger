@@ -4,6 +4,8 @@ This reference covers advanced hook patterns and techniques for sophisticated au
 
 JSON snippets that start at an event name show the event map only: in a hooks or settings file, put it under a top-level `"hooks"` key.
 
+Sections: Multi-Stage Validation, Conditional Hook Execution, Hook Chaining via State, Dynamic Hook Configuration, Context-Aware Agent Hooks, Performance Optimization, Cross-Event Workflows, Integration with External Systems, Security Patterns, Testing Advanced Hooks, Best Practices, Common Pitfalls.
+
 ## Multi-Stage Validation
 
 Combine command and prompt hooks for layered validation:

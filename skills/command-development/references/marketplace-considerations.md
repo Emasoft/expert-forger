@@ -1,5 +1,7 @@
 # Marketplace Considerations for Commands
 
+Sections: Design for Distribution; User Experience for Unknown Users; Distribution Best Practices; Marketplace Presentation; Quality Standards; Testing for Distribution; Maintenance and Updates; Best Practices Summary.
+
 Guidelines for creating commands designed for distribution and marketplace success.
 
 ## Overview

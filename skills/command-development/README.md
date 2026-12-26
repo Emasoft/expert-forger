@@ -30,15 +30,12 @@ Core skill content covering:
 - File references (@ syntax)
 - Bash execution (!` syntax)
 - Command organization patterns
-- Best practices and common patterns
 - Troubleshooting
 
 **Plugin-Specific:**
 - ${CLAUDE_PLUGIN_ROOT} substitution
 - Plugin command discovery and organization
-- Plugin command patterns (configuration, template, multi-script)
 - Integration with plugin components (agents, skills, hooks)
-- Validation patterns (argument, file, resource, error handling)
 
 ### References
 
@@ -95,7 +92,7 @@ Claude Code activates this skill when users:
 
 The skill uses progressive disclosure:
 
-1. **SKILL.md**: Core concepts, common patterns, and plugin features overview
+1. **SKILL.md**: Core concepts and an overview of plugin features
 2. **References**: Detailed specifications
    - frontmatter-reference.md
    - plugin-features-reference.md
@@ -246,12 +243,6 @@ Recent commits: !`git log --oneline -5`
 - ✓ Plugin command patterns (${CLAUDE_PLUGIN_ROOT}, discovery, organization)
 - ✓ Integration patterns (agents, skills, hooks coordination)
 - ✓ Validation patterns (input, file, resource validation, error handling)
-
-**Remaining enhancements (in progress):**
-- Advanced workflows (multi-step command sequences)
-- Testing strategies (how to test commands effectively)
-- Documentation patterns (command documentation best practices)
-- Marketplace considerations (publishing and distribution)
 
 ## Maintenance
 

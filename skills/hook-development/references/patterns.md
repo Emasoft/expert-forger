@@ -4,6 +4,8 @@ This reference provides common, proven patterns for implementing Claude Code hoo
 
 The JSON snippets show the event map only: in a hooks or settings file, put it under a top-level `"hooks"` key.
 
+Sections: 1 Security Validation, 2 Test Enforcement, 3 Context Loading, 4 Notification Logging, 5 MCP Tool Monitoring, 6 Build Verification, 7 Permission Confirmation, 8 Code Quality Checks, Pattern Combinations, 9 Temporarily Active Hooks, 10 Configuration-Driven Hooks.
+
 ## Pattern 1: Security Validation
 
 Block dangerous file writes using prompt-based hooks:

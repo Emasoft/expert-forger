@@ -2,6 +2,8 @@
 
 Complete guide to authentication methods for MCP servers in Claude Code plugins.
 
+**Sections:** Overview · OAuth (Automatic) · Token-Based Authentication · Environment Variable Authentication (stdio) · Dynamic Headers · Security Best Practices · Multi-Tenancy Patterns · Authentication Troubleshooting · Migration Patterns · Advanced Authentication · Best Practices Summary
+
 ## Overview
 
 MCP servers support multiple authentication methods depending on the server type and service requirements. Choose the method that best matches your use case and security requirements.

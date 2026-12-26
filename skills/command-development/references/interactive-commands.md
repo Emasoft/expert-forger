@@ -1,5 +1,7 @@
 # Interactive Command Patterns
 
+Sections: When to Use AskUserQuestion; AskUserQuestion Basics; Command Pattern for User Interaction; Interactive Question Design; Command Patterns with AskUserQuestion; Best Practices for Interactive Commands; Advanced Patterns; Real-World Example: Multi-Agent Swarm Launch; Best Practices; Common Patterns; Combining Arguments and Questions; Troubleshooting.
+
 Comprehensive guide to creating commands that gather user feedback and make decisions through the AskUserQuestion tool.
 
 ## Overview

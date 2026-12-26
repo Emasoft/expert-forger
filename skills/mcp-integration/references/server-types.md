@@ -4,6 +4,8 @@ Complete reference for all MCP server types supported in Claude Code plugins.
 
 JSON snippets show server entries: in `.mcp.json`, put them under `mcpServers`.
 
+**Sections:** stdio · SSE · HTTP · WebSocket · Comparison Matrix · Choosing the Right Type · Migration Between Types · Advanced Configuration · Security Considerations
+
 ## stdio (Standard Input/Output)
 
 ### Overview

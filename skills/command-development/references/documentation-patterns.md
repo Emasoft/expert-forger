@@ -1,5 +1,7 @@
 # Command Documentation Patterns
 
+Sections: Self-Documenting Command Structure; In-Line Documentation Patterns; Help Text Patterns; Error Message Documentation; Usage Example Documentation; Maintenance Documentation; README Documentation; Best Practices; Documentation Checklist.
+
 Strategies for creating self-documenting, maintainable commands with excellent user experience.
 
 ## Overview

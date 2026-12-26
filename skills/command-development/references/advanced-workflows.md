@@ -1,5 +1,7 @@
 # Advanced Workflow Patterns
 
+Sections: Multi-Step Command Patterns; Command Composition Patterns; Workflow State Management; Workflow Coordination Patterns; Advanced Argument Handling; Error Handling in Workflows; Best Practices; Example: Complete Deployment Workflow.
+
 Multi-step command sequences and composition patterns for complex workflows.
 
 ## Overview

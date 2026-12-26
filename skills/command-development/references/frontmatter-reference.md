@@ -1,5 +1,7 @@
 # Command Frontmatter Reference
 
+Sections: Frontmatter Overview; Field Specifications; Other Fields; Complete Examples; Validation; Best Practices Summary.
+
 Complete reference for YAML frontmatter fields in slash commands.
 
 ## Frontmatter Overview

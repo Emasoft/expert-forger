@@ -4,6 +4,8 @@ This guide shows how to migrate from basic command hooks to advanced prompt-base
 
 Configuration snippets that start at an event name show the event map only: in a hooks or settings file, put it under a top-level `"hooks"` key.
 
+Sections: Why Migrate, Bash Command Validation, File Write Validation, When to Keep Command Hooks, Hybrid Approach, Migration Checklist, Migration Tips, Complete Migration Example, Common Migration Patterns.
+
 ## Why Migrate?
 
 Prompt-based hooks offer several advantages:

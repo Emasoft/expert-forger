@@ -1,5 +1,7 @@
 # Command Testing Strategies
 
+Sections: Testing Levels; Automated Testing Approaches; Edge Case Testing; Performance Testing; User Experience Testing; Testing Checklist; Debugging Failed Tests; Best Practices.
+
 Comprehensive strategies for testing slash commands before deployment and distribution.
 
 ## Overview

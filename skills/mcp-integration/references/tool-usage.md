@@ -2,6 +2,8 @@
 
 Complete guide to using MCP tools effectively in Claude Code plugin commands and agents.
 
+**Sections:** Tool Naming Convention · Using Tools in Commands · Using Tools in Agents · Tool Call Patterns · Tool Parameters · Response Handling · Performance Optimization · Integration Best Practices · Testing Tool Usage · Common Patterns · Troubleshooting
+
 ## Overview
 
 Once an MCP server is configured, its tools become available with the prefix `mcp__plugin_<plugin-name>_<server-name>__<tool-name>`. Use these tools in commands and agents just like built-in Claude Code tools.

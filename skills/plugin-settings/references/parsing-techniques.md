@@ -2,6 +2,8 @@
 
 Complete guide to parsing `.claude/plugin-name.local.md` files in bash scripts.
 
+Sections: File Structure, Parsing Frontmatter, Parsing Markdown Body, Common Parsing Patterns, Updating Settings Files, Writing and Checking User Input, Validation Techniques, Edge Cases and Gotchas, Performance Optimization, Debugging, Alternative: Using yq, Complete Example.
+
 ## File Structure
 
 Settings files use markdown with YAML frontmatter:
@@ -232,6 +234,33 @@ sed -e "s/^iteration: .*/iteration: $NEXT_ITERATION/" \
     "$FILE" > "$TEMP_FILE"
 
 mv "$TEMP_FILE" "$FILE"
+```
+
+## Writing and Checking User Input
+
+Escape quotes in user input when writing a settings file from it:
+
+```bash
+# Escape quotes in user input
+SAFE_VALUE=$(echo "$USER_INPUT" | sed 's/"/\\"/g')
+
+# Write to file
+cat > "$STATE_FILE" <<EOF
+---
+user_setting: "$SAFE_VALUE"
+---
+EOF
+```
+
+If settings contain file paths, check them for path traversal:
+
+```bash
+FILE_PATH=$(echo "$FRONTMATTER" | sed -n 's/^data_file: *//p')
+
+if [[ "$FILE_PATH" == *".."* ]]; then
+  echo "⚠️  Invalid path in settings (path traversal)" >&2
+  exit 2
+fi
 ```
 
 ## Validation Techniques

@@ -2,6 +2,8 @@
 
 Detailed analysis of how production plugins use the `.claude/plugin-name.local.md` pattern.
 
+Sections: multi-agent-swarm Plugin (file, hook, creation, updates), ralph-loop Plugin (file, stop hook, creation), Pattern Comparison, Best Practices from Real Plugins, Anti-Patterns to Avoid, Conclusion.
+
 ## multi-agent-swarm Plugin
 
 ### Settings File Structure

@@ -5,46 +5,31 @@ description: This skill should be used when the user asks to "create a hook", "a
 
 # Hook Development for Claude Code Plugins
 
-> **Paths in this guide:** `<PLUGIN_ROOT>`, `<PLUGIN_DATA>` and `<PROJECT_DIR>` stand for variables: write a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}`, `{CLAUDE_PLUGIN_DATA}` or `{CLAUDE_PROJECT_DIR}`. They are not written out here because Claude Code would fill in the folders of this machine when it loads the guide. Files under `references/` and `examples/` show the real form.
+> **Paths in this guide:** `<PLUGIN_ROOT>`, `<PLUGIN_DATA>` and `<PROJECT_DIR>` stand for variables: write a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}`, `{CLAUDE_PLUGIN_DATA}` or `{CLAUDE_PROJECT_DIR}`. `<ARGUMENTS>` stands for a dollar sign followed by `ARGUMENTS`. They are not written out here because Claude Code would fill in the folders of this machine when it loads the guide. Files under `references/` and `examples/` show the real form.
 
-## Overview
-
-Hooks are event-driven automation scripts that execute in response to Claude Code events. Use hooks to validate operations, enforce policies, add context, and integrate external tools into workflows.
-
-**Key capabilities:**
-- Validate tool calls before execution (PreToolUse)
-- React to tool results (PostToolUse)
-- Enforce completion standards (Stop, SubagentStop)
-- Load project context (SessionStart)
-- Automate workflows across the development lifecycle
+Hooks are event-driven automation that runs in response to Claude Code events: to validate operations, enforce policies, add context and integrate external tools.
 
 ## Hook Types
 
 ### Prompt-Based Hooks (Recommended)
 
-Use LLM-driven decision making for context-aware validation:
+An LLM decides. Use them for most cases; reserve command hooks for performance-critical or deterministic checks.
 
 ```json
 {
   "type": "prompt",
-  "prompt": "Evaluate if this tool use is appropriate: $ARGUMENTS",
+  "prompt": "Evaluate if this tool use is appropriate: <ARGUMENTS>",
   "timeout": 30
 }
 ```
 
 **Supported events:** PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, PermissionRequest, PermissionDenied, UserPromptSubmit, UserPromptExpansion, Stop, SubagentStop, TaskCreated, TaskCompleted, TeammateIdle (on PermissionDenied the output is discarded)
 
-The model answers `{"ok": true}` or `{"ok": false, "reason": "..."}`; `$ARGUMENTS` is replaced by the hook input JSON. On PreToolUse and PostToolUse, `ok: false` ends the turn unless the hook sets `continueOnBlock: true`.
-
-**Benefits:**
-- Context-aware decisions based on natural language reasoning
-- Flexible evaluation logic without bash scripting
-- Better edge case handling
-- Easier to maintain and extend
+The model answers `{"ok": true}` or `{"ok": false, "reason": "..."}`; `<ARGUMENTS>` is replaced by the hook input JSON. On PreToolUse and PostToolUse, `ok: false` ends the turn unless the hook sets `continueOnBlock: true`. On Stop and SubagentStop it is the other way round: `ok: false` makes Claude go on, with the reason as its next instruction.
 
 ### Command Hooks
 
-Execute bash commands for deterministic checks:
+Run a command for fast deterministic checks, file system operations and external tools:
 
 ```json
 {
@@ -54,13 +39,7 @@ Execute bash commands for deterministic checks:
 }
 ```
 
-**Use for:**
-- Fast deterministic validations
-- File system operations
-- External tool integrations
-- Performance-critical checks
-
-### Other Hook Types
+### Other Types and Fields
 
 - `http`: POST the event JSON to a `url`
 - `mcp_tool`: call a `tool` on a configured MCP `server`
@@ -72,300 +51,15 @@ Command hooks also accept `async: true` (run in the background, cannot block) an
 - `asyncRewake: true`: runs in the background and wakes Claude when the hook exits 2. `shell`: `"bash"` or `"powershell"` (ignored with `args`).
 - `statusMessage`: the spinner text while the hook runs. `once: true` removes a hook after its first successful run, and only counts in skill frontmatter.
 
-## Hook Configuration Formats
+**Default timeouts:** `command`, `http` and `mcp_tool` hooks 600s (30s on UserPromptSubmit, PreModelSwitch and PostModelSwitch; 10s on MessageDisplay), `prompt` hooks 30s, `agent` hooks 60s. SessionEnd hooks share a 1.5s budget.
 
-### Plugin hooks.json Format
+## Configuration Formats
 
-**For plugin hooks** in `hooks/hooks.json`, use wrapper format:
-
-```json
-{
-  "description": "Brief explanation of hooks (optional)",
-  "hooks": {
-    "PreToolUse": [...],
-    "Stop": [...],
-    "SessionStart": [...]
-  }
-}
-```
-
-**Key points:**
-- `description` field is optional
-- `hooks` field is required wrapper containing actual hook events
-- This is the **plugin-specific format**
-
-**Example:**
-```json
-{
-  "description": "Validation hooks for code quality",
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"<PLUGIN_ROOT>\"/hooks/validate.sh"
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-### Settings Format
-
-**For user settings** (user, project or local settings file), put the events under the `hooks` key:
+**Plugin hooks** go in `hooks/hooks.json`, in a required `hooks` wrapper around the events; `description` is optional. Plugin hooks merge with the user's hooks and run in parallel.
 
 ```json
 {
-  "hooks": {
-    "PreToolUse": [...],
-    "Stop": [...],
-    "SessionStart": [...]
-  }
-}
-```
-
-**Key points:**
-- The `hooks` key is required, next to your other settings
-- This is the **settings format**
-
-**Important:** The examples below show the event map that goes under the `hooks` key. In plugin hooks files and in settings files alike, wrap them in `{"hooks": {...}}`.
-
-## Hook Events
-
-### PreToolUse
-
-Execute before any tool runs. Use to approve, deny, or modify tool calls.
-
-**Example (prompt-based):**
-```json
-{
-  "PreToolUse": [
-    {
-      "matcher": "Write|Edit",
-      "hooks": [
-        {
-          "type": "prompt",
-          "prompt": "Validate file write safety. Check: system paths, credentials, path traversal, sensitive content. Respond {\"ok\": true} to allow, or {\"ok\": false, \"reason\": \"...\"} to deny. $ARGUMENTS",
-          "continueOnBlock": true
-        }
-      ]
-    }
-  ]
-}
-```
-
-**Output for PreToolUse (command hooks):**
-```json
-{
-  "hookSpecificOutput": {
-    "hookEventName": "PreToolUse",
-    "permissionDecision": "allow|deny|ask|defer",
-    "permissionDecisionReason": "Why",
-    "updatedInput": {"field": "modified_value"}
-  }
-}
-```
-
-### PostToolUse
-
-Execute after tool completes. Use to react to results, provide feedback, or log.
-
-**Example:**
-```json
-{
-  "PostToolUse": [
-    {
-      "matcher": "Edit",
-      "hooks": [
-        {
-          "type": "prompt",
-          "prompt": "Check this edit result for syntax errors, security vulnerabilities, or breaking changes. $ARGUMENTS",
-          "continueOnBlock": true
-        }
-      ]
-    }
-  ]
-}
-```
-
-**Output behavior:**
-- Exit 0: plain stdout goes to the debug log
-- Exit 2: stderr fed back to Claude (the tool already ran)
-- `hookSpecificOutput.additionalContext` is added to Claude's context; `systemMessage` is shown to the user
-
-### Stop
-
-Execute when main agent considers stopping. Use to validate completeness.
-
-**Example:**
-```json
-{
-  "Stop": [
-    {
-      "matcher": "*",
-      "hooks": [
-        {
-          "type": "prompt",
-          "prompt": "Verify task completion: tests run, build succeeded, questions answered. Respond {\"ok\": true} to allow the stop, or {\"ok\": false, \"reason\": \"...\"} to continue. $ARGUMENTS"
-        }
-      ]
-    }
-  ]
-}
-```
-
-**Decision output (command hooks; omit `decision` to allow the stop):**
-```json
-{
-  "decision": "block",
-  "reason": "Required when blocking: why Claude should continue",
-  "systemMessage": "Warning shown to the user"
-}
-```
-
-After Stop hooks have continued the turn 8 times in a row without a tool call, Claude Code ends it anyway (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` raises the limit). A command hook that blocks should let the stop pass when `stop_hook_active` is true.
-
-### SubagentStop
-
-Execute when subagent considers stopping. Use to ensure subagent completed its task.
-
-Similar to Stop hook, but for subagents.
-
-### UserPromptSubmit
-
-Execute when user submits a prompt. Use to add context, validate, or block prompts.
-
-**Example:**
-```json
-{
-  "UserPromptSubmit": [
-    {
-      "matcher": "*",
-      "hooks": [
-        {
-          "type": "prompt",
-          "prompt": "Block the prompt if it asks to bypass authentication, permissions, or API security. Otherwise allow it. $ARGUMENTS"
-        }
-      ]
-    }
-  ]
-}
-```
-
-### SessionStart
-
-Execute when a Claude Code session begins or resumes. Use to load context and set environment. Only `command` and `mcp_tool` hooks are supported; matcher values are `startup`, `resume`, `clear`, `compact` and `fork`.
-
-**Example:**
-```json
-{
-  "SessionStart": [
-    {
-      "matcher": "*",
-      "hooks": [
-        {
-          "type": "command",
-          "command": "bash \"<PLUGIN_ROOT>\"/scripts/load-context.sh"
-        }
-      ]
-    }
-  ]
-}
-```
-
-**Special capability:** Persist environment variables using `$CLAUDE_ENV_FILE`:
-```bash
-echo "export PROJECT_TYPE=nodejs" >> "$CLAUDE_ENV_FILE"
-```
-
-See `examples/load-context.sh` for complete example.
-
-### SessionEnd
-
-Execute when session ends. Use for cleanup, logging, and state preservation.
-
-### PreCompact
-
-Execute before context compaction. Use to react to it or block it. To re-add context after compaction, use a SessionStart hook with matcher `compact`.
-
-### Notification
-
-Execute when Claude sends notifications. Use to react to user notifications.
-
-## Hook Output Format
-
-### Standard Output (All Hooks)
-
-```json
-{
-  "continue": true,
-  "suppressOutput": false,
-  "systemMessage": "Warning shown to the user"
-}
-```
-
-- `continue`: If false, halt processing (default true)
-- `suppressOutput`: Accepted but has no effect
-- `systemMessage`: Warning message shown to the user (to give Claude context, use `hookSpecificOutput.additionalContext`)
-
-### Exit Codes
-
-- `0` - Success. A JSON object on stdout is applied; plain stdout goes to the debug log, except on UserPromptSubmit, UserPromptExpansion, SessionStart and PostModelSwitch, where it is added to Claude's context
-- `2` - Blocking error on events that can block (the stderr text is the reason)
-- Other - Non-blocking error, the action goes ahead
-
-## Hook Input Format
-
-All hooks receive JSON via stdin with common fields:
-
-```json
-{
-  "session_id": "abc123",
-  "transcript_path": "/path/to/transcript.txt",
-  "cwd": "/current/working/dir",
-  "permission_mode": "default",
-  "hook_event_name": "PreToolUse"
-}
-```
-
-**Event-specific fields:**
-
-- **PreToolUse:** `tool_name`, `tool_input`, `tool_use_id`
-- **PostToolUse:** `tool_name`, `tool_input`, `tool_response`, `tool_use_id`
-- **UserPromptSubmit:** `prompt`
-- **Stop/SubagentStop:** `stop_hook_active`, `last_assistant_message`
-
-Prompt and agent hooks receive this JSON through the `$ARGUMENTS` placeholder.
-
-## Environment Variables
-
-Available in all command hooks:
-
-- `$CLAUDE_PROJECT_DIR` - Project root path
-- `$CLAUDE_PLUGIN_ROOT` - Plugin directory (use for portable paths)
-- `$CLAUDE_PLUGIN_DATA` - Plugin data directory that survives plugin updates
-- `$CLAUDE_ENV_FILE` - SessionStart, Setup, CwdChanged and FileChanged only: persist env vars here
-- `$CLAUDE_CODE_REMOTE` - `"true"` in remote web environments
-
-**Always use <PLUGIN_ROOT> in hook commands for portability:**
-
-```json
-{
-  "type": "command",
-  "command": "bash \"<PLUGIN_ROOT>\"/scripts/validate.sh"
-}
-```
-
-## Plugin Hook Configuration
-
-In plugins, define hooks in `hooks/hooks.json`:
-
-```json
-{
+  "description": "Validation hooks (optional)",
   "hooks": {
     "PreToolUse": [
       {
@@ -373,19 +67,8 @@ In plugins, define hooks in `hooks/hooks.json`:
         "hooks": [
           {
             "type": "prompt",
-            "prompt": "Validate file write safety. $ARGUMENTS",
+            "prompt": "Validate file write safety. <ARGUMENTS>",
             "continueOnBlock": true
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "prompt",
-            "prompt": "Verify task completion. $ARGUMENTS"
           }
         ]
       }
@@ -406,327 +89,162 @@ In plugins, define hooks in `hooks/hooks.json`:
 }
 ```
 
-Plugin hooks merge with user's hooks and run in parallel.
+**Settings** (user, project or local settings file): the events go under the `hooks` key, next to your other settings.
 
-## Matchers
+The examples below show the event map that goes under the `hooks` key. In plugin hooks files and in settings files alike, wrap them in `{"hooks": {...}}`.
 
-### Tool Name Matching
+## Hook Events
 
-**Exact match:**
-```json
-"matcher": "Write"
-```
+| Event | When | Use For |
+|-------|------|---------|
+| PreToolUse | Before any tool runs | Approve, deny or modify the call |
+| PostToolUse | After a tool completes | Feedback, logging |
+| UserPromptSubmit | User submits a prompt | Add context, validate, block |
+| Stop | Main agent considers stopping | Completeness check |
+| SubagentStop | Subagent considers stopping | Check the task is done (like Stop) |
+| SessionStart | Session begins or resumes | Load context, set environment |
+| SessionEnd | Session ends | Cleanup, logging, state preservation |
+| PreCompact | Before context compaction | React to it or block it |
+| Notification | Claude sends a notification | Logging, reactions |
 
-**Multiple tools:**
-```json
-"matcher": "Read|Write|Edit"
-```
+Other events: Setup, Interrupt, PreSkillShellCommand, UserPromptExpansion, PermissionRequest, PermissionDenied, PostToolUseFailure, PostToolBatch, MessageDisplay, SubagentStart, TaskCreated, TaskCompleted, StopFailure, TeammateIdle, InstructionsLoaded, ConfigChange, CwdChanged, DirectoryAdded, FileChanged, WorktreeCreate, WorktreeRemove, PostCompact, PreModelSwitch, PostModelSwitch, Elicitation, ElicitationResult.
 
-**Wildcard (all tools):**
-```json
-"matcher": "*"
-```
-
-**Regex patterns:**
-```json
-"matcher": "mcp__.*__delete.*"  // All MCP delete tools
-```
-
-**Note:** Matchers are case-sensitive. A matcher with only letters, digits, `_`, `-`, spaces, `,` and `|` is an exact name or list of names; any other character makes it an unanchored JavaScript regex. Some events (Stop, UserPromptSubmit and others) have no matcher support and ignore it.
-
-### Common Patterns
-
-```json
-// All MCP tools
-"matcher": "mcp__.*"
-
-// Specific plugin's MCP tools
-"matcher": "mcp__plugin_asana_.*"
-
-// All file operations
-"matcher": "Read|Write|Edit"
-
-// Bash commands only
-"matcher": "Bash"
-```
-
-## Security Best Practices
-
-### Input Validation
-
-Always validate inputs in command hooks:
-
-```bash
-#!/bin/bash
-set -euo pipefail
-
-input=$(cat)
-tool_name=$(echo "$input" | jq -r '.tool_name')
-
-# Validate tool name format
-if [[ ! "$tool_name" =~ ^[a-zA-Z0-9_-]+$ ]]; then
-  echo "Invalid tool name" >&2
-  exit 2
-fi
-```
-
-### Path Safety
-
-Check for path traversal and sensitive files:
-
-```bash
-file_path=$(echo "$input" | jq -r '.tool_input.file_path')
-
-# Deny path traversal
-if [[ "$file_path" == *".."* ]]; then
-  echo "Path traversal detected" >&2
-  exit 2
-fi
-
-# Deny sensitive files
-if [[ "$file_path" == *".env"* ]]; then
-  echo "Sensitive file" >&2
-  exit 2
-fi
-```
-
-See `examples/validate-write.sh` and `examples/validate-bash.sh` for complete examples.
-
-### Quote All Variables
-
-```bash
-# GOOD: Quoted
-echo "$file_path"
-cd "$CLAUDE_PROJECT_DIR"
-
-# BAD: Unquoted (injection risk)
-echo $file_path
-cd $CLAUDE_PROJECT_DIR
-```
-
-### Set Appropriate Timeouts
-
-```json
-{
-  "type": "command",
-  "command": "bash script.sh",
-  "timeout": 10
-}
-```
-
-**Defaults:** `command`, `http` and `mcp_tool` hooks (600s; 30s on UserPromptSubmit, PreModelSwitch and PostModelSwitch; 10s on MessageDisplay), `prompt` hooks (30s), `agent` hooks (60s). SessionEnd hooks share a 1.5s budget.
-
-## Performance Considerations
-
-### Parallel Execution
-
-All matching hooks run **in parallel**, here all three:
+### PreToolUse
 
 ```json
 {
   "PreToolUse": [
     {
-      "matcher": "Write",
+      "matcher": "Write|Edit",
       "hooks": [
-        {"type": "command", "command": "check1.sh"},
-        {"type": "command", "command": "check2.sh"},
-        {"type": "prompt", "prompt": "Validate...", "continueOnBlock": true}
+        {
+          "type": "prompt",
+          "prompt": "Validate file write safety. Check: system paths, credentials, path traversal, sensitive content. Respond {\"ok\": true} to allow, or {\"ok\": false, \"reason\": \"...\"} to deny. <ARGUMENTS>",
+          "continueOnBlock": true
+        }
       ]
     }
   ]
 }
 ```
 
-**Design implications:**
-- Hooks don't see each other's output
-- Non-deterministic ordering
-- Design for independence
-
-### Optimization
-
-1. Use command hooks for quick deterministic checks
-2. Use prompt hooks for complex reasoning
-3. Cache validation results in temp files
-4. Minimize I/O in hot paths
-
-## Temporarily Active Hooks
-
-Create hooks that activate conditionally by checking for a flag file or configuration:
-
-**Pattern: Flag file activation**
-```bash
-#!/bin/bash
-# Only active when flag file exists
-FLAG_FILE="$CLAUDE_PROJECT_DIR/.enable-strict-validation"
-
-if [ ! -f "$FLAG_FILE" ]; then
-  # Flag not present, skip validation
-  exit 0
-fi
-
-# Flag present, run validation
-input=$(cat)
-# ... validation logic ...
+**Output of command hooks:**
+```json
+{
+  "hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "allow|deny|ask|defer",
+    "permissionDecisionReason": "Why",
+    "updatedInput": {"field": "modified_value"}
+  }
+}
 ```
 
-**Pattern: Configuration-based activation**
-```bash
-#!/bin/bash
-# Check configuration for activation
-CONFIG_FILE="$CLAUDE_PROJECT_DIR/.claude/plugin-config.json"
+### PostToolUse
 
-if [ -f "$CONFIG_FILE" ]; then
-  enabled=$(jq -r '.strictMode // false' "$CONFIG_FILE")
-  if [ "$enabled" != "true" ]; then
-    exit 0  # Not enabled, skip
-  fi
-fi
+- Exit 0: plain stdout goes to the debug log
+- Exit 2: stderr fed back to Claude (the tool already ran)
+- `hookSpecificOutput.additionalContext` is added to Claude's context; `systemMessage` is shown to the user
 
-# Enabled, run hook logic
-input=$(cat)
-# ... hook logic ...
+### Stop and SubagentStop
+
+**Decision output of command hooks** (omit `decision` to allow the stop):
+```json
+{
+  "decision": "block",
+  "reason": "Required when blocking: why Claude should continue",
+  "systemMessage": "Warning shown to the user"
+}
 ```
 
-**Use cases:**
-- Enable strict validation only when needed
-- Temporary debugging hooks
-- Project-specific hook behavior
-- Feature flags for hooks
+After Stop hooks have continued the turn 8 times in a row without a tool call, Claude Code ends it anyway (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` raises the limit). A command hook that blocks should let the stop pass when `stop_hook_active` is true.
 
-**Best practice:** Document activation mechanism in plugin README so users know how to enable/disable temporary hooks.
+### SessionStart and PreCompact
 
-## Hook Lifecycle and Limitations
+SessionStart supports only `command` and `mcp_tool` hooks; matcher values are `startup`, `resume`, `clear`, `compact` and `fork`. To re-add context after compaction, use a SessionStart hook with matcher `compact`.
 
-### When Hook Changes Take Effect
-
-**Important:** Edits to hooks in settings files are normally picked up automatically by the file watcher. Plugin hook changes need `/reload-plugins` or a new session.
-
-**To test hook changes:**
-1. Edit hook configuration or scripts
-2. For plugin hooks, run `/reload-plugins`
-3. Check the loaded hooks with `/hooks`
-4. Test hooks with `claude --debug`
-
-### Hook Validation at Startup
-
-Hooks are validated when Claude Code starts:
-- Invalid JSON in hooks.json causes loading failure
-- A missing script is a non-blocking hook error when the hook fires
-- Syntax errors reported in debug mode
-
-Use `/hooks` command to review loaded hooks in current session.
-
-## Debugging Hooks
-
-### Enable Debug Mode
-
+Persist environment variables for the session:
 ```bash
-claude --debug
+echo "export PROJECT_TYPE=nodejs" >> "$CLAUDE_ENV_FILE"
 ```
 
-Look for hook registration, execution logs, input/output JSON, and timing information. The log is written to `~/.claude/debug/<session-id>.txt`, not printed to the terminal.
+## Output, Exit Codes and Input
 
-### Test Hook Scripts
+Standard output, all hooks:
 
-Test command hooks directly:
-
-```bash
-echo '{"tool_name": "Write", "tool_input": {"file_path": "/test"}}' | \
-  bash "<PLUGIN_ROOT>"/scripts/validate.sh
-
-echo "Exit code: $?"
+```json
+{
+  "continue": true,
+  "suppressOutput": false,
+  "systemMessage": "Warning shown to the user"
+}
 ```
 
-### Validate JSON Output
+- `continue`: if false, halt processing (default true)
+- `suppressOutput`: accepted but has no effect
+- `systemMessage`: warning shown to the user (to give Claude context, use `hookSpecificOutput.additionalContext`)
 
-Ensure hooks output valid JSON:
+Exit codes:
 
-```bash
-output=$(./your-hook.sh < test-input.json)
-echo "$output" | jq .
-```
+- `0`: success. A JSON object on stdout is applied; plain stdout goes to the debug log, except on UserPromptSubmit, UserPromptExpansion, SessionStart and PostModelSwitch, where it is added to Claude's context
+- `2`: blocking error on events that can block (the stderr text is the reason)
+- Other: non-blocking error, the action goes ahead
 
-## Quick Reference
+Input is JSON on stdin (prompt and agent hooks get it through `<ARGUMENTS>`). Common fields: `session_id`, `transcript_path`, `cwd`, `permission_mode`, `hook_event_name`. Event-specific fields:
 
-### Hook Events Summary
+- **PreToolUse:** `tool_name`, `tool_input`, `tool_use_id`
+- **PostToolUse:** `tool_name`, `tool_input`, `tool_response`, `tool_use_id`
+- **UserPromptSubmit:** `prompt`
+- **Stop/SubagentStop:** `stop_hook_active`, `last_assistant_message`
 
-| Event | When | Use For |
-|-------|------|---------|
-| PreToolUse | Before tool | Validation, modification |
-| PostToolUse | After tool | Feedback, logging |
-| UserPromptSubmit | User input | Context, validation |
-| Stop | Agent stopping | Completeness check |
-| SubagentStop | Subagent done | Task validation |
-| SessionStart | Session begins | Context loading |
-| SessionEnd | Session ends | Cleanup, logging |
-| PreCompact | Before compact | Preserve context |
-| Notification | User notified | Logging, reactions |
+## Environment Variables
 
-Other events: Setup, Interrupt, PreSkillShellCommand, UserPromptExpansion, PermissionRequest, PermissionDenied, PostToolUseFailure, PostToolBatch, MessageDisplay, SubagentStart, TaskCreated, TaskCompleted, StopFailure, TeammateIdle, InstructionsLoaded, ConfigChange, CwdChanged, DirectoryAdded, FileChanged, WorktreeCreate, WorktreeRemove, PostCompact, PreModelSwitch, PostModelSwitch, Elicitation, ElicitationResult.
+Available in all command hooks:
 
-### Best Practices
+- `$CLAUDE_PROJECT_DIR`: project root
+- `$CLAUDE_PLUGIN_ROOT`: plugin directory; use it for every file reference, never a hardcoded path
+- `$CLAUDE_PLUGIN_DATA`: plugin data directory that survives plugin updates
+- `$CLAUDE_ENV_FILE`: SessionStart, Setup, CwdChanged and FileChanged only: persist env vars here
+- `$CLAUDE_CODE_REMOTE`: `"true"` in remote web environments
 
-**DO:**
-- ✅ Use prompt-based hooks for complex logic
-- ✅ Use <PLUGIN_ROOT> for portability
-- ✅ Validate all inputs in command hooks
-- ✅ Quote all bash variables
-- ✅ Set appropriate timeouts
-- ✅ Return structured JSON output
-- ✅ Test hooks thoroughly
+## Matchers
 
-**DON'T:**
-- ❌ Use hardcoded paths
-- ❌ Trust user input without validation
-- ❌ Create long-running hooks
-- ❌ Rely on hook execution order
-- ❌ Modify global state unpredictably
-- ❌ Log sensitive information
+- One tool `Write`; a list `Read|Write|Edit`; all tools `*`; Bash only `Bash`
+- All MCP tools `mcp__.*`; one plugin's MCP tools `mcp__plugin_asana_.*`; all MCP delete tools `mcp__.*__delete.*`
+
+Matchers are case-sensitive. A matcher with only letters, digits, `_`, `-`, spaces, `,` and `|` is an exact name or list of names; any other character makes it an unanchored JavaScript regex. Some events (Stop, UserPromptSubmit and others) have no matcher support and ignore it.
+
+## Writing Safe, Independent Hooks
+
+- Validate every input field in command hooks (path traversal, sensitive files such as `.env`), quote every bash variable, and do not log sensitive information.
+- All matching hooks run **in parallel**: they do not see each other's output and their order is not deterministic. Design each to stand alone.
+- Keep hooks short and set timeouts.
+- To make a hook opt-in, let the script exit 0 unless a flag file or a config setting enables it, and document the switch in the plugin README.
+
+## Lifecycle, Debugging and Workflow
+
+- Edits to hooks in settings files are normally picked up automatically by the file watcher. Plugin hook changes need `/reload-plugins` or a new session. `/hooks` shows the loaded hooks.
+- At startup, invalid JSON in hooks.json causes a loading failure, and syntax errors are reported in debug mode. A missing script is a non-blocking hook error when the hook fires.
+- `claude --debug` logs hook registration, execution, input/output JSON and timing to `~/.claude/debug/<session-id>.txt`, not to the terminal.
+- Run a command hook by hand, then check its exit code and pipe its output through `jq .`:
+  ```bash
+  echo '{"tool_name": "Write", "tool_input": {"file_path": "/test"}}' | bash "<PLUGIN_ROOT>"/scripts/validate.sh
+  ```
+
+To add hooks to a plugin: pick the events and the hook types, write `hooks/hooks.json` and the scripts, validate with `claude plugin validate <plugin folder>` and `/expert-forger:forge-scan <plugin folder>` (which finds hooks that would load in part or not at all), test the scripts, try them with `claude --debug`, and document them in the plugin README.
 
 ## Additional Resources
 
-### Reference Files
+Open when needed:
 
-For detailed patterns and advanced techniques, consult:
+- [references/patterns.md](references/patterns.md): for a ready pattern (security, tests, build, context loading, MCP, asking the user, linting, flag-file and config-driven hooks)
+- [references/advanced.md](references/advanced.md): for caching, state shared across events, external systems, security scripts, testing
+- [references/migration.md](references/migration.md): when turning command hooks into prompt hooks
+- [examples/validate-write.sh](examples/validate-write.sh): when guarding file writes
+- [examples/validate-bash.sh](examples/validate-bash.sh): when guarding Bash commands
+- [examples/load-context.sh](examples/load-context.sh): when writing a SessionStart context loader
+- [scripts/README.md](scripts/README.md): before using the two tools below, for options and troubleshooting
+- [scripts/test-hook.sh](scripts/test-hook.sh): to run a hook on sample input before deployment
+- [scripts/hook-linter.sh](scripts/hook-linter.sh): to check a shell hook script for common issues
 
-- **`references/patterns.md`** - Common hook patterns (8+ proven patterns)
-- **`references/migration.md`** - Migrating from basic to advanced hooks
-- **`references/advanced.md`** - Advanced use cases and techniques
-
-### Example Hook Scripts
-
-Working examples in `examples/`:
-
-- **`validate-write.sh`** - File write validation example
-- **`validate-bash.sh`** - Bash command validation example
-- **`load-context.sh`** - SessionStart context loading example
-
-### Utility Scripts
-
-Development tools in `scripts/`:
-
-- **`test-hook.sh`** - Test hooks with sample input before deployment
-- **`hook-linter.sh`** - Check hook scripts for common issues and best practices
-
-### External Resources
-
-- **Official Docs**: https://code.claude.com/docs/en/hooks
-- **Examples**: See security-guidance plugin in marketplace
-- **Testing**: Use `claude --debug` for detailed logs
-- **Validation**: Use `jq` to validate hook JSON output
-
-## Implementation Workflow
-
-To implement hooks in a plugin:
-
-1. Identify events to hook into (PreToolUse, Stop, SessionStart, etc.)
-2. Decide between prompt-based (flexible) or command (deterministic) hooks
-3. Write hook configuration in `hooks/hooks.json`
-4. For command hooks, create hook scripts
-5. Use <PLUGIN_ROOT> for all file references
-6. Validate the plugin with `claude plugin validate <plugin folder>` and `/expert-forger:forge-scan <plugin folder>`, which finds hooks that would load in part or not at all
-7. Test hooks with `scripts/test-hook.sh` before deployment
-8. Test in Claude Code with `claude --debug`
-9. Document hooks in plugin README
-
-Focus on prompt-based hooks for most use cases. Reserve command hooks for performance-critical or deterministic checks.
+Official docs: https://code.claude.com/docs/en/hooks. A further example is the security-guidance plugin in the marketplace.

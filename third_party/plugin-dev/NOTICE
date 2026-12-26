@@ -60,6 +60,10 @@ MODIFICATIONS:
   - 2026-12-25, skills/mcp-integration: the GitHub server has its documented HTTP address (moved from
     sse-server.json to http-server.json); url without type, the per-server timeout and tool-name characters are stated.
     The older entry "every example reads a field with sed alone" still holds for fields; blocks are cut with awk.
+  - 2026-12-26, skills/hook-development, skills/command-development, skills/mcp-integration, skills/plugin-settings:
+    SKILL.md was shortened to 130 to 250 lines. What a reference file says too, general advice and repeated examples were
+    cut; every file of the skill is linked once with a word on when to open it; long reference files list their sections
+    at the top. The rules for escaping user input moved into references/parsing-techniques.md.
 
 FILES, compared with the upstream commit above (a path after a colon is inside that component):
   Removed:
