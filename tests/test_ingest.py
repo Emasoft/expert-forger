@@ -1247,6 +1247,11 @@ class GitHub(ForgeCase):
         self.assertIn("pg/SKILL.md", files)
         self.assertNotIn("src/engine.c", files)
 
+    def test_the_address_of_a_folder_says_how_to_add_it(self):
+        """The answer was only: give the repository as owner/name (TRDD-S3S58OGQ)."""
+        with self.assertRaisesRegex(ForgeError, r"owner/skills --path pg/refs \(the default branch"):
+            sources.add_github(self.ws, "https://github.com/owner/skills/tree/main/pg/refs", None, None, {})
+
     def test_bad_addresses_and_paths_are_refused(self):
         for slug, sub in (("owner/skills", "../../etc"), ("owner/skills", "/etc"), ("-x/skills", None), ("a b/c", None), ("owner/skills", "missing")):
             with self.assertRaises(ForgeError, msg=(slug, sub)):

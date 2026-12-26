@@ -733,6 +733,15 @@ class ExamCase(Built):
         return (self.out / "AUDIT.md").read_text()
 
 
+class Verdicts(ExamCase):
+    def test_the_audit_counts_how_community_statements_were_judged(self):
+        """Nobody saw how many of them only stood beside a firm one (TRDD-1UP66EZG)."""
+        self.finish()
+        self.assertNotIn("Community statements", self.audited())
+        write_text(self.ws.merged / "vacuum.compared.tsv", f"a1\tapart\t{self.atom}\tx\na2\tsame\t{self.atom}\tx\na3\tapart\t{self.atom}\tx\n")
+        self.assertIn("- Community statements that the merge compared with firm ones: 2 apart, 1 same\n", self.audited())
+
+
 class Record(ExamCase):
     """A result counts only for the files it looked at (TRDD-H3DMLHDZ)."""
 
