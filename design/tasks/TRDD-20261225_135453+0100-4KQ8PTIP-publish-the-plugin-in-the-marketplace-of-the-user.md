@@ -1,10 +1,10 @@
 ---
 trdd-id: 4KQ8PTIP
 title: Publish the plugin in the marketplace of the user
-column: dev
+column: blocked
 status: tasked
 created: 2026-12-25T13:54:53+0100
-updated: 2026-12-26T19:02:12+0100
+updated: 2026-12-26T19:03:47+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: infra
@@ -15,6 +15,9 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-25T13:54:53+0100
+unblock-when: [decision:user-adds-the-git-remote]
+pre-block-column: dev
+review-after: 2026-12-28
 ---
 
 # Publish the plugin in the marketplace of the user
@@ -38,6 +41,7 @@ What a public reader must know stands in the README: what was tried, what was no
 
 - 2026-12-25T13:54:53+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-25T15:50:13+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-26T19:03:47+0100 — column → blocked by main-agent@expert-forger. the user adds the git remote, the harness leaves that to the person
 
 ## Notes
 

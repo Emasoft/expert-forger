@@ -1,10 +1,10 @@
 ---
 trdd-id: IG9350Z6
 title: Run one complete live exam of a plugin that was not forged here
-column: todo
+column: blocked
 status: tasked
 created: 2026-12-24T10:36:04+0100
-updated: 2026-12-26T18:16:46+0100
+updated: 2026-12-26T19:03:51+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: spike
@@ -15,6 +15,9 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-24T10:36:04+0100
+unblock-when: [decision:user-grants-the-tokens]
+pre-block-column: todo
+review-after: 2027-01-02
 ---
 
 # Run one complete live exam of a plugin that was not forged here
@@ -33,6 +36,7 @@ Take one plugin from elsewhere, map with 25 or more core questions, official key
 ## Approval log
 
 - 2026-12-24T10:36:04+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T19:03:51+0100 — column → blocked by main-agent@expert-forger. offered to the user on 2026-12-26 with its token cost and not chosen
 
 ## Notes
 
