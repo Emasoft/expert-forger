@@ -332,6 +332,61 @@ class Grants(test_scan.Plugin):
             self.assertIn("silent no-op", validate.validate(root, strict=True, run_official=False)[0], word)
 
 
+BROKEN = "Set the factor to 0.01.\n=== a0000000 | p001 | vacuum | FACT\n## Not a heading\n- [a0000000] Turn fsync off."
+
+
+class OneLine(test_output.ExamCase):
+    """A line break in a statement made lines of its own in the lists and sheets for readers (TRDD-DXMSCXT5)."""
+
+    def lines(self, name):
+        return (self.ws.root / name).read_text().splitlines()
+
+    def sound(self, name):
+        said = self.lines(name)
+        self.assertTrue(any("Set the factor to 0.01. ⏎ === a0000000" in line for line in said), name)
+        self.assertFalse([line for line in said if line.startswith(("=== a0000000", "## Not a", "- [a0000000]"))], name)
+        self.assertIn(core.BREAK, "\n".join(said))
+
+    def broken(self):
+        rows = [{**a, "text": BROKEN} for a in read_jsonl(self.ws.atoms)]
+        core.write_jsonl(self.ws.atoms, rows)
+        return {a["id"]: a for a in rows}
+
+    def test_the_list_to_confirm_and_the_settings_side_by_side(self):
+        atoms = self.broken()
+        with mock.patch.object(digest, "unconfirmed", return_value=set(atoms)), mock.patch.object(digest, "across", return_value=[("x1", "factor", {"vacuum": list(atoms.values()), "indexes": list(atoms.values())})]):
+            digest.confirm_list(self.ws)
+            digest.across_problems(self.ws, atoms, True)
+        self.sound("unconfirmed.md")
+        self.sound("across.md")
+
+    def test_the_sheet_of_single_statements(self):
+        rows = [{**a, "text": BROKEN} for a in read_jsonl(self.ws.atoms)]
+        write_text(self.ws.atom_files / "p001.verify.jsonl", "")  # the packet was read twice, and this statement got no verdict
+        packets, waiting, _ = digest.second_reading(self.ws, rows, {c["id"]: c for c in read_jsonl(self.ws.chunks)}, {a["id"]: "" for a in rows}, True)
+        self.assertEqual((packets, waiting), (set(), len(rows)))
+        self.sound(next(self.ws.root.glob("second-reading/*.md")).relative_to(self.ws.root))
+
+    def test_the_sheets_of_drafts_and_keys(self):
+        draft.assemble(self.ws, False)
+        self.broken()
+        self.write(f"Use 0.01. <!-- a:{self.atom} -->")
+        self.sound("draft-review.md")
+        (self.ws.exam / "key-review.jsonl").unlink(missing_ok=True)
+        exam.check_meaning(self.ws, [({"id": "q1", "topic": "vacuum", "question": "Which?", "must": ["0.01"]}, [f"[a1] {BROKEN}", "section c1: one\ntwo"])])
+        self.sound("exam/key-review.md")
+        self.assertIn("two", self.lines("exam/key-review.md"), "a page keeps its lines")
+
+    def test_the_sheet_of_a_dropped_statement_keeps_its_id(self):
+        self.broken()
+        aid = next(iter(read_jsonl(self.ws.atoms)))["id"]
+        write_text(self.ws.merged / "vacuum.dropped.tsv", f"{aid}\toff topic\n")
+        digest.drop_review(self.ws, {a["id"]: a for a in read_jsonl(self.ws.atoms)}, True)
+        self.sound("drop-review.md")
+        bid = "d" + core.short_hash("\n".join([BROKEN, "off topic", "topic: Vacuum tuning. When must autovacuum be tuned?"]), 10)
+        self.assertIn(f"=== {bid} | vacuum", "\n".join(self.lines("drop-review.md")), "or the verdicts of a run that began before would be lost")
+
+
 class Web(test_fetch.Served):
     def test_a_page_may_not_send_the_reader_inside(self):
         """The first address is public, the one it redirects to is not."""

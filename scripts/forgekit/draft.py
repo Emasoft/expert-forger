@@ -22,6 +22,7 @@ from .core import (
     runs,
     short_hash,
     terms,
+    unbroken,
     weight,
     write_json,
     write_text,
@@ -497,7 +498,7 @@ def check_draft(ws):
                 problems.append(f"{where}: the reviewer says: {verdict.get('reason') or 'wrong, no reason given'}")
             elif verdict.get("verdict") != "ok":
                 todo.append(f"=== {bid} | {rel} | {section} | {'FACT' if proof else 'METHOD'}\n{METHOD.sub('', CITE.sub('', body)).strip()}\n"
-                            + ("--- statements\n" + "\n".join(proof) + "\n" if proof else ""))
+                            + ("--- statements\n" + "\n".join(map(unbroken, proof)) + "\n" if proof else ""))
         problems += [f"draft/{rel}: nothing stands under '{part}'" for part in unwritten(text, skeleton)]
     out = ws.out / plan["name"]
     stale = [rel for rel, text in rendered(ws, plan).items() if not (out / rel).exists() or (out / rel).read_text(encoding="utf-8") != text]

@@ -337,8 +337,16 @@ SMALL = STOP | set("der die das und ist ein eine einer nicht mit für von zu den
                    "och att det som inte är på av til ikke og på jest nie się na że oraz jak dla".split())
 
 
+BREAK = "⏎ marks a line break in a statement."
+
+
+def unbroken(text):
+    """A statement as one line of a list or a sheet. A line break in it would start a line of its own there, such as a second block or a heading."""
+    return " ⏎ ".join(str(text).splitlines())
+
+
 # On every sheet for a second reader: far from its instructions a reader took the form of another review.
-ANSWER = "Write one line for each block: {\"block\":\"<id>\",\"verdict\":\"ok\"} or {\"block\":\"<id>\",\"verdict\":\"wrong\",\"reason\":\"...\"}"
+ANSWER = BREAK + " Write one line for each block: {\"block\":\"<id>\",\"verdict\":\"ok\"} or {\"block\":\"<id>\",\"verdict\":\"wrong\",\"reason\":\"...\"}"
 
 
 def review_verdicts(path):
