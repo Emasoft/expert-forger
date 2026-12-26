@@ -228,6 +228,13 @@ class EveryFileIsNamed(unittest.TestCase):
                 self.assertIn(path.name, body, skill)
 
 
+class FitsACompaction(unittest.TestCase):
+    def test_no_skill_is_longer_than_what_claude_keeps(self):
+        """After a compaction only the first 5,000 tokens of a skill are left: skill-development had about 5,600, and its end was lost (TRDD-YJGRWWLG)."""
+        for path in ROOT.glob("skills/*/SKILL.md"):
+            self.assertLess(len(path.read_text(encoding="utf-8")) / 3.5, 5000, path)  # about 3.5 characters for a token, as another validator counts it
+
+
 class Notice(unittest.TestCase):
     def test_the_file_list_of_the_notice_fits_these_guides(self):
         """The licence asks to say which files were changed, and two sentences said less than was done (TRDD-SBF85U0K)."""

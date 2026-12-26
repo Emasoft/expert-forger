@@ -71,7 +71,8 @@ MODIFICATIONS:
     never injected, every plugin path in quotes. skills/plugin-structure: minimal-plugin.md was removed (SKILL.md
     shows that layout), component-patterns.md written again, general advice cut from SKILL.md and
     manifest-reference.md, and the invented output from standard-plugin.md, whose Stop hook now looks at changes
-    that are not staged and tells Claude what the linters found.
+    that are not staged and tells Claude what the linters found. skills/skill-development: the sections of SKILL.md that
+    repeated its own rules on writing style, descriptions and layout were cut; what a compaction keeps was added.
 
 FILES, compared with the upstream commit above (a path after a colon is inside that component):
   Removed:
