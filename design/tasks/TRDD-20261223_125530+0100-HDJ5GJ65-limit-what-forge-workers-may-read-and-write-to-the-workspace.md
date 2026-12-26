@@ -1,10 +1,10 @@
 ---
 trdd-id: HDJ5GJ65
 title: Limit what forge workers may read and write to the workspace
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T12:55:30+0100
-updated: 2026-12-26T04:03:16+0100
+updated: 2026-12-26T18:16:24+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: bugfix
@@ -43,6 +43,7 @@ a PreToolUse hook on Write|Edit limiting forge workers to the workspace; add Mon
 - 2026-12-26T02:39:15+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-26T02:39:21+0100 — column → ai_review by main-agent@expert-forger.
 - 2026-12-26T04:03:16+0100 — column → todo by main-agent@expert-forger.
+- 2026-12-26T18:16:24+0100 — column → dev by main-agent@expert-forger.
 
 ## Result
 

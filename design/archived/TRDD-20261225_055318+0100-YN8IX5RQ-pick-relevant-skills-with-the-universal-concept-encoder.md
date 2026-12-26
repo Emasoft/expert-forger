@@ -1,10 +1,10 @@
 ---
 trdd-id: YN8IX5RQ
 title: Pick relevant skills with the universal concept encoder
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-12-25T05:53:18+0100
-updated: 2026-12-25T13:20:20+0100
+updated: 2026-12-26T18:16:22+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -43,6 +43,7 @@ The runtime and the model go to the data folder of the plugin on first use, with
 - 2026-12-25T09:00:26+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-25T09:01:00+0100 — column → ai_review by main-agent@expert-forger.
 - 2026-12-25T13:20:20+0100 — column → human_review by main-agent@expert-forger.
+- 2026-12-26T18:16:22+0100 — COMPLETE by user. archived as complete (from column human_review).
 
 ## Notes
 
@@ -69,3 +70,4 @@ Small weak point: two different skills of one name, such as the two called bun-s
 The verdict for each of the 20 skills is in reports_dev/forge-concepts/sqlite-verdicts.tsv.
 Cost of asking for the field first, for SQLite: a second call, which adds 43 lines (12 KB) to the 61 lines (12 KB) of the topics; 13 of its 38 skills stand in both lists. The time of that call was not measured; a call took 72 to 136 seconds before.
 Two reviews found nothing more in the code. The card waits for one decision of the user: shall the concept tags influence the order of the skills? The main agent recommends no (54 of 80 fit without them, 40 to 54 with them).
+USER, 2026-12-26, asked in a dialog whether the concept tags shall influence the order, chose: "No, only as reasons (Recommended)". That is how it works already, so nothing changes.
