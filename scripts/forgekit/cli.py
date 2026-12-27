@@ -13,6 +13,7 @@ from . import (
     exam,
     ingest,
     practice,
+    renew,
     sources,
     validate,
 )
@@ -51,6 +52,7 @@ def build():
     cmd("remove", "remove a source", ("sid", {}))
     cmd("trust", "keep passages of a source that the gate withholds, with a label", ("sid", {}))
     cmd("sources", "list sources")
+    cmd("changed", "look at every source again: which have changed, and which statements lost their quote; writes nothing")
     cmd("ingest", "convert, gate and chunk the corpus", ("--max-tokens", {"type": int, "default": 800}), ("--lang", {"default": "eng", "help": "tesseract language"}), ("--no-ocr", {"action": "store_true"}))
     cmd("outline", "structure and token cost of the corpus", ("--depth", {"type": int, "default": 2}), ("--source", {}),
         ("--chunks", {"metavar": "PATTERN", "help": "instead: the chunks of the sections that match, with their ids and first words"}))
@@ -134,6 +136,7 @@ def run(a):
         "remove": lambda: (sources.remove(ws, a.sid), True),
         "trust": lambda: (sources.trust(ws, a.sid), True),
         "sources": lambda: (sources.list_sources(ws), True),
+        "changed": lambda: renew.changed(ws),
         "ingest": lambda: ingest.ingest(ws, a.max_tokens, a.lang, not a.no_ocr),
         "outline": lambda: (digest.chunk_list(ws, a.chunks, a.source) if a.chunks else digest.outline(ws, a.depth, a.source), True),
         "scope": lambda: (digest.scope(ws, a.pattern, a.reason, a.source), True),

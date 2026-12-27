@@ -24,6 +24,7 @@ First public release.
 - Of 30 merged passages that were altered on purpose, the checks and a second reader found 22, with the optional classifier switched on.
 - See `Limits` in the README for what the checks cannot see.
 
+- `expert-forge changed` looks at the sources of a finished expert again and names the statements whose quote is gone, for no tokens.
 - An optional classifier (`expert-forge classifier`) points second readers to more statements and passages. It is off until you agree, because it sends text to the service behind a profile of `llm-ext`.
 
 ### What it reads
