@@ -4,7 +4,7 @@ title: Publish the plugin in the marketplace of the user
 column: blocked
 status: tasked
 created: 2026-12-25T13:54:53+0100
-updated: 2026-12-26T19:04:29+0100
+updated: 2026-12-27T12:27:07+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: infra
@@ -58,3 +58,4 @@ On b914161: 659 of 659 tests and the strict check pass with Python 3.15 and 3.9;
 USER, 2026-12-26, asked in a dialog whether the full git history may become public, with the disk name, the invented address with its phone number and the orders word for word named in the question, chose: "Yes, full history (Recommended)". The CPV findings were told to the user in the session, not in that question. Still needed: the user adds the remote, because the harness leaves that to the person.
 On 62b74c5, 2026-12-26: 661 of 661 tests and the strict check pass with Python 3.15 and 3.9; CPV gives the same 6 critical and 20 major findings as on b914161; the history search (403 commits) finds the same two traces and no secret. The nine old worktrees were compared with main, uncommitted files included: every function and test in them was in main at some time, the eight missing today are old names of the guard that its rewrite removed. 13 lines never were in main in that form; main holds rewritten forms of the parts looked up. All of this runs again on the commit that is published.
 Correction, 2026-12-26: eleven names of the old worktrees are missing in main today, not eight. The other three, from the worktree next, were replaced on purpose: edited and newest compared file times and gave way to comparing contents (ad8ad43), proof was rewritten when the version of a statement stopped proving numbers (eba5849). The comparison shows that the work reached main, not that each line is still there. On f833f44: 661 of 661 tests with both Pythons, the strict check, CPV 6 critical and 20 major, the history search with the same two traces and no secret.
+2026-12-27, CPV 5.39.8 on 04c2609: 6 critical, 21 major. One was real (order of imports, fixed in fd0c093). The other 26 were opened one by one: all false alarms. Patterns of our own gate and signature checks (gate.py, ingest.py, convert.py), a refusal text of the guard, defaults of a test script (test-hook.sh sets a variable only when it is empty), attacks as inputs of tests/test_guard.py, example paths in the bundled guides, and cards that quote attacks and paths.
