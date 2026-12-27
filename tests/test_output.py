@@ -1808,6 +1808,17 @@ class Outside(ForgeCase):
         self.page(origin="https://db.org/vacuum-2.html")
         self.assertTrue(self.field()[1])
 
+    def test_a_session_that_uses_the_plugin_changes_nothing(self):
+        """Claude Code marks each session in every installed plugin, so all checks were out of date a minute later (TRDD-IG9350Z6)."""
+        self.run_cli("check-plugin")
+        write_text(self.plug / ".in_use/4711", "")
+        write_text(self.plug / ".orphaned_at", "1798306013")
+        self.run_cli("audit")
+        self.assertNotIn("STALE", (self.ws.root / "AUDIT.md").read_text())
+        write_text(self.plug / "skills/.in_use", "a file of the plugin")
+        self.run_cli("audit")
+        self.assertIn("STALE", (self.ws.root / "AUDIT.md").read_text())
+
     def test_a_changed_plugin_is_checked_again(self):
         self.run_cli("check-plugin")
         for name, seen in ((".git/index", False), ("forge/run/map.tsv", False), (".DS_Store", False), ("skills/forge/SKILL.md", True)):

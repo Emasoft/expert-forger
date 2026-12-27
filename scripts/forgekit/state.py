@@ -53,8 +53,9 @@ def content(*places, aside=()):
 
 
 def plugin_state(plugin, *aside):
-    """The plugin as it is now. AUDIT.md tells the results, so they are not about it. An examined plugin can be a checkout, with this very run in its forge folder."""
-    return content(plugin, aside=(".git", "forge", "AUDIT.md", *aside))
+    """The plugin as it is now. AUDIT.md tells the results, so they are not about it. An examined plugin can be a checkout, with this very run in its forge folder,
+    or an installed one: there Claude Code writes a file into .in_use for each session, and .orphaned_at when a newer version came."""
+    return content(plugin, aside=(".git", ".in_use", ".orphaned_at", "forge", "AUDIT.md", *aside))
 
 
 def looked_at(ws, check, state, handed=False):
