@@ -456,6 +456,9 @@ class Atoms(ForgeCase):
                 self.assertIn(why, read_jsonl(self.ws.root / "kept/p001.jsonl")[0]["doubt"])
                 self.assertEqual(digest.audit_list(self.ws, 0), "p001")
         self.assertIn("the source says 'may'", digest.doubts({"text": "It fails on old disks.", "quote": "It may fail on old disks"}, {"text": "It may fail on old disks."}))
+        page = {"text": "Without a backup none of the lost files can be restored."}
+        for text, doubtful in (("Without a backup the lost files can be restored.", True), ("Without a backup none of the lost files can be restored.", False)):
+            self.assertEqual("same number of words like 'not'" in digest.doubts({"text": text, "quote": "none of the lost files can be restored"}, page), doubtful, text)
 
     def test_a_command_without_its_quotes_is_doubtful(self):
         """`--exec "make test"` became two arguments, and the second reader passed it (TRDD-5V5GPHSI)."""

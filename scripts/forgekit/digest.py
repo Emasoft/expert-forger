@@ -476,6 +476,8 @@ def doubts(a, chunk):
         out.append("shares few words with its quote")
     if bool(NOT.search(text)) != bool(NOT.search(said)):
         out.append("only one of statement and source has a 'not' or 'without'")
+    elif len(NOT.findall(text)) != len(NOT.findall(said)):  # one of two taken out passed unseen; 8 of 672 honest statements differ in this alone (TRDD-5V5GPHSI)
+        out.append("statement and source do not have the same number of words like 'not' or 'without'")
     stronger = [kind.search(text).group() for kind in STRONG if kind.search(text) and not kind.search(said)]
     if stronger:
         out.append(", ".join(f"'{w}'" for w in stronger) + " is not in the source sentence")
