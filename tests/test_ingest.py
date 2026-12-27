@@ -359,10 +359,10 @@ class Formats(ForgeCase):
         self.assertIn("OCR failed on page 2, 4, 5, 6 (no answer in time); gave up, 4 more pages without text were not tried. Ingest again when the machine is less busy: pages that were read are kept", flags)
         with self.assertRaisesRegex(convert.Unreadable, r"OCR failed on page 1, 2, 3 \(no answer in time\); gave up, 2 more"):
             read([""] * 5, [slow] * 5)
-        with mock.patch.object(convert, "bookmarks", side_effect=slow):
+        with mock.patch.object(convert, "drawn", side_effect=slow):
             text, flags, _ = read([line, line], [])
         self.assertEqual(text.count("needs no optical recognition"), 2)
-        self.assertIn("the outline could not be read in time", flags)
+        self.assertIn("the outline, code and tables could not be read in time", flags)
 
     @unittest.skipUnless(all(map(shutil.which, ("pdftotext", "pdftoppm", "tesseract"))), "needs poppler and tesseract")
     def test_a_scan_is_read_in_as_many_runs_as_it_takes(self):

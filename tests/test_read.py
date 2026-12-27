@@ -224,6 +224,33 @@ class Small(ForgeCase):
                         convert.convert(self.tmp / "a.doc")
 
 
+class PageEdges(unittest.TestCase):
+    def test_a_sign_of_a_comment_at_the_edge_of_a_page_is_no_page_number(self):
+        """One line with nothing but a # lost a whole book (TRDD-AG1JTAC6)."""
+        words = "vacuum index lock plan cache page table query".split()
+        pages = [f"#\nThe {w} comes first here.\nThen something about the {w} itself.\nThe last word on the {w} stands here." for w in words]
+        self.assertEqual(convert.drop_running_lines([f"{p}\n{n}" for n, p in enumerate(pages, 1)]), pages)
+
+
+class Manuals(unittest.TestCase):
+    """The manual of Git as its authors write it and as its site shows it (TRDD-5V5GPHSI)."""
+
+    def test_underlined_titles_of_asciidoc_are_no_listings(self):
+        text = "git-gc(1)\n=========\n\nNAME\n----\ngit-gc - clean up\n\nOPTIONS\n-------\n\nUse it so:\n\n----\n# a comment\nTitle\n-----\n----\n\nNotes on it\n~~~~~~~~~~~\nText of the line\n\n....\nraw\n....\n"
+        self.assertEqual(convert.adoc_headings(text), "# git-gc(1)\n\n## NAME\ngit-gc - clean up\n\n## OPTIONS\n\nUse it so:\n\n```\n# a comment\nTitle\n-----\n```\n\n### Notes on it\nText of the line\n\n```\nraw\n```\n")
+
+    def test_a_menu_of_links_is_left_out_with_its_title(self):
+        def menu(words):
+            return "<ul>" + "".join(f'<li> <a href="/{n}">{w}</a> </li>' for n, w in enumerate(words)) + "</ul>"
+        notes = []
+        page = f"<h3>Setup</h3>{menu('git config help bugreport'.split())}<h3>Basic</h3><p>Before.</p>{menu('add status diff commit'.split())}<h1>git-rebase</h1><p>Reapply commits.</p>"
+        self.assertEqual(convert.from_html(page, notes=notes), "### Basic\n\nBefore.\n\n# git-rebase\n\nReapply commits.")
+        self.assertEqual(notes, ["menus of links, left out: 2"])
+        for kept in (menu("git config help".split()), menu(["Prefer reset over checkout here", "Never rewrite what others have already", "Keep the reflog for a while", "Stash before you pull from others"]),
+                     "<ul><li><a>add</a>: puts a file into the index</li><li><a>log</a></li><li><a>mv</a></li><li><a>diff</a></li></ul>"):
+            self.assertIn("- ", convert.from_html(kept), kept)
+
+
 class Endings(ForgeCase):
     """Common endings that the forge did not know, or took for something else (TRDD-AG1JTAC6)."""
 

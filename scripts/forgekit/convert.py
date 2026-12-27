@@ -23,8 +23,10 @@ from pathlib import Path
 from xml.etree import ElementTree
 from xml.parsers import expat
 
+from . import pages as pages_of_pdf
 from . import rtf
 from .core import write_text
+from .pages import drawn, layout, put_back
 from .rtf import unicode_rtf
 
 ASCIIDOC = {".adoc", ".asciidoc", ".asc"}
@@ -80,7 +82,7 @@ def fingerprint(path, lang, ocr):
     path = Path(path)
     said = "\0".join([path.name, lang, str(ocr), *filter(shutil.which, TOOLS), str(office()), str(calibre())])
     digest = hashlib.sha256(said.encode("utf-8", "surrogateescape"))
-    for part in (Path(__file__), Path(rtf.__file__), path):
+    for part in (Path(__file__), Path(rtf.__file__), Path(pages_of_pdf.__file__), path):
         digest.update(part.read_bytes())
     return digest.hexdigest()[:32]
 
@@ -95,6 +97,7 @@ class Markdown(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.out = [[]]  # the last list collects what stands inside a table cell or a code block
         self.dropped, self.pre, self.lists, self.tables, self.marked, self.raised, self.title = [], [], [], [], False, False, False
+        self.links, self.linked, self.begun, self.menus = 0, 0, [], 0
 
     def say(self, text):
         self.out[-1].append(text)
@@ -106,6 +109,18 @@ class Markdown(HTMLParser):
             self.say(" ")
         elif not self.marked:
             self.say("\n" + "  " * len(self.lists) if self.lists else "\n\n")
+
+    def end_list(self):
+        """Take a menu out again, with its title: a list of nothing but links of a few words. What it leads to is not here."""
+        at, place, items, linked = self.begun.pop()
+        whole = "".join(self.out[at][place:]) if at == len(self.out) - 1 else ""
+        said = re.sub(r"(?m)^\s*(?:-|\d+\.) ", "", whole)
+        if items > 3 and said.strip() and len("".join(said.split())) == self.linked - linked and len(said.split()) < 4 * items:
+            del self.out[at][place:]
+            self.menus += 1
+            before = re.search(r"\n#{1,6} [^\n]*\s*$", "\n" + "".join(self.out[at]))
+            if before:
+                self.out[at][:] = [("\n" + "".join(self.out[at]))[1:before.start() + 1]]
 
     def end_pre(self):
         self.pre.pop()
@@ -158,11 +173,16 @@ class Markdown(HTMLParser):
         elif self.pre:
             if tag == "br" or tag in self.BLOCK | {"li", "tr"} and not "".join(self.out[-1]).endswith(("\n", "\0")) and self.out[-1]:
                 self.say("\n")
+        elif tag == "a":
+            self.links += 1
         elif tag in ("ul", "ol"):
+            self.begun.append([len(self.out) - 1, len(self.out[-1]), 0, self.linked])
             self.block()
             start = given.get("start", "")
             self.lists = [*self.lists, (int(start) if start.isdigit() else 1) if tag == "ol" else 0]
         elif tag == "li":
+            if self.begun:
+                self.begun[-1][2] += 1
             number = self.lists[-1] if self.lists else 0
             self.say("\n" + "  " * (len(self.lists) - 1) + (f"{number}. " if number else "- "))
             self.marked = True
@@ -203,8 +223,12 @@ class Markdown(HTMLParser):
         elif self.pre:
             if heading:
                 self.say("\n")
+        elif tag == "a":
+            self.links = max(0, self.links - 1)
         elif tag in ("ul", "ol") and self.lists:
             self.lists = self.lists[:-1]
+            if self.begun:
+                self.end_list()
             self.block()
         elif tag == "table" and self.tables:
             self.end_row()
@@ -221,6 +245,7 @@ class Markdown(HTMLParser):
             if self.raised and re.match(r"\s*[\d+\u2212-]", text):
                 self.out[-1].append("^")  # 10 to the power of 6 is not 106
             self.raised = False
+            self.linked += len("".join(text.split())) * bool(self.links)
             self.out[-1].append(text)
             self.marked = self.marked and not text.strip()
 
@@ -250,7 +275,7 @@ def mark_unclosed(text):
     return "".join(out) + text[at:]
 
 
-def from_html(text, drop=Markdown.DROP):
+def from_html(text, drop=Markdown.DROP, notes=None):
     text = mark_unclosed(re.sub(r"(?i)</(script|style)\s[^<>]*>", r"</\1>", text))  # Python 3.9 takes `</script language>` for script, and the page with it
     while True:
         parser = Markdown()
@@ -263,6 +288,8 @@ def from_html(text, drop=Markdown.DROP):
         if not open_ones and len(out.strip()) <= 200 and len(text) >= 2000:
             open_ones = drop - {"script", "style"}
         if not open_ones:
+            if parser.menus and notes is not None:
+                notes.append(f"menus of links, left out: {parser.menus}")
             return re.sub(r"\n{3,}", "\n\n", re.sub(r"(?<![ \t])[ \t]+\n", "\n", out)).strip()  # from the start of a run only, or a long one is searched from each of its signs
         drop = drop - open_ones
 
@@ -1146,7 +1173,7 @@ def drop_outer_lines(pages, titles, removed, first=True):
         return set(filled[:2] + filled[-2:])
 
     def key(line):
-        said = re.sub(r"\d+|\b[ivxlcIVXLC]+\b", "#", line.strip())
+        said = re.sub(r"\d+|\b[ivxlcIVXLC]+\b", "#", line.strip().replace("#", "\u266f"))  # a # of the page itself, as in code, is no number
         if titles:
             return said.lower()
         # A scan spaces the same word in many ways. Capitals count: they tell a header from the last word of a sentence.
@@ -1189,14 +1216,11 @@ def drop_outer_lines(pages, titles, removed, first=True):
         out.append("\n".join(row for i, row in enumerate(lines) if i not in gone))
     return out
 
-def bookmarks(path):
+def bookmarks(xml):
     """The outline stored in the PDF: exact titles, levels and pages. Empty when there is none."""
-    if not shutil.which("pdftohtml"):
-        return []
-    r = run(["pdftohtml", "-xml", "-i", "-q", "-stdout", str(path)], 600)
-    start = r.stdout.find("<outline>")
+    start = xml.find("<outline>")
     found, level = [], 0
-    for m in re.finditer(r'<outline>|</outline>|<item page="(\d+)">(.*?)</item>', r.stdout[start:] if start >= 0 else "", re.S):
+    for m in re.finditer(r'<outline>|</outline>|<item page="(\d+)">(.*?)</item>', xml[start:] if start >= 0 else "", re.S):
         if m.group(1):
             found.append((int(m.group(1)), min(level, 6), " ".join(html.unescape(re.sub(r"<[^>]+>", "", m.group(2))).split())))
         else:
@@ -1405,11 +1429,14 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
     pages = [plain(p) for p in pages]
     titles, lost, removed = {}, [], Counter()
     try:
-        outline = bookmarks(path)
-    except (OSError, subprocess.SubprocessError):  # headings are worth less than the text
-        outline = []
-        flags.append(Passing("the outline could not be read in time"))
-    for page, level, title in outline:
+        xml = drawn(path)
+    except (OSError, subprocess.SubprocessError):  # headings and layout are worth less than the text
+        xml, blocks = "", []
+        flags.append(Passing("the outline, code and tables could not be read in time"))
+    else:
+        pages, blocks, said = layout(xml, pages)
+        flags += said
+    for page, level, title in bookmarks(xml):
         titles.setdefault(page, []).append((level, title))
     if titles:
         pages = [place_bookmarks(p, titles.get(n, []), lost) for n, p in enumerate(pages, 1)]
@@ -1422,7 +1449,7 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
         flags.append(f"{len(lost)} of {sum(map(len, titles.values()))} outline titles not found in the text, placed by page")
     if removed:
         flags.append(f"{sum(removed.values())} header or footer lines removed, for example " + "; ".join(f"\"{k}\" x{n}" for k, n in removed.most_common(4)))
-    return "\f".join(pages), flags
+    return "\f".join(put_back(p, blocks) for p in pages), flags
 
 
 # ---------------------------------------------------------------- reStructuredText
@@ -1547,8 +1574,29 @@ def marked_up(text, opens, title):
     return "\n".join(out)
 
 
+UNDERLINED = "=-~^+"  # one sign for each level of a title
+
+
+def adoc_titles(text):
+    """Titles that are underlined, as in the manual of Git, in the form with signs before them. Below any other line a row of dashes opens a listing."""
+    lines, out, ends, i = text.split("\n"), [], "", 0
+    while i < len(lines):
+        line, below = lines[i].rstrip(), lines[i + 1].rstrip() if i + 1 < len(lines) else ""
+        if ends:
+            ends = "" if line == ends else ends
+        elif re.fullmatch(r"([=\-~^+])\1{2,}", below) and abs(len(line) - len(below)) < 2 and re.match(r"[\w`'\"(]", line) and (not i or not lines[i - 1].strip() or lines[i - 1].startswith("[")):
+            out.append("=" * (UNDERLINED.index(below[0]) + 1) + " " + line)
+            i += 2
+            continue
+        elif re.fullmatch(r"(-|\.|/|\+)\1{3,}", line):
+            ends = line
+        out.append(lines[i])
+        i += 1
+    return "\n".join(out)
+
+
 def adoc_headings(text):
-    lang = [""]
+    lang, text = [""], adoc_titles(text)
 
     def opens(line):
         source = re.match(r"\[source\s*,\s*([\w+-]+)", line)
@@ -1710,7 +1758,8 @@ def convert(path, lang="eng", ocr=True, cache=None):
     text, notes = decode(data)
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     if ext in HTML:
-        return from_html(text), notes
+        said = []
+        return from_html(text, notes=said), notes + said
     if ext == ".ipynb":
         text, more = from_ipynb(text)
         return text, notes + more
