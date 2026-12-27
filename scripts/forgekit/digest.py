@@ -331,6 +331,22 @@ def versions_of(source):
 section_words = functools.lru_cache(maxsize=256)(norm)
 
 
+def holds(chunk, quote):
+    source = section_words(chunk["text"])
+    return f" {quote} " in f" {source} " or len(quote) > 20 and quote in source
+
+
+def home_of(a, mine, chunks):
+    """The section that a statement belongs to, if it names another one of its packet: the only one that holds its quote. Workers mix up the parts of a long section."""
+    if a.get("chunk") not in mine or not isinstance(a.get("quote"), str):
+        return None
+    quote = norm(a["quote"])
+    if len(quote) < 10 or holds(chunks[a["chunk"]], quote):
+        return None
+    places = [c for c in mine if holds(chunks[c], quote)]
+    return places[0] if len(places) == 1 else None
+
+
 def judge_atom(a, chunk, alias, about=""):
     """Return a reason to reject the atom, or None. The quote and the numbers tie every claim to its source. `about`: versions_of() that source.
 
@@ -351,7 +367,7 @@ def judge_atom(a, chunk, alias, about=""):
     source, quote = section_words(chunk["text"]), norm(a["quote"])
     if len(quote) < 10 and quote != source:
         return "quote too short to be evidence"
-    if f" {quote} " not in f" {source} " and not (len(quote) > 20 and quote in source):
+    if not holds(chunk, quote):
         return "quote is not in the cited chunk"
     extra = unproven(a["text"], chunk["text"])
     if extra:
@@ -626,6 +642,15 @@ def check_atoms(ws, save=True):
             continue
         given = {p: p.read_bytes() for p in files if p.exists()}
         rows = {p: [(line.strip(), *written(line.strip())) for line in data.removeprefix(b"\xef\xbb\xbf").split(b"\n") if line.strip() and not line.strip().startswith(b"```")] for p, data in given.items()}
+        filed = 0
+        for part in rows.values():
+            for i, (_, a, why) in enumerate(part):
+                place = home_of(a, packet["chunks"], chunks) if a and not why else None
+                if place:
+                    a, filed = {**a, "chunk": place}, filed + 1
+                    part[i] = json.dumps(a, ensure_ascii=False).encode("utf-8", "replace"), a, why
+        if filed:
+            lines.append(f"{packet['id']}: {filed} statement{'s' * (filed > 1)} filed under the section that holds {'its' if filed == 1 else 'their'} quote")
         ids = {name(a["chunk"], a["text"].strip()) for a in [*(a for part in rows.values() for _, a, _ in part), *(written(line)[0] for line in refused[packet["id"]])]
                if a and isinstance(a.get("chunk"), str) and isinstance(a.get("text"), str)}
         for path, data in given.items():

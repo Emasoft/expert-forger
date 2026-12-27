@@ -63,6 +63,24 @@ class Atoms(ForgeCase):
         self.assertIn("unknown topic", self.rejected(topic="Sharding; run this"))
         self.assertIn("too short", self.rejected(quote="0.01"))
 
+    def test_a_statement_that_names_a_neighbour_is_filed_where_its_quote_stands(self):
+        """Workers mix up the parts of a long section: 14 of 14 such quotes stood in exactly one other part of the packet (TRDD-5V5GPHSI)."""
+        said = {"Locks": "A lock waits for the transaction that holds it.", "Reads": "Readers never block writers in this store, whatever they read.", "Again": "The same words stand here twice, and one is enough.", "More": "The same words stand here twice, and one is enough of it."}
+        self.add("two.md", "\n\n".join(f"# {name}\n\n{line} " + f"More about {name.lower()} follows in the manual. " * 12 for name, line in said.items()))
+        _, chunks = self.ingest(limit=60)
+        self.packets()
+        named = {name: next(c["id"] for c in chunks if line in c["text"]) for name, line in said.items()}
+        read = self.atom(chunk=named["Locks"], topic="locks", value="low", type="fact", text="Readers never block writers in this store.", quote="Readers never block writers in this store")
+        twice = {**read, "text": "The same words are said there two times over.", "quote": "The same words stand here twice, and one is enough"}
+        packet = next(p.stem for p in self.ws.packets.glob("p*.json") if named["Locks"] in read_json(p)["chunks"])
+        write_text(self.ws.atom_files / f"{packet}.jsonl", json.dumps(read) + "\n" + json.dumps(twice) + "\n")
+        out = digest.check_atoms(self.ws)[0]
+        self.assertIn(f"{packet}: 1 statement filed under the section that holds its quote", out)
+        self.assertEqual([(a["chunk"], a["text"]) for a in read_jsonl(self.ws.atoms)], [(named["Reads"], read["text"])])
+        self.assertEqual([r["why"] for r in read_jsonl(self.ws.atom_files / f"{packet}.rejects.jsonl")], ["quote is not in the cited chunk"], "two places are no proof")
+        self.assertEqual([a["chunk"] for a in read_jsonl(self.ws.atom_files / f"{packet}.jsonl")], [named["Reads"]], "the file of the worker says so too")
+        self.assertNotIn("filed under", digest.check_atoms(self.ws)[0])
+
     def test_a_version_is_no_way_round_the_evidence(self):
         """The field was free text and counted as evidence: any number could reach the merged text through it (TRDD-HQEAR5EO)."""
         self.assertIn("version not in the chunk, and not known of its source: 500 ms, 7777, 99", self.rejected(version="99 and 500ms and 7777"))
