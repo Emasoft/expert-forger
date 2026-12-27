@@ -1276,7 +1276,10 @@ class Exam(ExamCase):
             self.assertFalse(ok)
             self.assertIn("gain +100% on 2 questions (95% interval -35% to +100%): not decided", text)
             self.assertIn("NOT DECIDED: this lead can be chance", text)
-            self.assertIn("NOT DECIDED: these questions show neither", self.grade([True, True], [True, True])[0])
+            self.assertNotIn("LITTLE ROOM", text)
+            text = self.grade([True, True], [True, True])[0]
+            self.assertIn("NOT DECIDED: these questions show neither", text)
+            self.assertIn("LITTLE ROOM: without the plugin the model already passes 100% of these questions", text)
             self.assertIn("on 2 questions no gain can be shown", exam.check(self.ws)[0])
             self.put([{**self.qs[0], "id": f"q{i}", "question": f"Which setting, case {i}?"} for i in range(1, 9)])
             self.graded([True] * 8, [False] * 6 + [True] * 2)
@@ -1789,7 +1792,7 @@ class Outside(ForgeCase):
         told = (self.ws.root / "AUDIT.md").read_text()
         for part in ("# Audit: vacuum-helper", "knows the field", "examined from outside", "whether its rules rest on evidence", "Check did not run: check-overlap (licences)", "Never tried with the plugin loaded"):
             self.assertIn(part, told)
-        for part in ("Topic without knowledge", "Statements kept", "no valid passed exam", "Repeat the exam"):
+        for part in ("Topic without knowledge", "Statements kept", "Most statements come from: ", "no valid passed exam", "Repeat the exam"):
             self.assertNotIn(part, told)
         self.assertEqual(self.state(), self.before, "nothing is written into the plugin of somebody else")
 

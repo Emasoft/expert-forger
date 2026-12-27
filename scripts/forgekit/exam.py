@@ -815,6 +815,8 @@ def score(ws, result, expert="a", by=None, raw=None):
                 notes.append({"not decided": "NOT DECIDED: " + (f"this lead can be chance; if it is real, it takes about {more} questions to show it" if more else "these questions show neither a gain nor that there is none"),
                               "no gain shown": f"NO GAIN: if the plugin adds anything on these questions, it is less than {WORTH:.0%}",
                               "harm shown": "HARM: on these questions the model does better without this plugin"}[said])
+                if base >= PASS_ALL:
+                    notes.append(f"LITTLE ROOM: without the plugin the model already passes {base:.0%} of these questions. More questions of this kind show nothing; ask what it gets wrong, such as new versions and rare limits, or forge an expert on something that it knows less well")
             elif not first and gain < 0:
                 ok = False
                 notes.append("HARM: on the field questions the model does better without this plugin" if said == "harm shown"

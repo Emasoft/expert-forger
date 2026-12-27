@@ -356,6 +356,10 @@ def audit(ws, plugin):
     firm, sure = firm_ids(ws), Counter()
     sure.update(a["topic"] for a in atoms if a["id"] in firm)
     out += [f"| {t['title']} | {t['priority']} | {count[t['topic']] or 'NONE'} | {sure[t['topic']]} |" for t in topics]
+    origin, titles = {c["id"]: c["sid"] for c in chunks}, {r["sid"]: r.get("title") or r["sid"] for r in src}
+    most = Counter(origin.get(a["chunk"]) for a in atoms).most_common(3)
+    if most:
+        out += ["", "Most statements come from: " + ", ".join(f"{told(titles.get(sid, 'a source that is gone'))} {n / len(atoms):.0%}" for sid, n in most) + "."]
     why, pairs = settled_across(ws), across(ws, list(left.values()))
     if pairs:
         out += ["", "Settings with different values in several topics, and why both can stand, as the forger judged:", "", *(f"- `{name}` ({', '.join(told)}): {why.get(one, 'NOT JUDGED')}" for one, name, told in pairs)]
