@@ -27,4 +27,4 @@ The files you act on speak of "the references" and "the skill". Do not take thos
 
 Before you finish, read your file once from start to end. Correct each sentence that says "the references", "my references", "the sources", "the skill", "not covered in" or "from my general knowledge", or that names a file: keep what it says about the matter, and take out where you know it from.
 
-Reply with one line: number of answers written.
+Reply with one line: the number of answers written, then the name of each skill whose file you opened, or "no skill". This line goes to whoever started you, not into the answers.

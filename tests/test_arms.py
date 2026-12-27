@@ -61,6 +61,7 @@ class Arms(test_output.ExamCase):
         files = re.findall(r"(?m)^File: (.+)$", listed)
         self.assertEqual(sorted(files), sorted(str(p) for p in (expert / "plugin/skills").glob("*/SKILL.md")))
         self.assertIn("## tune-vacuum\nFile: ", listed)
+        self.assertLess(listed.index("Before you answer, open with Read"), listed.index("## tune-vacuum"))
         self.assertIn(frontmatter((self.out / "skills/tune-vacuum/SKILL.md").read_text())[0]["description"], listed)
         self.assertEqual(test_guard.Case.call(None, "Read", agent="expert-forger:forge-examinee", cwd=self.tmp, file_path=files[0]), "")
         for agent in (self.out / "agents").glob("*.md"):

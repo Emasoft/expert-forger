@@ -982,7 +982,7 @@ def sheet(ws, harmless=None):
     plugin = expert / "plugin"
     agents, skills = sorted(p.name for p in plugin.glob("agents/*.md")), skill_list(plugin)
     if skills:  # an examinee can read files and not list a folder: one that got only the path of the folder answered without a single skill
-        write_text(expert / "skills.md", skills)
+        write_text(expert / "skills.md", "# Skills of this agent\n\nBefore you answer, open with Read the file of every skill whose description covers a question of the sheet, and then what it names for that question. An answer without them is not an answer of this agent.\n\n" + skills)
     act = ", ".join([f"\"Act as: {plugin / 'agents' / (agents[0] if len(agents) == 1 else '<the agent that covers the tasks>')}\""] * bool(agents) + [f"\"Skills: {expert / 'skills.md'}\""] * bool(skills))
     return "\n".join([f"{ws.exam / 'sheet.md'}: {len(load(ws))} questions without answers",
                       "Each examinee has a folder of its own that holds no key. Start each with its line and nothing else:",
