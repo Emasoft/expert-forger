@@ -111,11 +111,11 @@ class Markdown(HTMLParser):
             self.say("\n" + "  " * len(self.lists) if self.lists else "\n\n")
 
     def end_list(self):
-        """Take a menu out again, with its title: a list of nothing but links of a few words. What it leads to is not here."""
+        """Take a menu out again, with its title: a list of nothing but links of a few words. What it leads to is not here. Beside one, two links are one too."""
         at, place, items, linked = self.begun.pop()
         whole = "".join(self.out[at][place:]) if at == len(self.out) - 1 else ""
         said = re.sub(r"(?m)^\s*(?:-|\d+\.) ", "", whole)
-        if items > 3 and said.strip() and len("".join(said.split())) == self.linked - linked and len(said.split()) < 4 * items:
+        if items > (1 if self.menus else 3) and said.strip() and len("".join(said.split())) == self.linked - linked and len(said.split()) < 4 * items:
             del self.out[at][place:]
             self.menus += 1
             before = re.search(r"\n#{1,6} [^\n]*\s*$", "\n" + "".join(self.out[at]))

@@ -243,9 +243,9 @@ class Manuals(unittest.TestCase):
         def menu(words):
             return "<ul>" + "".join(f'<li> <a href="/{n}">{w}</a> </li>' for n, w in enumerate(words)) + "</ul>"
         notes = []
-        page = f"<h3>Setup</h3>{menu('git config help bugreport'.split())}<h3>Basic</h3><p>Before.</p>{menu('add status diff commit'.split())}<h1>git-rebase</h1><p>Reapply commits.</p>"
+        page = f"<h3>Setup</h3>{menu('git config help bugreport'.split())}<h3>Projects</h3>{menu(['init', 'clone'])}<h3>Basic</h3><p>Before.</p>{menu('add status diff commit'.split())}<h1>git-rebase</h1><p>Reapply commits.</p>"
         self.assertEqual(convert.from_html(page, notes=notes), "### Basic\n\nBefore.\n\n# git-rebase\n\nReapply commits.")
-        self.assertEqual(notes, ["menus of links, left out: 2"])
+        self.assertEqual(notes, ["menus of links, left out: 3"])
         for kept in (menu("git config help".split()), menu(["Prefer reset over checkout here", "Never rewrite what others have already", "Keep the reflog for a while", "Stash before you pull from others"]),
                      "<ul><li><a>add</a>: puts a file into the index</li><li><a>log</a></li><li><a>mv</a></li><li><a>diff</a></li></ul>"):
             self.assertIn("- ", convert.from_html(kept), kept)
