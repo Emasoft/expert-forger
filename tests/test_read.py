@@ -117,6 +117,14 @@ class Drawn(ForgeCase):
     def test_what_is_said_twice_for_old_programs_is_read_once(self):
         self.assertEqual(self.slide(f"<mc:AlternateContent><mc:Choice>{shape(para('New form'))}</mc:Choice><mc:Fallback>{shape(para('New form'))}</mc:Fallback></mc:AlternateContent>")[0], "## Slide 1\n\nNew form")
 
+    def test_steps_of_a_slide_keep_their_numbers(self):
+        def step(text, level=0, kind="arabicPeriod", more=""):
+            return para(text, props=f'<a:pPr lvl="{level}"><a:buAutoNum type="{kind}"{more}/></a:pPr>')
+
+        text = self.slide(shape(step("Measure") + step("Change one value") + para("the old one", props='<a:pPr lvl="1"/>') + step("in a copy", 1, "alphaLcParenR") + step("on the server", 1, "alphaLcParenR") + step("Measure again")
+                                + para("Never") + step("Anew") + step("Fifth", more=' startAt="5"')) + shape(step("Other box", kind="romanUcPeriod") + step("Second", kind="arabicParenBoth")))[0]
+        self.assertEqual(text, "## Slide 1\n\n1. Measure\n2. Change one value\n  - the old one\n  a) in a copy\n  b) on the server\n3. Measure again\nNever\n1. Anew\n2. Fifth\n\nI. Other box\n(2) Second")
+
     def test_the_author_describes_a_picture(self):
         for said, want in (("Plan of the vacuum process", "[image: Plan of the vacuum process]"), ("K:\\my projects\\cow\\pict.png", ""), ("logo", ""), ("A close up of a map&#10;&#10;Description automatically generated", "[image: A close up of a map]")):
             text = self.slide(shape(para("Text")) + f'<p:pic><p:nvPicPr><p:cNvPr id="1" descr="{said}"/></p:nvPicPr></p:pic>')[0]
@@ -222,6 +230,52 @@ class Small(ForgeCase):
                 else:
                     with self.assertRaisesRegex(convert.Unreadable, "LibreOffice"):
                         convert.convert(self.tmp / "a.doc")
+
+
+class Known(ForgeCase):
+    """One document with known content, written in 42 formats: what did not come back (TRDD-AG1JTAC6)."""
+    TOC = '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap>{}</navMap></ncx>'
+
+    def book(self, page, points):
+        """An epub of one chapter, as Calibre makes it from the old format of the Kindle: its titles are larger letters."""
+        toc = "".join(f'<navPoint><navLabel><text>{name}</text></navLabel><content src="{src}"/>{"".join(inner)}</navPoint>' for name, src, *inner in points)
+        make_zip(self.tmp / "a.epub", {
+            "META-INF/container.xml": '<container><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>', "one.html": f'<html><body class="x">{page}</body></html>', "toc.ncx": self.TOC.format(toc),
+            "content.opf": '<package><manifest><item id="a" href="one.html" media-type="application/xhtml+xml"/><item id="n" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest><spine toc="n"><itemref idref="a"/></spine></package>'})
+        return convert.convert(self.tmp / "a.epub")[0]
+
+    def test_a_book_without_titles_gets_those_of_its_contents(self):
+        """Nine books of nine had no title at all, and each was one long section."""
+        page = '<p> </p><p id="f1"><span><b>Tuning</b></span></p><p>Text.</p><p><a id="f2"></a><b>CHAPTER I</b></p><p>Costs &amp; <i>rows</i></p><p>More.</p><div id="f3"><p>No title here.</p></div>'
+        points = [("Tuning", "one.html"), ("Chapter I. Costs &amp; rows", "one.html#f2", '<navPoint><navLabel><text>Left out</text></navLabel><content src="one.html#f3"/></navPoint>'), ("Gone", "one.html#f9")]
+        self.assertEqual(self.book(page, points), "# Tuning\n\nText.\n\n# Chapter I. Costs & rows\n\nMore.\n\n## Left out\n\nNo title here.")
+        self.assertEqual(self.book("<h2>Own</h2><p>Text.</p><p id='f1'>Tuning</p>", [("Tuning", "one.html#f1")]), "## Own\n\nText.\n\nTuning", "a book with titles keeps its own")
+        self.assertEqual(self.book("<p> </p>Text", [("Cover", "one.html")]), "Text", "a title alone would hide that a page has no text")
+        self.assertEqual(self.book("<p>Text.</p>", [("Part I", "one.html"), ("Text.", "one.html")]), "# Part I\n\n# Text.")
+
+    def test_lines_in_typewriter_letters_are_a_listing(self):
+        for page, want in (("<p><tt>def a():</tt><br/><span><tt>    </tt></span><tt><b>return</b></tt><tt>\n</tt><tt>1</tt></p>", "```\ndef a():\n    return 1\n```"),
+                           ("<p><code>if x:<br>\n&nbsp;&nbsp;y()</code></p>", "```\nif x:\n  y()\n```"),
+                           ("<p>Use <code>a</code><br>or <code>b</code></p>", "Use `a`\nor `b`"), ("<p><code>one line</code></p>", "`one line`")):
+            self.assertEqual(convert.from_html(page), want, page)
+
+    def test_a_fictionbook_keeps_tables_code_notes_and_depth(self):
+        """Its tables were lost without a word."""
+        write_text(self.tmp / "a.fb2", """<?xml version="1.0"?><FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink"><description><title-info><book-title>B</book-title></title-info></description>
+<body><title><p>Tuning</p><p>the store</p></title><section><title><p>Values</p></title><p>In 2010<a l:href="#n1" type="note">1</a> it was 10<sup>6</sup> &lt; x.</p><table><tr><th>Name</th><th>Limit</th></tr><tr><td>cache</td><td>a|b</td></tr></table>
+<p><code>def a():</code></p><p><code>    return 1</code></p><subtitle>* * *</subtitle><section><title><p>Deeper</p></title><p>Use <code>cache</code>.</p><poem><stanza><v>One</v><v>Two</v></stanza></poem></section></section></body>
+<body name="notes"><section id="n1"><title><p>1</p></title><p>By hand.</p></section></body><binary id="x">AAAA</binary></FictionBook>""")
+        self.assertEqual(convert.convert(self.tmp / "a.fb2")[0], "# Tuning the store\n\n## Values\n\nIn 2010[^n1] it was 10^6 < x.\n\n| Name | Limit |\n| cache | a\\|b |\n\n```\ndef a():\n    return 1\n```\n\n### Deeper\n\nUse `cache`.\n\nOne\n\nTwo\n\n[^n1]: By hand.")
+        write_text(self.tmp / "a.fb2", "<FictionBook><body><p>open")
+        with self.assertRaisesRegex(convert.Unreadable, "damaged XML"):
+            convert.convert(self.tmp / "a.fb2")
+
+    @unittest.skipUnless(shutil.which("pandoc"), "needs pandoc")
+    def test_what_pandoc_adds_or_misses(self):
+        write_text(self.tmp / "a.mediawiki", "== Tuning ==\nText.\n")
+        self.assertEqual(convert.convert(self.tmp / "a.mediawiki")[0].strip(), "## Tuning\n\nText.")
+        write_text(self.tmp / "a.textile", "h1. Tuning\n\nbc(python). def a():\n    return 1\n\nEnd.\n")
+        self.assertIn("def a():\n        return 1\n", convert.convert(self.tmp / "a.textile")[0])
 
 
 class PageEdges(unittest.TestCase):

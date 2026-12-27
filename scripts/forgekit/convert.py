@@ -36,14 +36,14 @@ CODE = {".py": "python", ".sh": "bash", ".bash": "bash", ".zsh": "bash", ".js": 
         ".h": "c", ".cpp": "cpp", ".cs": "csharp", ".rb": "ruby", ".php": "php", ".sql": "sql", ".r": "r", ".lua": "lua",
         ".yaml": "yaml", ".yml": "yaml", ".toml": "toml", ".json": "json", ".xml": "xml", ".css": "css", ".ini": "ini",
         ".cfg": "ini", ".csv": "csv", ".tsv": "tsv", ".tf": "hcl", ".graphql": "graphql", ".proto": "proto", ".ps1": "powershell"}
-PANDOC = {".odt": "odt", ".rtf": "rtf", ".fb2": "fb2", ".textile": "textile", ".mediawiki": "mediawiki"}
+PANDOC = {".odt": "odt", ".rtf": "rtf", ".textile": "textile", ".mediawiki": "mediawiki"}
 HTML = {".html", ".htm", ".xhtml"}
 OFFICE = {end: kind for kind, ends in (("docx", ".docx .docm .dotx .dotm"), ("pptx", ".pptx .pptm .ppsx .ppsm .potx .potm"), ("xlsx", ".xlsx .xlsm .xltx .xltm")) for end in ends.split()}
 # What another program turns them into. Not .key: Keynote shares it with private keys. Not .dot: it is a graph more often than a template of Word.
 OLD_OFFICE = {".doc": "docx", ".ppt": "pptx", ".pps": "pptx", ".xls": "xlsx", ".odp": "pptx", ".ods": "xlsx", ".pages": "docx", ".numbers": "xlsx", ".wps": "docx", ".wpd": "docx"}
 EBOOKS = {".mobi", ".azw3", ".azw", ".prc", ".chm", ".lit"}  # Calibre turns them into epub
 MAILS = {".mht", ".mhtml", ".eml"}  # a saved page, or a letter
-DOCUMENTS = TEXT - {""} | HTML | MAILS | set(PANDOC) | set(OFFICE) | set(OLD_OFFICE) | EBOOKS | {".pdf", ".epub", ".ipynb", ".srt", ".vtt"}  # what people write to be read
+DOCUMENTS = TEXT - {""} | HTML | MAILS | set(PANDOC) | set(OFFICE) | set(OLD_OFFICE) | EBOOKS | {".pdf", ".epub", ".fb2", ".ipynb", ".srt", ".vtt"}  # what people write to be read
 READABLE = DOCUMENTS | TEXT | set(CODE)
 SHIPPED_TEXT = TEXT - {""} | HTML | set(CODE) | {".jsonl", ".ipynb", ".srt", ".vtt", ".svg", ".cjs", ".mts", ".conf", ".env"}  # in a plugin these are text, whatever bytes they hold
 SEARCHED = 20_000_000  # bytes of one file in a plugin; the patterns for secrets took 0.2 seconds for a million
@@ -275,8 +275,23 @@ def mark_unclosed(text):
     return "".join(out) + text[at:]
 
 
+PARAGRAPH = re.compile(r"(?is)<(p|div)\b[^<>]*>((?:(?!</?(?:p|div|pre|table|[uod]l|h[1-6])\b).)*)</\1>")  # with no other block in it
+
+
+def typed(m):
+    """A paragraph that is nothing but lines in typewriter letters is a listing. As a paragraph it would lose the spaces before its lines."""
+    text = m[2]
+    if not re.search(r"(?i)<br\b", text) or html.unescape(re.sub(r"(?is)<(tt|code|kbd|samp)\b[^<>]*>.*?</\1>|<[^<>]*>", "", text)).strip():
+        return m[0]
+    text = re.sub(r"(?i)(<br\b[^<>]*>)[ \t]*\r?\n[ \t]*", r"\1", text)
+    text = re.sub(r"\u00a0|&nbsp;|&#160;|[ \t]*[\r\n]+[ \t]*", " ", text)
+    return f"<pre>{text}</pre>"
+
+
 def from_html(text, drop=Markdown.DROP, notes=None):
     text = mark_unclosed(re.sub(r"(?i)</(script|style)\s[^<>]*>", r"</\1>", text))  # Python 3.9 takes `</script language>` for script, and the page with it
+    if re.search(r"(?i)<(?:tt|code|kbd|samp)\b", text) and re.search(r"(?i)<br\b", text):
+        text = PARAGRAPH.sub(typed, text)
     while True:
         parser = Markdown()
         parser.DROP = drop
@@ -340,6 +355,50 @@ def local(tag):
 FONT_ONLY = {"http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC"}
 
 
+def contents_of(node, depth=1):
+    """(address, depth, title) of each entry in the table of contents of a book."""
+    for e in node:
+        if local(e.tag) == "navMap":
+            yield from contents_of(e, depth)
+        elif local(e.tag) == "navPoint":
+            name = " ".join((getattr(child(e, "navLabel", "text"), "text", None) or "").split())
+            if name:
+                yield value(child(e, "content"), "src"), depth, name
+            yield from contents_of(e, depth + 1)
+
+
+def titled(text, entries):
+    """A chapter with the titles that the table of contents names for it: (place in it, depth, title). Books in the old format of the Kindle only show them in larger letters."""
+    def bare(words):
+        return re.sub(r"[\W_]+", "", html.unescape(re.sub(r"<[^<>]*>", "", words))).casefold()
+
+    if re.search(r"(?i)<h[1-6]\b", text):
+        return text
+    body = re.search(r"(?i)<body\b[^<>]*>", text)
+    places = []
+    for place, depth, name in entries:
+        at = re.search(rf"<[^<>]*\s(?:id|name)=[\"']{re.escape(place)}[\"'][^<>]*>", text) if place else None
+        start = at.start() if at else body.end() if body else 0
+        around = re.search(r"(?i)<(?:p|div)\b[^<>]*>(?:\s|<(?!/?(?:p|div)\b)[^<>]*>)*\Z", text[max(0, start - 1000):start]) if at else None
+        if at or not place:
+            places.append((start - len(around[0]) if around else start, depth, name))
+    out, done = [], 0
+    for start, depth, name in sorted(places, key=lambda p: p[0]):  # entries for one place stay in their order
+        left, found = bare(name), []
+        for m in PARAGRAPH.finditer(text, max(start, done)):
+            said = bare(m[2])
+            if said:
+                found.append(m)
+                left = left[len(said):] if left.startswith(said) else None
+                if not left:
+                    break
+        if found:  # a title over several lines is one; where the text does not say it, it goes before the text
+            whole = left == ""
+            out += [text[done:found[0].start()], f"<h{min(depth, 6)}>{html.escape(name)}</h{min(depth, 6)}>"]
+            done = found[-1].end() if whole else found[0].start()
+    return "".join(out) + text[done:]
+
+
 def from_epub(path):
     """(text, notes). Chapters in reading order (the spine), not in file-name order, and each once. What cannot be read is named."""
     with open_zip(path) as z:
@@ -370,7 +429,11 @@ def from_epub(path):
                     locked.add(entry("", parts["CipherReference"].get("URI", "")))
         package = xml_root(z.read(index))
         items = {e.get("id"): e for e in package.iter() if local(e.tag) == "item"}
-        texts, notes, missing, shut, seen = [], [], [], 0, set()
+        texts, notes, missing, shut, seen, titles = [], [], [], 0, set(), {}
+        guide = entry(posixpath.dirname(index), next((e.get("href", "") for e in items.values() if e.get("media-type") == "application/x-dtbncx+xml"), ""))
+        if guide and guide not in locked and not any(re.search(rb"(?i)<h[1-6]\b", z.read(n)) for n in names.values() if n.lower().endswith((".html", ".xhtml", ".htm", ".xml"))):
+            for address, depth, name in contents_of(xml_root(z.read(guide))):
+                titles.setdefault(entry(posixpath.dirname(guide), address), []).append((urllib.parse.unquote(address.partition("#")[2]), depth, name))
 
         def picture(item):
             return item.get("media-type", "").startswith("image/") and item.get("media-type") != "image/svg+xml"  # a drawing holds its words as text
@@ -398,7 +461,7 @@ def from_epub(path):
                         text, said = decode(z.read(name))
                     except Unreadable as e:  # one chapter must not cost the book
                         text, said = "", [str(e)]
-                    texts.append(from_html(text, {"script", "style"}) if item.get("media-type") == "image/svg+xml" else from_html(text, Markdown.DROP - {"aside"}))  # in a book a sidebar is a box of text
+                    texts.append(from_html(text, {"script", "style"}) if item.get("media-type") == "image/svg+xml" else from_html(titled(text, titles.get(name, ())), Markdown.DROP - {"aside"}))  # in a book a sidebar is a box of text
                     notes += [f"{posixpath.basename(name)}: {note}" for note in said]
     empty = sum(not re.sub(r"(?s)<!--(?:(?!<!--).)*?-->", "", t).strip() for t in texts)
     if missing:
@@ -410,6 +473,34 @@ def from_epub(path):
     if empty == len(texts):
         raise Unreadable("DRM-protected epub" if shut else "; ".join(notes) or "the epub lists no chapters")
     return "\n\n".join(t for t in texts if t), notes
+
+
+def from_fb2(path):
+    """(text, notes) of a FictionBook, by way of HTML. The depth of a section is the level of its title."""
+    named = {"p": "p", "v": "p", "text-author": "p", "date": "p", "cite": "blockquote", "epigraph": "blockquote", "annotation": "blockquote", "poem": "div", "stanza": "div",
+             "table": "table", "tr": "tr", "td": "td", "th": "th", "code": "code", "sup": "sup"}
+
+    def page(node, depth):
+        tag, address = local(node.tag), value(node, "href")
+        inside = html.escape(node.text or "") + "".join(page(e, depth + (tag == "section")) + html.escape(e.tail or "") for e in node)
+        if tag == "title":
+            words = " ".join(filter(None, (" ".join("".join(p.itertext()).split()) for p in node if local(p.tag) == "p")))
+            return f"<h{min(depth, 6)}>{html.escape(words)}</h{min(depth, 6)}>" if words else ""
+        if tag == "subtitle":  # also used for a row of stars
+            return f"<h{min(depth + 1, 6)}>{inside}</h{min(depth + 1, 6)}>" if re.search(r"\w", "".join(node.itertext())) else ""
+        if tag == "a" and value(node, "type") == "note" and address:
+            return f"[^{html.escape(address.lstrip('#'))}]"  # a bare number would become part of the word before it
+        return f"<{named[tag]}>{inside}</{named[tag]}>" if tag in named else inside
+
+    out = []
+    for body in (e for e in xml_root(path.read_bytes()) if local(e.tag) == "body"):
+        if value(body, "name") in ("notes", "comments", "footnotes"):
+            out += [f"<p>[^{html.escape(value(note, 'id'))}]: " + html.escape(" ".join(" ".join(" ".join(e.itertext()) for e in note if local(e.tag) != "title").split())) + "</p>"
+                    for note in body.iter() if local(note.tag) == "section" and value(note, "id")]
+        else:
+            out.append(page(body, 1))
+    text = re.sub(r"(?:<p><code>[^<]*</code></p>\s*){2,}", lambda m: "<pre>" + "\n".join(re.findall(r"<code>([^<]*)</code>", m[0])) + "</pre>", "".join(out))
+    return from_html(text), []
 
 
 SOURCE_CODE = re.compile(r"(?i)source ?code|code ?block|^code$|preformatted|macro text|listing")
@@ -757,13 +848,26 @@ RUNNING = {"sldNum", "dt", "ftr", "hdr"}  # places of a slide for its number, th
 
 def slide_text(z, name, feet):
     """(title, text) of a slide or its notes: shapes in the order of the file, tables, diagrams, charts and what the author says of a picture. Footers are only counted."""
-    title, parts = [], links(z, name)
+    title, parts, counts = [], links(z, name), {}
+
+    def mark(props, depth):
+        """The number of a step, or the dash of a point below another one."""
+        kind = child(props, "buAutoNum")
+        for k in [k for k in counts if k > depth or k == depth and kind is None]:
+            del counts[k]
+        if kind is None:
+            return "- " if depth else ""
+        first, form = value(kind, "startAt"), value(kind, "type")
+        counts[depth] = counts.get(depth, int(first) - 1 if first.isdigit() else 0) + 1
+        said = counted(counts[depth], {"alphaLc": "lowerLetter", "alphaUc": "upperLetter", "romanLc": "lowerRoman", "romanUc": "upperRoman"}.get(re.sub(r"(?:Paren.*|Period|Plain)$", "", form), "decimal"))
+        return f"({said}) " if form.endswith("ParenBoth") else f"{said}) " if form.endswith("ParenR") else f"{said}. "
 
     def walk(node, out):
         for e in node:
             tag = local(e.tag)
             if tag == "sp":
                 kind, lines = value(child(e, "nvSpPr", "nvPr", "ph"), "type"), []
+                counts.clear()
                 walk(e, lines)
                 if kind in RUNNING:
                     feet.update(lines if kind in ("ftr", "hdr") else ())
@@ -773,8 +877,9 @@ def slide_text(z, name, feet):
                     out.append("\n".join(lines))
             elif tag == "p":
                 text, depth = drawn_text(e).strip(), value(child(e, "pPr"), "lvl")
+                depth = int(depth) if depth.isdigit() else 0
                 if text:
-                    out.append(f"{'  ' * int(depth)}- {text}" if depth.isdigit() and int(depth) else text)
+                    out.append("  " * depth + mark(child(e, "pPr"), depth) + text)
             elif tag == "tbl":
                 out.append(table_of([[one_line_of(cell) for cell in row if local(cell.tag) == "tc"] for row in e if local(row.tag) == "tr"]))
             elif tag == "pic":
@@ -888,7 +993,7 @@ def from_xlsx(path):
     return "\n\n".join(out), [f"hidden sheets, left out: {hidden}"] * bool(hidden)
 
 
-ZIPPED = {"epub": from_epub, "docx": from_docx, "pptx": from_pptx, "xlsx": from_xlsx}
+ZIPPED = {"epub": from_epub, "docx": from_docx, "pptx": from_pptx, "xlsx": from_xlsx, "fb2": from_fb2}
 
 
 def from_mail(data):
@@ -1741,11 +1846,15 @@ def convert(path, lang="eng", ocr=True, cache=None):
             if ext == ".rtf":  # pandoc knows no code pages
                 source = Path(tmp) / "a.rtf"
                 source.write_bytes(unicode_rtf(path.read_bytes()))
+            elif ext == ".textile":  # pandoc makes a paragraph of code whose language is named
+                source = Path(tmp) / "a.textile"
+                source.write_bytes(re.sub(rb"(?m)^bc\([^()\n]*\)(\.\.?) ", rb"bc\1 ", path.read_bytes()))
             r = run(["pandoc", "--sandbox", "-f", PANDOC[ext], "-t", "gfm", "--wrap=none", str(source)], 300)
         if r.returncode:
             raise Unreadable(f"pandoc: {r.stderr.strip().replace(str(source), path.name)[:160]}")
+        said = re.sub(r'(?m)^(#{1,6} )(?:<span id="[^"\n]*"></span>)+|^<span id="[^"\n]*"></span>\n\n', r"\1", r.stdout)  # a target of links is no part of a title
         # Each run of a font of one width is code of its own to pandoc: `VAC``UUM` is one word.
-        return CODE_CHAIN.sub(lambda m: f"`{m.group().replace('`', '')}`", r.stdout) if ext == ".rtf" else r.stdout, []
+        return CODE_CHAIN.sub(lambda m: f"`{m.group().replace('`', '')}`", said) if ext == ".rtf" else said, []
     if path.stat().st_size > MAX_TEXT:
         raise Unreadable(f"a text file over {MAX_TEXT // (1024 * 1024)} MB; split it into smaller files")
     data = path.read_bytes()
