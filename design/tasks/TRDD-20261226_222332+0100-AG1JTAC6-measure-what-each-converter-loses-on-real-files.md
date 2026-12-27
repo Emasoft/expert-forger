@@ -4,7 +4,7 @@ title: Measure what each converter loses on real files
 column: dev
 status: tasked
 created: 2026-12-26T22:23:32+0100
-updated: 2026-12-26T23:05:44+0100
+updated: 2026-12-27T05:20:42+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: audit
@@ -15,6 +15,7 @@ mandated-by: user
 approved: true
 approval-judge: main-agent@expert-forger
 approval-datetime: 2026-12-26T22:23:32+0100
+implementation-commits: [92f3795, d2776bf, 7e224c0, 29ee8d6, 7be9788, 89186a8, f3b480b, 7d1b842, 32d1983]
 ---
 
 # Measure what each converter loses on real files
@@ -27,10 +28,10 @@ The converters are covered by unit tests with small files made by the tests. How
 Real public files for each format that `convert.py` reads, fetched into `_corpus_dev/extract/`, never run. For each file a second program reads the same file, and the words are compared both ways: which words are lost, which are added, how many headings, tables, lists and code blocks come through. Where there is no second program, a document with known content is written in that format. LibreOffice and Calibre are missing on this Mac: they run from a temporary copy and are deleted afterwards. Each loss is looked at in the file. A fault becomes a test that fails first and a fix.
 
 ## Acceptance
-- [ ] Every ending in READABLE has been read from at least one real or generated file, and the result is in a table: files, words lost, words added, structure
-- [ ] Each loss above 1% of the words is explained by its cause or fixed with a test
-- [ ] ppt, xls, doc, mobi and azw3 were read from real files, and the README says what was tried
-- [ ] The measuring script is kept, so that the table can be made again
+- [x] Every ending in READABLE has been read from at least one real or generated file, and the result is in a table: files, words lost, words added, structure
+- [x] Each loss above 1% of the words is explained by its cause or fixed with a test
+- [x] ppt, xls, doc, mobi and azw3 were read from real files, and the README says what was tried
+- [x] The measuring script is kept, so that the table can be made again
 
 ## Approval log
 
@@ -57,3 +58,13 @@ Tables: only when it is safe. At least three rows on common lines, at least two 
 Check: for each file the count of words before and after must be the same, apart from the signs of Markdown.
 SPEC RTF (fault 2), module scripts/forgekit/rtf.py, standard library, Python 3.9.
 Interface: `unicode_rtf(data: bytes) -> bytes`: the same RTF in which every sign written as \'hh (also two in a row for one Chinese, Japanese or Korean sign) or as a raw byte above 127 is written as \uN? instead, decoded with the code page that holds there: the \fcharset or \cpg of the current font, else \ansicpg, else 1252 (\mac 10000, \pc 437, \pca 850). from pandoc's side the file is then unambiguous. The font table with its nested groups, \deff, \plain, group scope of \f, \uc skipping, \bin data, \* groups and Symbol fonts (charset 2, left as they are) must be followed. A byte that the code page does not know stays as it was. Surrogates for signs above FFFF. Never raise: on input that cannot be followed return the data unchanged.
+Final measurement on 7be9788, 2026-12-27: 1,092 public files in 38 endings; 1,024 read, 67 refused with a reason (33 damaged, 13 protected, 13 PDFs without any text, 8 others), 1 not done within 10 minutes. That one, a textbook of 3,252 pages, was read in a run of its own: 20 s of processor time of ours, 584 s by the clock, nearly all of it waiting for pdftohtml and OCR at a load of 250.
+Words lost against a second program: azw3 and mobi 0.02%, epub 0.03%, rst 0.04%, odt 0.05%, docx 0.11%, xls 0.11%, rtf 0.20% (2.86% before), org 0.24%, pptx 0.27%, asc 0.35%, tex 0.79%, mdx, srt, xlsx, wpd, wps 0; PDF 1.09%, where the second program glues words and formulas; html 2.27%, which is licence text, contents lists and menus, left out on purpose. doc, ppt, numbers, odp and ods: the second program also prints field codes, page headers, footers and dates in another form, so the figure says little; the files over 1% were looked at.
+What each cause was: glued line breaks, tables, diagrams, charts and text boxes of Office files; code pages of RTF; dates and percentages of every sheet that LibreOffice converts, which came as bare numbers; code and tables of a PDF; a whole PDF lost to one line with a single #; pages hidden by </script language>; first letters drawn as pictures; Cyrillic Word files garbled by textutil; underlined titles of AsciiDoc; menus of links; endings that were unknown (.asc, .docm, .ods, .pages, .chm and others); books in mobi, azw3 and fb2 listed as notes. Each has a test that failed before.
+In 86 PDFs no word of the text is lost through the new layout step, and 3,172 listings came out where none did. 19 of 123 tables are imperfect (a wrapped cell or a header in two rows).
+Left as they are, and why: the annotation of an fb2 book is the blurb of its publisher; text that only the master of a slide holds; headers and footers of documents; Keynote (.key is also the ending of private keys); code in a proportional font; most tables in papers of two columns; the title of a link in RTF (6 words in one file).
+The change of the titles of AsciiDoc and the menus of links stands in 29ee8d6, whose message speaks of PDFs only.
+Second look, 2026-12-27. Word counts do not show a lost structure, so one document with known content (titles, numbered steps with points below them, a table, code, 10 to the power of 6, letters of five scripts) was written in 42 formats and read back: scripts_dev/tools/extract_known.py. The first box had been ticked too early: this found faults that 1,092 real files had not shown.
+Faults found and fixed (f3b480b, 7d1b842, 32d1983), each with a test that failed before: (9) a book in the old Kindle format had no title at all, in nine real books of nine, so it was one long section; its table of contents now gives them (145 titles where the same book in azw3 has 148, 40 for 43, 63 for 67). (10) PDF: a raised number was read as part of the number before it, 10 to the power of 6 as 106, or stood on a line of its own; it now gets a ^ where the layout proves it; in 86 real files nothing else changed, and 23 of them got such signs. (11) The tables of an fb2 file were dropped by pandoc without a word; the format is read by our own reader now, which also keeps notes, code and depth. (12) Numbered points on a slide had no numbers; eight real files of 198 have such steps. (13) A paragraph of typewriter lines with <br> lost its indentation. (14) Link targets of odt and MediaWiki files stood in their titles. (15) Textile code with a named language became a paragraph.
+Not faults of the reader, checked one by one: the misnumbered steps of the .doc (LibreOffice itself shows 1, 1, 2 for the file it wrote), the table and the code of the PDF (its font writes 65536 as 655536 in the layout, so the exact match refuses it, and the code is in a proportional font), nested points of fb2, Textile and RTF (pandoc writes them as plain text). rst, adoc, org and tex keep their own marks for lists, tables and powers; only titles and code become Markdown.
+Left as it is: the titles of a Kindle book are all on one level when its contents list is flat; inline powers of formulas in papers that pdftotext tears apart (96 in one paper) are counted in the note and not marked.
