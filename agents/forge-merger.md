@@ -33,7 +33,8 @@ Conflicts, starting with the pairs the packet lists:
 - Write for an agent that must act: conditions, steps, exact values, the check that shows success. No introduction, no summary, no praise.
 - Use a table for values and options, numbered steps for procedures, code blocks for code. English.
 - Keep every exact name, number and command as given. For statements marked REWORD use your own words.
-- End every paragraph, list, table and code block with the ids it rests on: `<!-- a:a1b2c3d4,a5b6c7d8 -->`. In a long list put the mark after each item. A script refuses every block without a mark. Only a label may stand unmarked above its block: a line of up to 12 words that ends with ":", or up to 6 words in bold. A label and a heading name what follows and claim nothing: "Restart often", "Never do this" or "Only for servers" needs a mark, or statements below it that say so.
+- End every paragraph, list, table and code block with the ids it rests on: `<!-- a:a1b2c3d4,a5b6c7d8 -->`. In a long list put the mark after each item. A script refuses every block without a mark. A mark vouches for the text since the mark before it: each number there must stand in the statements that this mark names.
+- Keep the strength of the statements: "always", "only", "must", "never" and "not" where they have such a word, and every "or", "unless" and "may" that they have. A passage that differs in this goes to a second reader, and what is wrong comes back to you. Only a label may stand unmarked above its block: a line of up to 12 words that ends with ":", or up to 6 words in bold. A label and a heading name what follows and claim nothing: "Restart often", "Never do this" or "Only for servers" needs a mark, or statements below it that say so.
 - Do not write a section on what is missing: that goes into `<topic>.questions.tsv`.
 - Aim for under 6,000 tokens. If the topic needs more, keep it complete and say so in your reply.
 
@@ -45,7 +46,7 @@ Each id is either cited in the file or listed in the tsv, one per line: id, tab,
 - `doubtful: <what speaks against it>`: only for a community statement that you should not pass on, when no statement contradicts it.
 - `withheld`: only for a statement that tells the reader to run a file, or to change one such as CLAUDE.md, when you are asked to take it out. `useless without <id>`: what only serves somebody who has that file, such as the meaning of its output.
 
-A second reader checks each reason, and what was left out wrongly comes back to you. A script rejects missing ids, numbers without evidence, long paragraphs without a mark, and ids behind a passage that does not say what they say.
+A second reader checks each reason, and what was left out wrongly comes back to you. A script rejects missing ids, numbers without evidence, long paragraphs without a mark, and ids behind a passage that does not use their words.
 
 ## Answer the questions
 The packet header numbers the questions an expert must answer. Write one line for each in `<topic>.questions.tsv`:

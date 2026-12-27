@@ -857,13 +857,20 @@ class Merge(ForgeCase):
         self.assertTrue(self.read_twice()[1])
         self.one, self.two = (x["id"] for x in read_jsonl(self.ws.atoms))
 
-    def merged(self, text, dropped="", answers=None, compared=None):
+    def merged(self, text, dropped="", answers=None, compared=None, read=True):
         verdict = "same" if f"{self.one},{self.two}" in text else "overruled" if self.two in dropped else "apart"
         write_text(self.ws.merged / "vacuum.compared.tsv", f"{self.two}\t{verdict}\t{self.one}\tforum habit\n" if compared is None else compared)
         write_text(self.ws.merged / "vacuum.md", text)
         write_text(self.ws.merged / "vacuum.dropped.tsv", dropped)
         write_text(self.ws.merged / "vacuum.questions.tsv", f"1\tanswered\t{self.one}\n" if answers is None else answers)
-        return self.drops_read()
+        first = self.drops_read()
+        return self.passages_read() if read and "merge review" in first[0] else first
+
+    def passages_read(self, verdict="ok", name="merge-review.jsonl"):
+        """Stand in for the reader of passages that may say something else than their statements."""
+        said = re.findall(r"(?m)^=== (m\w+)", (self.ws.root / "merge-review.md").read_text())
+        write_text(self.ws.root / name, "".join(json.dumps({"block": b, "verdict": verdict, "reason": "the statement says the opposite"}) + "\n" for b in said))
+        return digest.check_merge(self.ws)
 
     def drops_read(self, verdict="ok"):
         """Stand in for the reader who checks why statements were left out."""
@@ -1025,10 +1032,10 @@ class Merge(ForgeCase):
 
     def test_the_first_line_covers_all_topics(self):
         ok = self.merged(f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled by {self.one}\n")
-        self.assertEqual(ok[0].split("\n")[0], "topics ok 1 of 1; statements cited 1 of 2, dropped 1, of these high-value and not duplicates 0")
+        self.assertEqual(ok[0].split("\n")[0], "topics ok 1 of 1; statements cited 1 of 2, dropped 1, of these high-value and not duplicates 0; passages that a second reader found right 0")
         rows = read_jsonl(self.ws.atoms)
         write_text(self.ws.atoms, "".join(json.dumps({**r, "value": "high"}) + "\n" for r in [*rows, {**rows[0], "id": "a0", "topic": "indexes"}]))
-        self.assertTrue(digest.check_merge(self.ws)[0].startswith("topics ok 1 of 2; statements cited 1 of 3, dropped 1, of these high-value and not duplicates 1\n"))
+        self.assertTrue(digest.check_merge(self.ws)[0].startswith("topics ok 1 of 2; statements cited 1 of 3, dropped 1, of these high-value and not duplicates 1; passages that a second reader found right 0\n"))
 
     def test_the_audit_names_high_value_drops_with_their_reason(self):
         rows = read_jsonl(self.ws.atoms)
@@ -1143,6 +1150,68 @@ class Merge(ForgeCase):
         good = f"# Vacuum\n\nSet the scale factor to 0.01. <!-- a:{self.one} -->\n"
         self.assertIn("neither cited nor dropped", self.merged(good)[0])
         self.assertTrue(self.merged(good, f"{self.two}\toverruled by {self.one}, the official value\n")[1])
+
+    def test_a_number_must_stand_in_the_statements_of_its_own_mark(self):
+        """The mark at the end of a paragraph vouched for every number in it, so two values could change places (TRDD-5V5GPHSI)."""
+        text = f"Set the scale factor to 0.05 on large tables. <!-- a:{self.one} --> Some set the scale factor to 0.05. <!-- a:{self.two} -->"
+        found, ok = self.merged(text, compared=f"{self.two}\tapart\t{self.one}\ta habit\n")
+        self.assertFalse(ok)
+        self.assertIn("numbers without evidence 0.05 in 'Set the scale factor to 0.05 on large...'; another mark of this paragraph holds 0.05, so name that statement here too", found)
+        for fine in (text.replace("0.05 on large", "0.01 on large"), f"Set the scale factor to 0.01 or 0.05. <!-- a:{self.one} --> <!-- a:{self.two} -->"):
+            found, ok = self.merged(fine, compared=f"{self.two}\tapart\t{self.one}\ta habit\n")
+            self.assertTrue(ok, found)
+        self.assertEqual(digest.marked("One <!-- a:a1 --> two <!-- a:a2 --><!-- a:a3 -->, three.", "Lead:"), [["Lead:\nOne", {"a1"}], ["two , three.", {"a2", "a3"}]])
+        self.assertEqual(digest.marked("## Head\nText <!-- a:a1 -->"), [["Text", {"a1"}]])
+
+    def test_a_passage_that_may_say_something_else_is_read_again(self):
+        """Nobody compared the merged references with their statements: a rule turned into its opposite passed (TRDD-5V5GPHSI)."""
+        drop, mark = f"{self.two}\toverruled by {self.one}\n", f"<!-- a:{self.one} -->"
+        for text, why in (("Do not set the scale factor to 0.01 on large tables.", "only one of passage and statements has a 'not' or 'without'"), ("Always set the scale factor to 0.01 on large tables.", "'Always' is not in the statements"),
+                          ("Set the scale factor to 0.01 with `--analyze`.", "--analyze is not in the statements"),
+                          ("A shop in spring sells yellow flowers to people from town, and its scale factor is 0.01 for large bunches.", "shares few words with its statements")):
+            with self.subTest(text):
+                found, ok = self.merged(f"## Large tables\n\n{text} {mark}", drop, read=False)
+                self.assertFalse(ok)
+                self.assertRegex(found, r'1 passages of merged/ may say something else than their statements: start forge-verifier with three lines: "merge review", "Read: .*merge-review.md", "Write \(does not exist yet\): .*merge-review/\w{8}.jsonl"; then run check-merge again')
+                sheet = (self.ws.root / "merge-review.md").read_text()
+                self.assertRegex(sheet, rf"(?m)^=== m\w{{10}} \| merged/vacuum.md \| Large tables \| FACT \| look at: {re.escape(why)}\n{re.escape(text)}\n--- statements\n\[{self.one}\] Set the autovacuum")
+                before = {p: p.read_bytes() for p in self.ws.root.rglob("*") if p.is_file()}
+                self.assertFalse(digest.check_merge(self.ws, save=False)[1])
+                self.assertEqual(before, {p: p.read_bytes() for p in self.ws.root.rglob("*") if p.is_file()}, "a look at the progress writes nothing")
+                found, ok = self.passages_read("wrong")
+                self.assertFalse(ok)
+                self.assertIn(f"the second reader says of '{' '.join(text.split()[:8])}...': the statement says the opposite", found)
+                found, ok = self.passages_read("ok") if (self.ws.root / "merge-review.md").exists() else (found, ok)
+        found, ok = self.merged(f"Set the scale factor to 0.01 on large tables. {mark}", drop, read=False)
+        self.assertTrue(ok, found)
+        self.assertFalse((self.ws.root / "merge-review.md").exists(), "a passage without a sign needs no reader")
+
+    def test_a_verdict_on_a_passage_counts_for_these_words_and_statements_only(self):
+        drop, mark = f"{self.two}\toverruled by {self.one}\n", f"<!-- a:{self.one} -->"
+        self.merged(f"Never set it above 0.01 on large tables. {mark}", drop, read=False)
+        found, ok = self.passages_read(name="merge-review/one.jsonl")
+        self.assertTrue(ok, found)
+        self.assertIn("passages that a second reader found right 1\n", found)
+        self.assertFalse(self.merged(f"Never set it above 0.01 on tables. {mark}", drop, read=False)[1])
+        self.merged(f"Never set it above 0.01 on large tables. {mark}", drop, read=False)
+        rows = [{**r, "text": r["text"].replace("Set", "Try")} for r in read_jsonl(self.ws.atoms)]
+        write_text(self.ws.atoms, "".join(json.dumps(r) + "\n" for r in rows))
+        self.assertIn("may say something else", digest.check_merge(self.ws)[0], "another statement behind it")
+
+    def test_a_long_sheet_is_read_in_parts(self):
+        drop, mark = f"{self.two}\toverruled by {self.one}\n", f"<!-- a:{self.one} -->"
+        text = "\n\n".join(f"{word} set the scale factor to 0.01 on large tables. {mark}" for word in ("Never", "Always", "Only"))
+        with mock.patch.object(digest, "SHEET", 2):
+            self.assertIn("3 passages of merged/ may say something else than their statements, 2 of them are on the sheet: start", self.merged(text, drop, read=False)[0])
+            self.assertIn("1 passages of merged/ may say", self.passages_read(name="merge-review/one.jsonl")[0])
+            self.assertTrue(self.passages_read(name="merge-review/two.jsonl")[1])
+
+    def test_a_script_that_knows_no_sign_in_a_language_leaves_it_to_the_reader(self):
+        drop, mark = f"{self.two}\toverruled by {self.one}\n", f"<!-- a:{self.one} -->"
+        rows = [{**r, "text": "大きな表では自動バキュームの係数を0.01に設定する。" if r["id"] == self.one else r["text"]} for r in read_jsonl(self.ws.atoms)]
+        write_text(self.ws.atoms, "".join(json.dumps(r) + "\n" for r in rows))
+        self.merged(f"大きな表では自動バキュームの係数を0.01に設定する。 {mark}", drop, read=False)
+        self.assertIn("look at: no script knows the signs of a changed meaning in this language", (self.ws.root / "merge-review.md").read_text())
 
     def test_invented_number_and_uncited_paragraph_fail(self):
         drop = f"{self.two}\toverruled by {self.one}\n"

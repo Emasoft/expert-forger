@@ -46,7 +46,7 @@ def build():
     cmd("scope", "exclude headings, files or chunk ids that match", ("pattern", {}), ("reason", {}), ("--source", {}))
     cmd("packets", "write packets for the digest workers, and say what the run will cost", ("--size", {"type": int, "default": 10000}))
     cmd("ceiling", "stop before the workers start if the run is expected to use more tokens", ("tokens", {"type": int, "help": "0 for none"}), ("reason", {"help": "who set it, and why; the audit repeats it"}))
-    cmd("classifier", "let a classifier say which more statements a second reader must see", ("profile", {"help": "a classifier profile of llm-ext, or off"}), ("reason", {"nargs": "?", "help": "who agreed that statements and their sections go to the service behind it; the audit repeats it"}),
+    cmd("classifier", "let a classifier say which more statements and merged passages a second reader must see", ("profile", {"help": "a classifier profile of llm-ext, or off"}), ("reason", {"nargs": "?", "help": "who agreed that statements, their sections and merged passages go to the service behind it; the audit repeats it"}),
         ("--without", {"action": "append", "default": [], "metavar": "SID", "help": "never send this source"}))
     cmd("check-atoms", "verify what the digest workers wrote")
     cmd("audit-list", "packets to read a second time", ("--share", {"type": float, "default": 0.3, "help": "share of the packets without a high-value or doubtful statement, thinnest first"}))

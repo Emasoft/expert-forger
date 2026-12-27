@@ -75,9 +75,41 @@ class Classifier(ForgeCase):
         self.digested(RIGHT, WRONG, also)
         self.assertEqual(len(self.asked), 1, "each statement is asked about once")
         audit.audit(self.ws, self.ws.out / "x")
-        self.assertIn("compared 3 statements of middle and low value with their sections, to find those that a second reader must see. Who agreed: the user, on 1 May", (self.ws.out / "x/AUDIT.md").read_text())
+        self.assertIn("compared 3 statements of middle and low value with their sections and 0 merged passages with their statements, to find those that a second reader must see. Who agreed: the user, on 1 May", (self.ws.out / "x/AUDIT.md").read_text())
         classify.choose(self.ws, "off", None, ())
         self.assertTrue(self.digested(RIGHT, WRONG)[1])
+
+    def test_a_merged_passage_with_little_support_goes_to_a_reader(self):
+        """The signs of the script see no reversed sense, a script sees no lost condition; of 60 altered passages the classifier found 24 that it had missed (TRDD-5V5GPHSI)."""
+        self.on()
+        self.digested(RIGHT)
+        one = read_jsonl(self.ws.atoms)[0]["id"]
+        write_text(self.ws.merged / "vacuum.questions.tsv", f"1\tanswered\t{one}\n")
+        write_text(self.ws.merged / "vacuum.md", f"## Tables\n\n{RIGHT} <!-- a:{one} -->\n\n{WRONG} <!-- a:{one} -->\n\nNever forget 0.01. <!-- a:{one} -->")
+        self.asked.clear()
+        self.assertIn("2 merged passages wait for the classifier; run expert-forge check-merge", digest.check_merge(self.ws, save=False)[0])
+        self.assertEqual(self.asked, [], "a look at the progress asks nothing")
+        text, ok = digest.check_merge(self.ws)
+        self.assertFalse(ok)
+        self.assertIn("classifier (kept-here): 2 merged passages compared with their statements, 1 with little support", text)
+        self.assertEqual([([c["text"] for c in q["claims"]], q["evidence"][0]["text"]) for q in self.asked], [([RIGHT, WRONG], RIGHT)], "the third goes to a reader anyway")
+        sheet = (self.ws.root / "merge-review.md").read_text()
+        self.assertIn(f"look at: a classifier finds little support for it in the statements (0.12), and in the trials each such passage was wrong: compare word by word\n{WRONG}", sheet)
+        self.assertNotIn(f"\n{RIGHT}", sheet)
+        digest.check_merge(self.ws)
+        self.assertEqual(len(self.asked), 1, "each passage is asked about once")
+        self.assertEqual(len(read_jsonl(self.ws.root / "classified.jsonl")), 1, "or the result of check-atoms would end with every merge")
+        audit.audit(self.ws, self.ws.out / "x")
+        self.assertIn("compared 1 statements of middle and low value with their sections and 2 merged passages with their statements", (self.ws.out / "x/AUDIT.md").read_text())
+
+    def test_a_passage_that_rests_on_a_source_kept_out_is_not_sent(self):
+        self.on([self.sid])
+        self.digested(RIGHT)
+        one = read_jsonl(self.ws.atoms)[0]["id"]
+        write_text(self.ws.merged / "vacuum.questions.tsv", f"1\tanswered\t{one}\n")
+        write_text(self.ws.merged / "vacuum.md", f"{RIGHT} <!-- a:{one} -->")
+        self.assertTrue(digest.check_merge(self.ws)[1])
+        self.assertEqual(self.asked, [])
 
     def test_high_values_and_doubts_of_the_script_are_read_anyway(self):
         self.on()
