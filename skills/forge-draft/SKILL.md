@@ -58,6 +58,8 @@ Replace each `TODO-FORGE` in `draft/skills/*/SKILL.md`.
 
 - The body is the procedure for that task: entry check, branches ("if X, read `references/<topic>.md` and do Y"), steps, the sign of success, the most frequent mistakes.
 - Do not repeat what a reference says; say when to open it.
+- Put what must hold during the whole task at the top: after a compaction Claude Code keeps only the first 5,000 tokens of a skill.
+- Where the statements name what to do instead, say it beside each "do not".
 - Under 200 lines. There is no minimum: 20 good lines are enough.
 
 ## 4. Check the draft
