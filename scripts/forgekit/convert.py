@@ -1458,6 +1458,42 @@ def nest_parts(pages):
     return [re.sub(rf"(?m)^(?=#{{1,5}} )(?!# (?:{PART}|(?i:appendix|appendice|anhang))\s)", "#", p) for p in pages]
 
 
+TOP = re.compile(r"(\d{1,2})\.?\s+[A-Z][^.!?;=]{2,75}")
+ROMAN = re.compile(r"[IVXLC]+\.\s+[^a-z]{4,75}")
+
+
+def plain_titles(text):
+    """Titles of a plain text file, such as a book of Gutenberg or an RFC. Without them a whole book was one section without a name (TRDD-A00W74ZD).
+
+    A title is a paragraph of its own at the left margin. Four or more in a row are a list of contents. "1. Introduction" can be a step as well:
+    it counts only in a file with titles like "1.1 Scope", and only while these numbers rise."""
+    if re.search(r"(?m)^#{1,6} \S", text):
+        return text
+    parts, found = re.split(r"(\n[ \t]*\n\s*?(?=\S|[ \t]+\S|\Z))", text), {}
+    for n in range(0, len(parts), 2):
+        said = parts[n].strip("\n")
+        if not said or said[0].isspace() or said.count("\n") > 2:
+            continue
+        one, marked = " ".join(said.split()), mark_headings(said).strip()
+        if marked.startswith("#") and "\n" not in marked:
+            found[n] = marked
+        elif "\n" not in said and (TOP.fullmatch(one) or ROMAN.fullmatch(one)):
+            found[n] = f"# {one}"
+    tops = [int(m.group(1)) for n in found for m in [TOP.fullmatch(found[n][2:])] if m]
+    if sum(bool(NUMBERED.match(t.lstrip("# "))) for t in found.values()) < 2 or any(a >= b for a, b in zip(tops, tops[1:])):
+        found = {n: t for n, t in found.items() if not TOP.fullmatch(t[2:])}
+    row = []
+    for n in range(0, len(parts) + 2, 2):
+        if n in found:
+            row.append(n)
+            continue
+        if len(row) > 3:
+            for one in row:
+                del found[one]
+        row = []
+    return "".join(found.get(n, part) for n, part in enumerate(parts))
+
+
 BROKEN = re.compile(r"(?<!\w)(\w+)([-\u00ad])\n([a-z]\w*)")
 
 
@@ -1881,6 +1917,8 @@ def convert(path, lang="eng", ocr=True, cache=None):
         return rst_headings(text), notes
     if ext in MARKUP:
         return MARKUP[ext](text), notes
+    if ext == ".txt":
+        return plain_titles(text), notes
     if ext in TEXT:
         return text, notes
     raise Unreadable(f"no reader for {ext} files")

@@ -180,6 +180,28 @@ class Formats(ForgeCase):
     def headings(self, text):
         return [(level, body) for kind, level, body, _ in ingest.blocks(text) if kind == "heading"]
 
+    def test_the_titles_of_a_plain_text_file(self):
+        """A book or an RFC in plain text was one section without a name, so nothing in it could be scoped by its title (TRDD-A00W74ZD)."""
+        f = self.tmp / "a.txt"
+
+        def titles(text):
+            write_text(f, text)
+            said = convert.convert(f)[0]
+            self.assertEqual(re.findall(r"\w+", said), re.findall(r"\w+", text), "no word is lost or added")
+            return self.headings(said)
+
+        contents = "Contents\n\n   1.  Introduction\n     1.1.  Scope\n\n"
+        rfc = "1.  Introduction\n\n   Text.\n\n1.1.  Scope\n\n   Text.\n\n1.2.  Terms\n\n   Text.\n\n2.  Format\n\n   Text.\n\nAppendix E lists some formats and discusses how well\nthey do what is needed here, in\nmany\nlines.\n"
+        self.assertEqual(titles(contents + rfc), [(1, "1. Introduction"), (2, "1.1. Scope"), (2, "1.2. Terms"), (1, "2. Format")])
+        self.assertEqual(titles("CHAPTER I.\nThe Prince\n\nText here.\n\nII. THE LEAGUE\n\nText.\n"), [(1, "CHAPTER I. The Prince"), (1, "II. THE LEAGUE")])
+        chapters = "".join(f"CHAPTER {n}. Name\n\n" for n in range(1, 6))
+        self.assertEqual(titles(chapters + "Preface text.\n\nCHAPTER 1. Name\n\nText.\n"), [(1, "CHAPTER 1. Name")], "a list of contents holds no titles")
+        for steps in ("1. Open the file\n\nText.\n\n2. Save the file\n\nText.\n", rfc + "\n1. Open the file\n\nText.\n"):
+            self.assertNotIn((1, "1. Open the file"), titles(steps), "steps are no titles")
+        marked = "# Own title\n\nCHAPTER 1. Name\n\nText.\n"
+        write_text(f, marked)
+        self.assertEqual(convert.convert(f)[0], marked, "a text with marks of its own stays as it is")
+
     def test_titles_of_restructured_text_are_headings(self):
         f = self.tmp / "a.rst"
         write_text(f, "****\nPart\n****\n\nCC\n==\n\nOne title\n---------\nText.\n\nSub\n~~~~~~\n\n::\n\n    # a comment\n    Not a title\n    -----------\n\nOther\n^^^^^\n\n"
