@@ -4,7 +4,18 @@ import re
 import sys
 from pathlib import Path
 
-from . import audit, classify, concepts, digest, draft, exam, ingest, practice, sources, validate
+from . import (
+    audit,
+    classify,
+    concepts,
+    digest,
+    draft,
+    exam,
+    ingest,
+    practice,
+    sources,
+    validate,
+)
 from .core import ForgeError, find_workspace
 from .state import checked
 
