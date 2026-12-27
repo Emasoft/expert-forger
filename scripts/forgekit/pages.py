@@ -121,15 +121,23 @@ def read_runs(xml):
 
 def powers(page, runs):
     """(the page with a ^ before each small raised number, how many): 10 to the power of 6 is not 106. The runs get the sign as well, so a table still holds the words of its lines."""
-    wanted, said, last = {}, "", None
-    for r, after in zip(runs, [*runs[1:], None]):
-        beside = last and -3 <= r.left - last.right <= 3 and r.top < last.bottom and last.top < r.bottom
-        if (beside and r.height < 0.8 * last.height and r.bottom < last.bottom - 0.15 * last.height and last.text[-1:].strip() and RAISED.fullmatch(r.text.strip())
-                and not (after and after.text.lstrip()[:1] in ("/", "\u2044") and after.left - r.right <= 3)):  # one half is no power
-            wanted.setdefault(("".join(said.split())[-20:], "".join(r.text.split())), []).append(r)
-            said, last = "", r  # where the page has this number is not known yet
-        else:
-            said, last = said * bool(beside) + r.text, r
+    def beside(a, b):
+        return -3 <= b.left - a.right <= 3 and b.top < a.bottom and a.top < b.bottom
+
+    wanted, said, i = {}, "", 0
+    while i < len(runs):
+        base, end = runs[i], i + 1
+        said = said * (i > 0 and beside(runs[i - 1], base)) + base.text
+        while end < len(runs) and base.text[-1:].strip() and beside(runs[end - 1], runs[end]) and runs[end].height < 0.8 * base.height and runs[end].bottom < base.bottom - 0.15 * base.height:
+            end += 1  # a minus and its number can be two pieces
+        while end > i + 1 and not RAISED.fullmatch("".join(r.text for r in runs[i + 1:end]).strip()):
+            end -= 1
+        half = end < len(runs) and runs[end].text.lstrip()[:1] in ("/", "\u2044") and beside(runs[end - 1], runs[end])  # one half is no power
+        if end > i + 1 and not half:
+            wanted.setdefault(("".join(said.split())[-20:], "".join("".join(r.text for r in runs[i + 1:end]).split())), []).append(runs[i + 1])
+            said = ""  # where the page has this number is not known yet
+            i = end - 1
+        i += 1
 
     def loose(signs):
         return r"\s*".join(map(re.escape, signs))

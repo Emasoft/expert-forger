@@ -61,6 +61,8 @@ class Raised(unittest.TestCase):
     def test_a_raised_number_gets_a_sign(self):
         self.assertEqual(self.powers("about 106 rows\n", (0, "about 10"), (48, "6", "up"), (52, " rows")), ("about 10^6 rows\n", {"marked": 1, "missed": 0}, ["about 10", "^6", " rows"]))
         self.assertEqual(self.powers("by 10−3 or 108, no more", (0, "by 10"), (30, "\u22123", "up"), (38, " or 10"), (74, "8", "up"), (78, ", no more"))[0], "by 10^\u22123 or 10^8, no more")
+        self.assertEqual(self.powers("by 10−4)", (0, "by 10"), (30, "\u2212", "up"), (34, "4", "up"), (38, ")")), ("by 10^\u22124)", {"marked": 1, "missed": 0}, ["by 10", "^\u2212", "4", ")"]))
+        self.assertEqual(self.powers("100002i/d", (0, "10000"), (30, "2", "up"), (34, "i/d", "up"))[0], "10000^2i/d")
 
     def test_one_on_a_line_of_its_own_goes_back(self):
         page, count, _ = self.powers("80\n\nis about 2\n\n(the 2 is 1.2 x 10\n24\nend\n", (0, "is about 2"), (60, "80", "up"), (68, " (the 2 is 1.2 x 10"), (182, "24", "up"))
@@ -68,7 +70,7 @@ class Raised(unittest.TestCase):
 
     def test_without_proof_nothing_changes(self):
         for page, runs in (("a 106 and a 106\n", [(0, "a 10"), (24, "6", "up")]),  # one of them is a number of its own
-                           ("7\nnothing like it\n", [(0, "a 10"), (24, "6", "up")]), ("a 1/2 of it", [(0, "a "), (12, "1", "up"), (16, "/2 of it")]),
+                           ("at\u22121", [(0, "a"), (6, "t", "up"), (10, "\u2212", "up"), (14, "1", "up")]), ("7\nnothing like it\n", [(0, "a 10"), (24, "6", "up")]), ("a 1/2 of it", [(0, "a "), (12, "1", "up"), (16, "/2 of it")]),
                            ("a 31/2 inch", [(0, "a 3"), (18, "1", "up"), (22, "/"), (28, "2 inch")]), ("a 10   6", [(0, "a 10"), (60, "6", "up")]), ("a 10th", [(0, "a 10"), (24, "th", "up")])):
             self.assertEqual(self.powers(page, *runs)[0], page)
 
