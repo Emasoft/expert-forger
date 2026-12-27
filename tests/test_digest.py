@@ -576,6 +576,9 @@ class Atoms(ForgeCase):
         for text in ("Set the autovacuum scale factor to 0.07 on each large table.", "", 5, None):
             write_text(sheet.with_suffix(".jsonl"), json.dumps({"block": aid, "verdict": "wrong", "reason": "too wide", "text": text}) + "\n")
             self.assertIn("rejected 1 (the second reader says x1)", digest.check_atoms(self.ws, save=False)[0], text)
+        write_text(sheet.with_suffix(".jsonl"), json.dumps({"block": aid, "verdict": "wrong", "reason": "too wide", "text": "Set the autovacuum scale factor to 0.07 on each large table."}) + "\n")
+        digest.check_atoms(self.ws)
+        self.assertEqual(read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")[0]["why"], "the second reader says: too wide; the text it gave instead was refused: numbers not in the chunk: 0.07")
 
     def test_a_reader_is_told_which_file_to_write(self):
         """Two bare paths made readers open the file they had to write; one gave up and one blamed the statement (TRDD-OSH1W8VI)."""

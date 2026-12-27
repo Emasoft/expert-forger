@@ -693,10 +693,14 @@ def check_atoms(ws, save=True):
                     why = f"the second reader says: {answers[aid]['reason'] or 'wrong, no reason given'}"
                     out, better = refusal(why, raw, slips), {**a, "text": " ".join(answers[aid]["text"].split())}
                     new = name(cid, better["text"])
-                    if better["text"] and new != aid and answers.get(new, {}).get("verdict") != "wrong" and not judge_atom(better, chunks[cid], alias, about.get(chunks[cid]["sid"], "")):
-                        a, aid, why = {**better, "fixes": f"{a.get('fixes') or ''} {out['id']}".strip()}, new, None  # it waits for another reader, like every statement of a second one
-                        raw = json.dumps(a, ensure_ascii=False)
-                        mends.append({"packet": packet["id"], **out})
+                    if better["text"] and new != aid and answers.get(new, {}).get("verdict") != "wrong":
+                        no = judge_atom(better, chunks[cid], alias, about.get(chunks[cid]["sid"], ""))
+                        if no:
+                            why += f"; the text it gave instead was refused: {no}"
+                        else:
+                            a, aid, why = {**better, "fixes": f"{a.get('fixes') or ''} {out['id']}".strip()}, new, None  # it waits for another reader, like every statement of a second one
+                            raw = json.dumps(a, ensure_ascii=False)
+                            mends.append({"packet": packet["id"], **out})
                 if why:
                     rejects.append(refusal(why, raw, slips))
                     continue
