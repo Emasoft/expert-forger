@@ -4,7 +4,7 @@ title: Let classifier models take over small decisions of the forge
 column: todo
 status: tasked
 created: 2026-12-26T22:23:36+0100
-updated: 2026-12-26T22:23:36+0100
+updated: 2026-12-27T01:47:11+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: feature
@@ -37,3 +37,11 @@ Before anything is built, each candidate step is measured on pairs whose labels 
 ## Approval log
 
 - 2026-12-26T22:23:36+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Result
+
+First measurement, 2026-12-27. Set: 143 pairs of a statement and its section from two past runs (SQLite, PostgreSQL; English): 60 statements drawn at random, 60 altered by a worker in six ways, 23 that a second reader had dropped. A strong reader judged all of them without knowing the groups: all 60 altered are wrong, no kept one is, but 16 of the 23 dropped ones are acceptable to it. The main agent read these 16 and agrees with the 8 that the reader was sure of. The 16 that the reader was not sure of are border cases and count nowhere. Labels were frozen with a checksum before the first answer: 64 right, 63 wrong (60 altered, 3 real).
+Caught of 63 wrong ones / doubted of 64 right ones: second reader of today (Haiku, statement review) 60 / 1; classifier Jev 1.16 through llm-ext classify verify 58 / 0 at every threshold of support from 0.8 to 0.95, median of three runs, area under the curve 0.976; signs of the script (doubts) 40 / 32. The three runs of the classifier cost 0.01 USD, about 155,000 tokens each. Of the 3 real mistakes the classifier and Haiku catch 1 each.
+Decision by the rule written before: the classifier does not stand in for the second reader (57 of the 60 altered ones against 59). Whether it catches real mistakes cannot be said from three. It is better than the signs of the script at what these decide, which statements of middle and low value are read again. That use was not in the plan, so it is tried on a fresh set from another subject before it is built.
+The profile for this machine only (local-decision) gave no answer: llm-ext holds local models back while the processor is over 80%, and the load was 250. To be tried on a quiet machine; the limit was not lifted.
+Aside: the second readers of the past runs dropped 8 statements that say what the source says ("must" for "should be rolled back"). A corrected statement came with most of them, so little was lost.
