@@ -64,7 +64,7 @@ Replace each `TODO-FORGE` in `draft/skills/*/SKILL.md`.
 ```bash
 expert-forge assemble && expert-forge check-draft
 ```
-Fix the blocks it names. Then start one `forge-verifier` with the words "draft review", then `Read: <ws>/draft-review.md` and `Write (may not exist yet; keep the lines it holds): <ws>/draft-review.jsonl`. Run `check-draft` again. A block you change afterwards is reviewed again, the others are not.
+Fix the blocks it names. Then start one `forge-verifier` with the three lines that the check prints, "draft review" first. Run `check-draft` again. A block you change afterwards is reviewed again, the others are not.
 
 ## 5. Extras, only when a task needs them
 Load the matching skill before writing one: `command-development`, `hook-development`, `mcp-integration`, `plugin-settings`. For questions of layout or frontmatter: `plugin-structure`, `agent-development`, `skill-development`. Write scripts yourself, from what `merged/` says; never copy code out of the corpus. Have the expert call its scripts by the variable for its own folder, quoted: a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}/...`. Claude Code fills it in when a skill loads, so skills like this one show you the forger's folder, `${CLAUDE_PLUGIN_ROOT}`: never write that path into the expert, `validate` refuses it. A plugin's `bin/` folder is not reliably on PATH.

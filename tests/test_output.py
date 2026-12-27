@@ -2192,8 +2192,8 @@ class Platform(ForgeCase):
                 if re.search(r"[Ss]tart\b.*`?(?:forge-(?:digester|verifier|merger|examiner)|new digester)\b", sentence) and "<ws>/" in sentence:
                     found += 1
                     self.assertRegex(sentence, r"`Read: .*`Write \(", path)
-        self.assertGreaterEqual(found, 9)
-        for name in ("digest", "draft", "exam", "practice"):
+        self.assertGreaterEqual(found, 7)
+        for name in ("core", "digest", "draft", "exam", "practice"):
             for line in (ROOT / f"scripts/forgekit/{name}.py").read_text(encoding="utf-8").split("\n"):
                 self.assertNotRegex(line, r"[ \"]read \{.*write \{")
                 if re.search(r"start (one )?forge-(verifier|examiner)", line):

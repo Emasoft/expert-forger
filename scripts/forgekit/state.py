@@ -25,10 +25,10 @@ CORPUS = ("brief.json", "map.tsv", "sources.jsonl", "chunks.jsonl")
 # Every file that a check opens in the workspace. tests/helper.py watches all tests and fails when one is missing here.
 # exam-score names the questions only: what their keys rest on is the matter of exam-check, and the answers are what the score was taken from.
 INPUTS = {"check-atoms": (*CORPUS, "aliases.json", "packets", "atoms", "atoms.jsonl", "second-reading", "rejected.jsonl", "given-up.jsonl", "scope.jsonl"),
-          "check-merge": (*CORPUS, "atoms.jsonl", "merged", "drop-review.jsonl", "across.tsv", "accepted.jsonl"),
-          "check-draft": (*CORPUS, "atoms.jsonl", "merged", "accepted.jsonl", "plan.json", "assembled.json", "draft", "draft-review.jsonl"),
+          "check-merge": (*CORPUS, "atoms.jsonl", "merged", "drop-review.jsonl", "drop-review", "across.tsv", "accepted.jsonl"),
+          "check-draft": (*CORPUS, "atoms.jsonl", "merged", "accepted.jsonl", "plan.json", "assembled.json", "draft", "draft-review.jsonl", "draft-review"),
           "check-overlap": ("sources.jsonl", "chunks.jsonl", "left-runs.jsonl"),
-          "exam-check": (*CORPUS, "atoms.jsonl", "merged", "exam/questions.jsonl", "exam/field.jsonl", "exam/no-field.txt", "exam/key-review.jsonl", "exam/key"),
+          "exam-check": (*CORPUS, "atoms.jsonl", "merged", "exam/questions.jsonl", "exam/field.jsonl", "exam/no-field.txt", "exam/key-review.jsonl", "exam/key-review", "exam/key"),
           "exam-score": ("exam/questions.jsonl", "exam/field.jsonl"),
           "exam-practice": ("exam/practice.jsonl",)}
 OF_PLUGIN = ("validate", "official-validator", "check-draft", "check-overlap", "skill-scanner", "steering")  # these look at the plugin too, without AUDIT.md and the exam cases, which `audit` adds after them

@@ -12,13 +12,13 @@ from .core import (
     NUMBER,
     RUN,
     ForgeError,
+    ask_review,
     frontmatter,
     norm,
-    odd_lines,
     read_json,
     read_jsonl,
     read_map,
-    review_verdicts,
+    reviews,
     runs,
     short_hash,
     terms,
@@ -475,7 +475,7 @@ def check_draft(ws):
     atoms = {i: a for i, a in standing(ws).items() if i in alive}
     own = {plan["name"], *topics, *(t.strip() for t in plan["tools"].split(",")), *(n for s in plan.get("skills", []) for n in (s["name"], f"{plan['name']}:{s['name']}"))}
     covers = versions_covered(ws, plan)
-    verdicts, odd = review_verdicts(ws.root / "draft-review.jsonl")
+    verdicts, odd = reviews(ws.root / "draft-review.jsonl")
     problems, todo, count = [], [], 0
     for rel, skeleton in skeletons(ws, plan, topics).items():
         path = ws.root / "draft" / rel
@@ -514,7 +514,7 @@ def check_draft(ws):
         packet.unlink(missing_ok=True)
     lines = [f"drafted blocks {count}; without evidence or wrong {len(problems)}; waiting for review {len(todo)}", *problems[:40]]
     if todo:
-        lines.append(f"start forge-verifier with three lines: \"draft review\", \"Read: {packet}\", \"Write (may not exist yet; keep the lines it holds): {ws.root / 'draft-review.jsonl'}\"; then run check-draft again{odd_lines(ws.root / 'draft-review.jsonl', odd)}")
+        lines.append(f"{ask_review('draft', packet, ws.root / 'draft-review.jsonl', [block.split()[1] for block in todo], odd)}; then run check-draft again")
     return "\n".join(lines), not problems and not todo
 
 

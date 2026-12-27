@@ -7,6 +7,7 @@ import re
 import shutil
 import unicodedata
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from helper import MAP, ROOT, ForgeCase
@@ -588,7 +589,7 @@ class Atoms(ForgeCase):
         text = digest.check_atoms(self.ws)[0]
         self.assertLess(text.index('"statement review", "Read: '), text.index('"Write (does not exist yet): '))
         agent = (ROOT / "agents/forge-verifier.md").read_text(encoding="utf-8")
-        self.assertIn("Often it does not exist yet, and then reading it fails. That is normal", agent)
+        self.assertIn("It does not exist yet, so reading it fails; that is normal", agent)
         self.assertIn("Write (may not exist yet): <ws>/second-reading/", (ROOT / "skills/forge-router/SKILL.md").read_text(encoding="utf-8"))
 
     def test_a_ceiling_stops_before_the_workers_start(self):
@@ -941,6 +942,32 @@ class Merge(ForgeCase):
         self.assertIn(f"{self.two} must come back, it is not overruled: both can stand", text)
         self.assertTrue(self.merged(good, f"{self.two}\tduplicate of {self.one}\n")[1])
         self.assertNotIn("drop review", digest.check_merge(self.ws)[0], "its words stand in the other statement")
+
+    def test_a_later_reader_cannot_overwrite_an_earlier_one(self):
+        """All readers of one kind wrote into one file, and one of them did not keep the lines of the others: seven verdicts were gone (TRDD-5V5GPHSI)."""
+        def asked(reason):
+            self.merged(f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\t{reason}\n")
+            (self.ws.root / "drop-review.jsonl").unlink(missing_ok=True)
+            text = digest.check_merge(self.ws)[0]
+            return Path(re.search(r'"Write \((.*?)\): ([^"]+)"', text)[2]), re.search(r"(?m)^=== (d\w+)", (self.ws.root / "drop-review.md").read_text())[1], text
+
+        first, block, text = asked(f"overruled by {self.one}")
+        self.assertEqual((first.parent, first.exists()), (self.ws.root / "drop-review", False))
+        self.assertIn("Write (does not exist yet)", text)
+        write_text(first, "all is well\n")
+        self.assertRegex(digest.check_merge(self.ws)[0], r"Write \(write it anew, no line in it counts\).*1 lines of drop-review.jsonl do not count")
+        write_text(first, json.dumps({"block": block, "verdict": "ok"}) + "\n")
+        self.assertTrue(digest.check_merge(self.ws)[1])
+        second, other, _ = asked("doubtful: no other source gives such a value")
+        self.assertNotEqual((first, block), (second, other))
+        write_text(second, json.dumps({"block": other, "verdict": "wrong", "reason": "both can stand"}) + "\n")
+        self.assertIn("must come back", digest.check_merge(self.ws)[0])
+        write_text(self.ws.root / "drop-review.jsonl", json.dumps({"block": other, "verdict": "ok"}) + "\n")
+        self.assertIn("must come back", digest.check_merge(self.ws)[0], "of two readers the one who objects counts")
+        (self.ws.root / "drop-review.jsonl").unlink()
+        self.merged(f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled by {self.one}\n")
+        self.assertTrue(digest.check_merge(self.ws)[1])
+        self.assertFalse((self.ws.root / "drop-review.jsonl").exists(), "the first verdict is still there, so the stand-in had nothing to read")
 
     def test_one_topical_sentence_cannot_carry_ten_statements(self):
         rows = read_jsonl(self.ws.atoms)
