@@ -10,7 +10,7 @@ from pathlib import Path
 import test_guard
 import test_output
 from forgekit import exam
-from forgekit.core import write_text
+from forgekit.core import frontmatter, write_text
 
 
 class Arms(test_output.ExamCase):
@@ -34,7 +34,7 @@ class Arms(test_output.ExamCase):
                 self.assertNotIn(str(inside.resolve()), line)
                 self.assertNotIn(str(inside), line)
         self.assertEqual(sorted(p.name for p in bare.iterdir()), [".gitignore", "sheet.md"])
-        self.assertEqual(sorted(p.name for p in expert.iterdir()), [".gitignore", "plugin", "sheet.md"])
+        self.assertEqual(sorted(p.name for p in expert.iterdir()), [".gitignore", "plugin", "sheet.md", "skills.md"])
         self.assertEqual({(f / ".gitignore").read_text() for f in (expert, bare)}, {"*\n"})  # they lie outside the workspace, which ignores itself
         self.assertTrue((expert / "plugin/skills/tune-vacuum/SKILL.md").is_file())
         self.assertFalse((expert / "plugin/evals").exists())
@@ -46,12 +46,30 @@ class Arms(test_output.ExamCase):
         who = "expert-forger:forge-examinee"
         ask = functools.partial(test_guard.Case.call, None, agent=who, cwd=self.tmp)
         for line in self.hand_out()[2]:
-            told = re.findall(r'"(Read|Write)(?: \([^)]*\))?: ([^"]+)"', line)
-            self.assertEqual([tool for tool, _ in told], ["Read", "Write"], line)
+            told = re.findall(r'"(Read|Act as|Skills|Write)(?: \([^)]*\))?: ([^"]+)"', line)
+            self.assertEqual([tool for tool, _ in told], ["Read", "Act as", "Skills", "Write"] if line.startswith("expert") else ["Read", "Write"], line)
             for tool, path in told:
-                self.assertEqual(ask(tool, file_path=path), "", line)
+                self.assertEqual(ask("Write" if tool == "Write" else "Read", file_path=path), "", line)
+                self.assertTrue(tool == "Write" or Path(path).is_file(), f"an examinee can read files, and cannot list a folder: {path}")
         for key in ("questions.jsonl", "field.jsonl"):
             self.assertIn("is not for an examinee", ask("Read", file_path=str(self.ws.exam / key)))
+
+    def test_the_expert_is_told_which_skills_there_are(self):
+        """An agent that names no skill answered 28 questions without opening one (TRDD-IG9350Z6)."""
+        expert, _, (line, _) = self.hand_out()
+        listed = (expert / "skills.md").read_text()
+        files = re.findall(r"(?m)^File: (.+)$", listed)
+        self.assertEqual(sorted(files), sorted(str(p) for p in (expert / "plugin/skills").glob("*/SKILL.md")))
+        self.assertIn("## tune-vacuum\nFile: ", listed)
+        self.assertIn(frontmatter((self.out / "skills/tune-vacuum/SKILL.md").read_text())[0]["description"], listed)
+        self.assertEqual(test_guard.Case.call(None, "Read", agent="expert-forger:forge-examinee", cwd=self.tmp, file_path=files[0]), "")
+        for agent in (self.out / "agents").glob("*.md"):
+            agent.unlink()
+        self.assertRegex(self.hand_out()[2][0], r'sheet\.md", "Skills: [^"]+skills\.md", "Write')
+        for skill in (self.out / "skills").glob("*/SKILL.md"):
+            skill.unlink()
+        with self.assertRaisesRegex(exam.ForgeError, "no agent and no skill"):
+            exam.sheet(self.ws)
 
     def test_the_answers_come_from_the_folders_and_the_next_hand_out_removes_them(self):
         expert, bare, _ = self.hand_out()

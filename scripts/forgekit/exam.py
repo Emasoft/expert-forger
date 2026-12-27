@@ -18,6 +18,7 @@ from .core import (
     Workspace,
     append_jsonl,
     foreign,
+    frontmatter,
     length,
     named,
     norm,
@@ -945,6 +946,16 @@ def copy_plugin(home, target):
 
     copy(top, target)
 
+
+def skill_list(plugin):
+    """What Claude Code shows an agent of the skills it can open: name, description and, for a reader without the Skill tool, the file."""
+    rows = []
+    for path in sorted(plugin.glob("skills/*/SKILL.md")):
+        fields, _ = frontmatter(path.read_text(encoding="utf-8", errors="replace"))
+        rows.append(f"## {fields.get('name') or path.parent.name}\nFile: {path}\n{' '.join(' '.join(fields.get(k) or '' for k in ('description', 'when_to_use')).split())}\n")
+    return "\n".join(rows)
+
+
 def sheet(ws, harmless=None):
     """The questions alone, and a folder for each arm that holds nothing but what that arm may read. No key may lie in the plugin."""
     results = next(ws.out.glob("*/evals/results"), None)
@@ -955,6 +966,8 @@ def sheet(ws, harmless=None):
         raise ForgeError(f"there is no plugin in {output(ws)} to hand to the expert: run expert-forge assemble first")
     if output(ws).resolve() == ws.root.resolve():
         raise ForgeError("this run lies in the plugin folder itself, so the expert's copy would hold the keys: start the run in a folder of its own")
+    if not any(True for kind in ("agents/*.md", "skills/*/SKILL.md") for _ in output(ws).glob(kind)):
+        raise ForgeError(f"{output(ws)} holds no agent and no skill, so its expert would answer as the baseline does")
     folders = {letter: f"arm-{secrets.token_hex(4)}" for letter in "ab"}
     lock(ws, "subagents", output(ws), expert="a", baseline="b", folders=folders)
     for evals in ws.out.glob("*/evals"):
@@ -967,9 +980,10 @@ def sheet(ws, harmless=None):
         write_text(folder / "sheet.md", questions)
     copy_plugin(output(ws), expert / "plugin")
     plugin = expert / "plugin"
-    agents = sorted(p.name for p in plugin.glob("agents/*.md"))
-    act = (f"\"You may read: {plugin / 'skills'}{os.sep}\"" if not agents else
-           f"\"Act as: {plugin / 'agents' / (agents[0] if len(agents) == 1 else '<the agent that covers the tasks>')}, with the skills in {plugin / 'skills'}{os.sep}\"")
+    agents, skills = sorted(p.name for p in plugin.glob("agents/*.md")), skill_list(plugin)
+    if skills:  # an examinee can read files and not list a folder: one that got only the path of the folder answered without a single skill
+        write_text(expert / "skills.md", skills)
+    act = ", ".join([f"\"Act as: {plugin / 'agents' / (agents[0] if len(agents) == 1 else '<the agent that covers the tasks>')}\""] * bool(agents) + [f"\"Skills: {expert / 'skills.md'}\""] * bool(skills))
     return "\n".join([f"{ws.exam / 'sheet.md'}: {len(load(ws))} questions without answers",
                       "Each examinee has a folder of its own that holds no key. Start each with its line and nothing else:",
                       f"expert (a): \"Read: {expert / 'sheet.md'}\", {act}, \"Write (does not exist yet): {expert / 'answers-a.md'}\"",

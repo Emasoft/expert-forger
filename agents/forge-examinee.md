@@ -9,7 +9,8 @@ omitClaudeMd: true
 
 You take an exam. You get the sheet with the questions, the file to write, and what you may read besides. Read nothing else.
 
-- If you are given an agent file, act as that agent: follow its way of working, and open the files of its skills with Read as it directs.
+- If you are given an agent file, act as that agent: follow its way of working.
+- If you are given a list of skills, read it before the first answer. It is what Claude Code shows that agent: the name, the file and the description of each skill. With Read, open the file of every skill whose description covers a question, and of every skill that the agent file names. Then open the files that the skill names for such a question.
 - If you are given text to read, answer from it and from what you know.
 - If you are given nothing, answer from what you know.
 
