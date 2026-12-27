@@ -180,6 +180,31 @@ class Formats(ForgeCase):
     def headings(self, text):
         return [(level, body) for kind, level, body, _ in ingest.blocks(text) if kind == "heading"]
 
+    def test_a_file_with_a_wrong_ending_is_read_as_what_it_is(self):
+        """A web page saved as .txt came with all its tags, and a PDF or an e-book as .txt or .docx was refused (TRDD-A00W74ZD)."""
+        page = "<!DOCTYPE html>\n<html><head><title>x</title></head><body><h1>Vacuum</h1><p>Text.</p></body></html>"
+        for name in ("a.txt", "a.md", "a.doc", "a.pdf"):
+            write_text(self.tmp / name, page)
+            text, notes = convert.convert(self.tmp / name)
+            self.assertEqual((text.strip(), notes), ("# Vacuum\n\nText.", [f"its ending is {Path(name).suffix}, but it is a .html file and was read as one"]))
+        for name, text in (("b.html", page), ("b.md", "# Pages\n\n<!DOCTYPE html> starts a page."), ("b.php", page)):
+            write_text(self.tmp / name, text)
+            self.assertFalse([n for n in convert.convert(self.tmp / name)[1] if "its ending" in n], name)
+        for inside, content, ending in (("word/document.xml", "<w/>", ".docx"), ("mimetype", "application/epub+zip", ".epub"), ("other", "", "")):
+            with zipfile.ZipFile(self.tmp / "c.txt", "w") as z:
+                z.writestr(inside, content)
+            self.assertEqual(convert.true_ending(self.tmp / "c.txt"), ending)
+        for head, ending in ((b"%PDF-1.7", ".pdf"), (b"{\\rtf1", ".rtf"), (b"PK\x03\x04 broken", ""), (b"", "")):
+            (self.tmp / "d").write_bytes(head)
+            self.assertEqual(convert.true_ending(self.tmp / "d"), ending)
+
+    def test_files_inside_a_pdf_are_named(self):
+        listed = "7 embedded files\n" + "".join(f"{n}: book{n}.ipynb\n" for n in range(1, 8))
+        with mock.patch.object(convert.shutil, "which", return_value="/x"), mock.patch.object(convert, "run", return_value=mock.Mock(stdout=listed)):
+            self.assertEqual(convert.attached("a.pdf"), ["files attached to this PDF, not read: book1.ipynb, book2.ipynb, book3.ipynb, book4.ipynb, book5.ipynb and 2 more; take out what matters with pdfdetach and add it"])
+        with mock.patch.object(convert.shutil, "which", return_value="/x"), mock.patch.object(convert, "run", return_value=mock.Mock(stdout="0 embedded files\n")):
+            self.assertEqual(convert.attached("a.pdf"), [])
+
     def test_the_titles_of_a_plain_text_file(self):
         """A book or an RFC in plain text was one section without a name, so nothing in it could be scoped by its title (TRDD-A00W74ZD)."""
         f = self.tmp / "a.txt"

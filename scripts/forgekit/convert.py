@@ -53,7 +53,7 @@ MAX_TEXT = 50 * 1024 * 1024  # a text file; 40 MB of prose took 10 seconds
 SCANNED_BELOW = 40  # characters on a page; less than one line of print
 OCR_TRIES = 3  # pages in a row that fail before the rest of a file is left: each can wait for minutes
 PARALLEL = min(4, os.cpu_count() or 1)  # pages that OCR reads at once
-TOOLS = ("pdftotext", "pdftoppm", "tesseract", "pdfimages", "pdftohtml", "pandoc", "textutil")  # what convert() runs when it is there
+TOOLS = ("pdftotext", "pdftoppm", "tesseract", "pdfimages", "pdftohtml", "pdfdetach", "pandoc", "textutil")  # what convert() runs when it is there
 
 
 class Unreadable(Exception):
@@ -1513,8 +1513,20 @@ def join_broken_words(pages):
     return [BROKEN.sub(joined, page) for page in pages]
 
 
+def attached(path):
+    """A note that names the files inside a PDF, such as the notebooks of a book: they are not read, and nothing said so."""
+    if not shutil.which("pdfdetach"):
+        return []
+    try:
+        names = re.findall(r"(?m)^\d+: (.+)$", run(["pdfdetach", "-list", "-enc", "UTF-8", str(path)], 60).stdout)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    more = f" and {len(names) - 5} more" if len(names) > 5 else ""
+    return [f"files attached to this PDF, not read: {', '.join(names[:5])}{more}; take out what matters with pdfdetach and add it"] if names else []
+
+
 def from_pdf(path, lang="eng", ocr=True, cache=None):
-    flags = []
+    flags = attached(path)
     if shutil.which("pdftotext"):
         # Poppler joins the words that a line end broke and drops the hyphen also of "well-known". A newer one can be told to leave them.
         r = run(["pdftotext", "-remove-hyphens", "none", "-enc", "UTF-8", str(path), "-"], 300)
@@ -1859,6 +1871,29 @@ def decode(data):
     return text, notes
 
 
+def true_ending(path):
+    """The ending that the content of a file has by its first bytes, or "" for one that they do not show."""
+    with path.open("rb") as f:
+        head = f.read(1024)
+    if head.startswith(b"%PDF-"):
+        return ".pdf"
+    if head.startswith(b"{\\rtf"):
+        return ".rtf"
+    if re.match(rb"(?i)(?:\xef\xbb\xbf)?\s*(?:<\?xml[^>]*>\s*)?(?:<!doctype html|<html[\s>])", head):
+        return ".html"
+    if head.startswith(b"PK\x03\x04"):
+        try:
+            with zipfile.ZipFile(path) as z:
+                names = set(z.namelist())
+                kind = z.open("mimetype").read(80) if "mimetype" in names else b""
+        except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError):
+            return ""
+        known = {b"application/epub+zip": ".epub", b"application/vnd.oasis.opendocument.text": ".odt"}
+        inside = {"word/document.xml": ".docx", "ppt/presentation.xml": ".pptx", "xl/workbook.xml": ".xlsx"}
+        return known.get(kind.strip()) or next((end for name, end in inside.items() if name in names), "")
+    return ""
+
+
 CODE_CHAIN = re.compile(r"(?<!`)`(?:[^`\n]+(?:``)+)+[^`\n]+`(?!`)")
 
 
@@ -1866,6 +1901,15 @@ def convert(path, lang="eng", ocr=True, cache=None):
     """Return (text, flags). Raises Unreadable when the file holds something this machine cannot read."""
     path = Path(path)
     ext = path.suffix.lower()
+    real = true_ending(path) if ext in READABLE and ext not in CODE else ""
+    if real == ".rtf" and ext in OLD_OFFICE and not shutil.which("pandoc"):
+        real = ""  # the reader of Word files can read it, and that of RTF cannot here
+    if real and real != (".html" if ext in HTML else f".{OFFICE.get(ext, ext[1:])}"):  # a page saved as .txt came with all its tags, and a PDF as .txt not at all
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / f"a{real}"
+            shutil.copyfile(path, copy)
+            text, notes = convert(copy, lang, ocr, cache)
+        return text, [f"its ending is {ext or 'missing'}, but it is a {real} file and was read as one", *notes]
     if ext == ".pdf":
         return from_pdf(path, lang, ocr, cache)
     reader = from_old if ext in OLD_OFFICE or ext in EBOOKS else ZIPPED.get(OFFICE.get(ext, ext[1:]))

@@ -264,7 +264,7 @@ class Converters(ForgeCase):
 
     def test_a_tool_that_is_missing_or_fails_is_named(self):
         for name in ("a.odt", "b.pdf", "c.doc"):
-            (self.tmp / name).write_bytes(b"%PDF-1.4")
+            (self.tmp / name).write_bytes(b"%PDF-1.4" if name == "b.pdf" else b"broken")
         with mock.patch.object(convert.shutil, "which", return_value=None):
             with self.assertRaisesRegex(convert.Unreadable, ".odt needs pandoc"):
                 convert.convert(self.tmp / "a.odt")
