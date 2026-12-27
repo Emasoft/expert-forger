@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import audit, concepts, digest, draft, exam, ingest, practice, sources, validate
+from . import audit, classify, concepts, digest, draft, exam, ingest, practice, sources, validate
 from .core import ForgeError, find_workspace
 from .state import checked
 
@@ -46,6 +46,8 @@ def build():
     cmd("scope", "exclude headings, files or chunk ids that match", ("pattern", {}), ("reason", {}), ("--source", {}))
     cmd("packets", "write packets for the digest workers, and say what the run will cost", ("--size", {"type": int, "default": 10000}))
     cmd("ceiling", "stop before the workers start if the run is expected to use more tokens", ("tokens", {"type": int, "help": "0 for none"}), ("reason", {"help": "who set it, and why; the audit repeats it"}))
+    cmd("classifier", "let a classifier say which more statements a second reader must see", ("profile", {"help": "a classifier profile of llm-ext, or off"}), ("reason", {"nargs": "?", "help": "who agreed that statements and their sections go to the service behind it; the audit repeats it"}),
+        ("--without", {"action": "append", "default": [], "metavar": "SID", "help": "never send this source"}))
     cmd("check-atoms", "verify what the digest workers wrote")
     cmd("audit-list", "packets to read a second time", ("--share", {"type": float, "default": 0.3, "help": "share of the packets without a high-value or doubtful statement, thinnest first"}))
     cmd("alias", "map a proposed or renamed topic to one of the map", ("new", {}), ("topic", {}))
@@ -126,6 +128,7 @@ def run(a):
         "scope": lambda: (digest.scope(ws, a.pattern, a.reason, a.source), True),
         "packets": lambda: digest.packets(ws, a.size),
         "ceiling": lambda: (digest.ceiling(ws, a.tokens, a.reason), True),
+        "classifier": lambda: (classify.choose(ws, a.profile, a.reason, a.without), True),
         "check-atoms": lambda: logged("check-atoms (evidence)", lambda: digest.check_atoms(ws)),
         "audit-list": lambda: (digest.audit_list(ws, a.share), True),
         "alias": lambda: (digest.alias(ws, a.new, a.topic), True),

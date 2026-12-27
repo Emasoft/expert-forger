@@ -6,6 +6,7 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 
+from . import classify
 from .core import (
     ALONE,
     ANSWER,
@@ -766,6 +767,8 @@ def check_atoms(ws, save=True):
         lines.append(f"{len(waiting)} chunks are in no packet yet; run expert-forge packets")
     rows = list(kept.values())
     doubt = {a["id"]: doubts(a, chunks[a["chunk"]]) for a in rows}
+    support, told, asked = classify.opinions(ws, [a for a in rows if a["value"] != "high" and not doubt[a["id"]]], chunks, save)
+    doubt.update({i: f"a classifier finds little support for it in this text ({p:.2f})" for i, p in support.items() if p < classify.LEAST})
     packets, sheet, left = second_reading(ws, rows, chunks, doubt, save)
     count, once = Counter(a["chunk"] for a in rows), []
     for pid in found:
@@ -792,7 +795,7 @@ def check_atoms(ws, save=True):
     lines.insert(0, f"atoms {len(rows)}; dropped by verifiers {removed}; packets needing work {bad}; not read twice {len(packets)} packets, {sheet} statements")
     if packets:
         lines.append(f"{' '.join(sorted(packets))}: high-value or doubtful statements that only one worker has read; run expert-forge audit-list")
-    lines += once + left
+    lines += once + left + told
     if sheet:
         lines.append(f"start one forge-verifier for each {ws.root / 'second-reading'}/s*.md without a .jsonl beside it, with three lines: \"statement review\", \"Read: <that file>\", "
                      "\"Write (does not exist yet): <the same path, ending in .jsonl>\"; then run check-atoms again")
@@ -801,7 +804,7 @@ def check_atoms(ws, save=True):
     if unknown:
         lines.append("topics that map.tsv does not have; their statements are kept (renamed or misspelled: expert-forge alias <this topic> <topic of the map>; or put the topic back; or - when out of scope): " + ", ".join(unknown))
     lines += [f"{t} is a topic of map.tsv and also the old name of {alias[t]}, so statements on both go there. Give the topic of the map another id, or take it out if it is no topic of its own" for t in reused]
-    return "\n".join(lines), not bad and not fresh and not reused and not packets and not once and not sheet
+    return "\n".join(lines), not bad and not fresh and not reused and not packets and not once and not sheet and asked
 
 
 def alias(ws, new, topic):

@@ -404,6 +404,9 @@ def audit(ws, plugin):
                     "Corrected versions, if any, are among the statements kept.")
     gaps += [f"- High-value statement refused ({r['why']}) and given up: {r['reason']}" for r in read_jsonl(ws.root / "given-up.jsonl")]
     gaps += [f"- Token ceiling set to {r['ceiling'] or 'none'}: {r['reason']}" for r in read_jsonl(ws.root / "ceilings.jsonl")]
+    setting, seen = read_json(ws.brief).get("classifier"), {r["id"]: r["supports"] for r in read_jsonl(ws.root / "classified.jsonl")}
+    if setting:
+        gaps.append(f"- A classifier (llm-ext profile {setting['profile']}) compared {sum(p is not None for p in seen.values())} statements of middle and low value with their sections, to find those that a second reader must see. Who agreed: {setting['reason']}")
     loops = read_json(ws.loops) if ws.loops.exists() else {}
     gaps += [f"- {k} needed {n} fix loops" + (" and did not pass" if n > MAX_LOOPS else "") for k, n in loops.items()]
     out += ["", "## Gaps", "", *(gaps or ["- None recorded."]), ""]
