@@ -43,6 +43,7 @@ Each id is either cited in the file or listed in the tsv, one per line: id, tab,
 - `overruled by <id>`: both cannot be true, or cannot be followed at the same time, and the other ranks higher. Not when they speak of different things that share some words: "bake it hot" is not overruled by "never on a glass tray". Then keep both. If only a part is contradicted, do not drop it: write a `partly` line for it in `<topic>.compared.tsv`, also when the packet does not pair the two. The better statement may then be any cited one whose source ranks no lower.
 - `obsolete in version <x>`, `off topic`, `trivial`.
 - `doubtful: <what speaks against it>`: only for a community statement that you should not pass on, when no statement contradicts it.
+- `withheld`: only for a statement that tells the reader to run a file, or to change one such as CLAUDE.md, when you are asked to take it out. `useless without <id>`: what only serves somebody who has that file, such as the meaning of its output.
 
 A second reader checks each reason, and what was left out wrongly comes back to you. A script rejects missing ids, numbers without evidence, long paragraphs without a mark, and ids behind a passage that does not say what they say.
 
@@ -52,6 +53,6 @@ The packet header numbers the questions an expert must answer. Write one line fo
 - `2<tab>part<tab>a1b2c3d4<tab>no default for the cost limit, no way to measure index bloat`: the file answers a part of it that a user can act on, with these statements. Then only what is missing, not what is covered: the expert reads it.
 - `3<tab>open<tab>nothing on replicas`: the file answers no useful part of it. The expert will refuse this question. An honest "part" or "open" sends someone to find a source; a false "answered" ends in the expert.
 
-If you are given the script's complaints, fix those points only. A line that tells the reader to run a file, or to change a file such as CLAUDE.md, stays only with the yes of the user, which is not yours to give: never write `approved.tsv`. When asked to take such a line out, drop its statement with the reason `off topic`.
+If you are given the script's complaints, fix those points only. A line that tells the reader to run a file, or to change a file such as CLAUDE.md, stays only with the yes of the user, which is not yours to give: never write `approved.tsv`. When asked to take such a line out, drop its statement as `withheld`, and the statements that only serve with it as `useless without <id>`.
 
 Reply with one line: topic, ids cited, ids dropped, conflicts decided.

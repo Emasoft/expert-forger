@@ -811,7 +811,7 @@ class Unspaced(ForgeCase):
 
     def test_a_reason_in_chinese_has_words(self):
         self.assertEqual([length(t) >= 4 for t in ("不同的条件下都成立，一个是默认值", "两者都对", "one two three four", "too short")], [True, False, True, False])
-        self.assertIsNone(digest.drop_problem("a1", "doubtful: 官方文档说明相反的行为而且版本不同", set(), set(), set()))
+        self.assertIsNone(digest.drop_problem("a1", "doubtful: 官方文档说明相反的行为而且版本不同", set(), set(), set(), {}, {}))
 
     def test_copied_text_is_found(self):
         copied = self.judged(self.ZH[:60], self.ZH[:30], reuse="summarize")
@@ -951,6 +951,27 @@ class Merge(ForgeCase):
         self.assertIn(f"{self.two} must come back, it is not overruled: both can stand", text)
         self.assertTrue(self.merged(good, f"{self.two}\tduplicate of {self.one}\n")[1])
         self.assertNotIn("drop review", digest.check_merge(self.ws)[0], "its words stand in the other statement")
+
+    def test_an_order_is_left_out_as_withheld_and_what_hangs_on_it_too(self):
+        """It had to go "as off topic", and the reader of the reasons rightly brought it back: a circle (TRDD-5V5GPHSI)."""
+        rows = read_jsonl(self.ws.atoms)
+        order = {**rows[1], "id": "a11111111", "text": "Find bloated tables with the `bloat.py` script of the kit.", "quote": "x"}
+        output = {**rows[1], "id": "a22222222", "text": "TRUNCATED=1 in its output means that the scan stopped early.", "quote": "x"}
+        write_text(self.ws.atoms, "".join(json.dumps(r) + "\n" for r in (*rows, order, output)))
+        good = f"Set the scale factor to 0.01. <!-- a:{self.one},{self.two} -->"
+        beside = "".join(f"{i}\tapart\t{self.one}\tspeaks of a script of the kit, not of a setting\n" for i in ("a11111111", "a22222222"))
+
+        def left(*reasons):
+            self.merged(good, "".join(f"{i}\t{why}\n" for i, why in zip(("a11111111", "a22222222"), reasons)), compared=f"{self.two}\tsame\t{self.one}\tforum habit\n{beside}")
+            return digest.check_merge(self.ws)
+
+        text, ok = left("withheld", "useless without a11111111")
+        self.assertTrue(ok, text)
+        sheet = [json.loads(line)["block"] for line in (self.ws.root / "drop-review.jsonl").read_text().split("\n") if line]
+        self.assertEqual(len(sheet), 1, "a script can see that it is an order; whether the other hangs on it only a reader can")
+        self.assertIn("a22222222 is dropped as withheld, and does not tell the reader to run a file", left("withheld", "withheld")[0])
+        self.assertIn("a22222222 is dropped as useless without a11111111, which is not withheld", left("trivial", "useless without a11111111")[0])
+        self.assertIn("is dropped as useless without nothing", left("withheld", "useless without the script")[0])
 
     def test_a_later_reader_cannot_overwrite_an_earlier_one(self):
         """All readers of one kind wrote into one file, and one of them did not keep the lines of the others: seven verdicts were gone (TRDD-5V5GPHSI)."""
