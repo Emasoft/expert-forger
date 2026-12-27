@@ -456,6 +456,15 @@ class Atoms(ForgeCase):
                 self.assertIn(why, read_jsonl(self.ws.root / "kept/p001.jsonl")[0]["doubt"])
                 self.assertEqual(digest.audit_list(self.ws, 0), "p001")
         self.assertIn("the source says 'may'", digest.doubts({"text": "It fails on old disks.", "quote": "It may fail on old disks"}, {"text": "It may fail on old disks."}))
+
+    def test_a_command_without_its_quotes_is_doubtful(self):
+        """`--exec "make test"` became two arguments, in a statement of low value that nobody reads twice (TRDD-5V5GPHSI)."""
+        page = "Test each commit:\n\n```\n$ git rebase -i --exec \"make test\"\n$ git log --grep 'one word'\n```\n\nOr write `find . -name '*.c'` first. It's \"well known\"."
+        for text, said in (("git rebase -i --exec make test runs the tests after each commit.", 'git rebase -i --exec "make test"'), ("Run `git rebase -i --exec make test`.", 'git rebase -i --exec "make test"'),
+                           ("List them with find . -name *.c, then go on.", "find . -name '*.c'"), ('Run `git rebase -i --exec "make test"` often.', ""), ("Run git rebase -i --exec 'make test'.", ""),
+                           ("It is well known.", ""), ("Use git rebase -i and its --exec option.", "")):
+            self.assertEqual(digest.unquoted(text, page), said, text)
+        self.assertIn('the source writes the command with quotes: git rebase -i --exec "make test"', digest.doubts({"text": "git rebase -i --exec make test runs them.", "quote": "Test each commit"}, {"text": page}))
         self.write(self.atom(text="A partial index suits a sparse predicate well.", quote="A partial index suits a sparse predicate", value="low"))
         self.assertTrue(digest.check_atoms(self.ws)[1], "plain statements of low value need no second reader")
 

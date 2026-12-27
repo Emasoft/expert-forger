@@ -451,6 +451,18 @@ def passage(parts, quote):
     return "\n\n".join(parts)
 
 
+def unquoted(text, section):
+    """A command of the section that the statement repeats without its quotes: `--exec "make test"` is one argument, `--exec make test` is two."""
+    said = " ".join(text.replace("`", " ").split())
+    code = [line for block in re.findall(r"(?ms)^(`{3,})[^\n]*\n(.*?)^\1", section) for line in block[1].split("\n")] + re.findall(r"(?<!`)`([^`\n]+)`(?!`)", section)
+    for line in code:
+        line = " ".join(line.split()).removeprefix("$ ")
+        bare = " ".join(re.sub("[\"']", "", line).split())
+        if bare != line and len(bare.split()) > 2 and line not in said and re.search(rf"(?<!\S){re.escape(bare)}(?=[.,;:)]*(?:\s|$))", said):
+            return line
+    return ""
+
+
 def doubts(a, chunk):
     """Signs that a statement says something else than its source. Only a reader can decide, so these never reject."""
     said, text, out = passage(re.split(r"\n\s*\n|(?<=[.!?:])\s+", chunk["text"]), a["quote"]), a["text"], []
@@ -466,6 +478,8 @@ def doubts(a, chunk):
     stronger = [kind.search(text).group() for kind in STRONG if kind.search(text) and not kind.search(said)]
     if stronger:
         out.append(", ".join(f"'{w}'" for w in stronger) + " is not in the source sentence")
+    if unquoted(text, chunk["text"]):
+        out.append(f"the source writes the command with quotes: {unquoted(text, chunk['text'])}")
     if HEDGED.search(said) and not HEDGED.search(text):
         out.append(f"the source says '{HEDGED.search(said).group()}'")
     return "; ".join(out + beside)
