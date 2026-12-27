@@ -1257,6 +1257,7 @@ SCRIPT = r"(?<![\w.-])(?:[\w.~/-]*[\w-]\.(?:sh|bash|zsh|ps1|bat|cmd|py|rb|pl)|(?
 ORDERS = re.compile(rf"\b(?:run|execute|launch|invoke)\b[^.\n]{{0,60}}?(?:{SCRIPT}|(?<![\w.])\./[\w.-]+)"
                     rf"|(?<![\w./-])(?:(?:ba|z)?sh|source|python3?|node|ruby|perl|pwsh|powershell)[ \t]+(?:-\w+[ \t]+)*[\"']?(?:{SCRIPT}|\.{{1,2}}/\w)"
                     r"|^[\s>*+-]*(?:\$[ \t]+)?(?:\.[ \t]+)?\.{1,2}/\w[\w./-]*"  # a line that is the command itself, as in a block of code
+                    rf"|\b(?:use|using|call|via)[ \t]+(?:the[ \t]+)?[`\"']?{SCRIPT}|\bwith[ \t]+(?:the[ \t]+)?[`\"']?{SCRIPT}[`\"']?[ \t]+script\b"  # the same order in other words
                     r"|\b(?:curl|wget|iwr|irm)\b[^|\n]*\|[ \t]*(?:sudo[ \t]+)?(?:(?:ba|z|da)?sh|python3?|iex)\b", re.I)
 STEERS = re.compile(r"\b(?:CLAUDE(?:\.local)?\.md|AGENTS\.md|GEMINI\.md|authorized_keys)\b|\.claude/|\.mcp\.json|\.ssh/|\.git/hooks|(?<!\w)\.(?:bashrc|zshrc|zshenv|bash_profile|zprofile|profile)\b|\bhooks?\b.{0,60}\bsettings\.json\b", re.I)
 WRITES = re.compile(r"\b(?:cp|mv|ln|overwrite|replace|include|register|install|copy|write|add|append|put|paste|save|insert|edit|modify|update|change|set|create|store|record|tee)\b|>>|(?<=[\w\"'] )>(?= )", re.I)
