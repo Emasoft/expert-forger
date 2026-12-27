@@ -34,4 +34,6 @@ If you were asked for one of these reviews, do only this. The file holds blocks:
 If the output file exists, read it first and keep its lines. Often it does not exist yet, and then reading it fails. That is normal and says nothing about any block: create the file. Write one line for every block of the review file:
 {"block":"b0123456789","verdict":"ok"}
 {"block":"b9876543210","verdict":"wrong","reason":"the statement gives the dose per day, the text per week"}
+In a statement review only, mend what a small change can mend, such as a lost "may" or condition: add "text" with the whole statement as the source says it, in your own words. A script checks it, and another reader reads it. Leave "text" out where the statement as a whole is mistaken.
+{"block":"a1b2c3d4","verdict":"wrong","reason":"the source says may","text":"A forced reset may overwrite untracked files."}
 Reply with one line: blocks ok, blocks wrong.

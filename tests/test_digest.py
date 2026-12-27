@@ -551,6 +551,32 @@ class Atoms(ForgeCase):
         self.assertTrue(self.read_twice()[1])
         self.assertEqual(len(read_jsonl(self.ws.atoms)), 2)
 
+    def test_a_reader_can_mend_a_statement_and_nobody_reads_the_packet_again(self):
+        """One word was missing, and a new worker read 10,000 tokens to add it (TRDD-5V5GPHSI)."""
+        def answer(**more):
+            sheet, aid = self.waiting_sheet()
+            write_text(sheet.with_suffix(".jsonl"), json.dumps({"block": aid, "verdict": "wrong", "reason": "only large ones", **more}) + "\n")
+            return sheet, digest.check_atoms(self.ws)[0]
+
+        sheet, out = answer(text="Set the autovacuum scale factor to 0.01 on each large table.")
+        self.assertIn('add "text"', sheet.read_text() if sheet.exists() else (self.ws.root / "second-reading").glob("s*.md").__next__().read_text(), "the sheet says how")
+        self.assertIn("p001: 1 statement mended by its second reader", out)
+        mended, = read_jsonl(self.ws.atoms)
+        self.assertEqual((mended["text"], mended["quote"], mended["value"]), ("Set the autovacuum scale factor to 0.01 on each large table.", "set it to 0.01 on each large table", "high"))
+        self.assertIn("not read twice 0 packets, 1 statements", out, "somebody else reads it")
+        self.assertEqual([r["why"] for r in read_jsonl(self.ws.root / "rejected.jsonl")], ["the second reader says: only large ones"], "the audit can tell")
+        again = next(f for f in (self.ws.root / "second-reading").glob("s*.md") if mended["id"] in f.read_text())
+        write_text(again.with_suffix(".jsonl"), json.dumps({"block": mended["id"], "verdict": "ok"}) + "\n")
+        out, ok = digest.check_atoms(self.ws)
+        self.assertTrue(ok, out)
+        self.assertNotIn("mended", out)
+
+    def test_a_correction_that_its_source_does_not_give_is_refused(self):
+        sheet, aid = self.waiting_sheet()
+        for text in ("Set the autovacuum scale factor to 0.07 on each large table.", "", 5, None):
+            write_text(sheet.with_suffix(".jsonl"), json.dumps({"block": aid, "verdict": "wrong", "reason": "too wide", "text": text}) + "\n")
+            self.assertIn("rejected 1 (the second reader says x1)", digest.check_atoms(self.ws, save=False)[0], text)
+
     def test_a_reader_is_told_which_file_to_write(self):
         """Two bare paths made readers open the file they had to write; one gave up and one blamed the statement (TRDD-OSH1W8VI)."""
         self.write(self.atom())

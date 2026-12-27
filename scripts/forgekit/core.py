@@ -376,7 +376,8 @@ def review_verdicts(path):
         row = row if isinstance(row, dict) else {}
         block, verdict = row.get("block") or row.get("atom"), {"ok": "ok", "wrong": "wrong", "drop": "wrong"}.get(str(row.get("verdict")).lower())
         if isinstance(block, str) and verdict:
-            said[block] = {"verdict": verdict, "reason": str(row.get("reason") or "").encode("utf-8", "replace").decode("utf-8")}  # JSON can hold half a character, a file cannot
+            said[block] = {k: str(row.get(k) or "").encode("utf-8", "replace").decode("utf-8") for k in ("reason", "text")}  # JSON can hold half a character, a file cannot
+            said[block]["verdict"] = verdict
         else:
             odd.append(raw)
     return said, odd
