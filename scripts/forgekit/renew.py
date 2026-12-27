@@ -9,7 +9,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from . import sources
-from .convert import Unreadable, convert
+from .convert import convert
 from .core import ForgeError, Workspace, norm, read_jsonl
 
 
@@ -28,10 +28,7 @@ def fetched(there, row, held):
 
 
 def text_of(path):
-    try:
-        return f" {norm(convert(path)[0])} "
-    except (Unreadable, OSError, ValueError) as e:
-        raise ForgeError(f"{path.name} cannot be read now: {e}") from e
+    return f" {norm(convert(path)[0])} "
 
 
 def changed(ws):
@@ -58,11 +55,13 @@ def changed(ws):
                         gone.append(f)
                         lost += rests[row["sid"], f]
                     elif not filecmp.cmp(home / f, new / f, shallow=False):
+                        old, text = text_of(home / f), text_of(new / f)
+                        if old == text:  # a page gets another stylesheet with each release of its site
+                            continue
                         other.append(f)
-                        if rests[row["sid"], f]:
-                            text = text_of(new / f)
-                            lost += [a for a in rests[row["sid"], f] if f" {norm(a['quote'])} " not in text]
-        except (ForgeError, OSError) as e:
+                        # Both are read in the same way here, so what this way cannot find in either, such as a scan in another language, is not called lost.
+                        lost += [a for a in rests[row["sid"], f] for quote in [f" {norm(a['quote'])} "] if quote in old and quote not in text]
+        except Exception as e:  # one source that cannot be read must not end the look at the others
             closed += 1
             lines.append(f"NOT SEEN {name}: {sources.told(e, 200)}")
             continue

@@ -42,6 +42,21 @@ class Changed(ForgeCase):
         self.assertEqual(before, {p: p.read_bytes() for p in self.ws.root.rglob("*") if p.is_file()})
         self.assertEqual(cli.main(["-w", str(self.ws.root), "changed"]), 1)
 
+    def test_only_the_text_of_a_page_counts(self):
+        """The site of Git had a new stylesheet, and its page was called changed."""
+        page = self.add("p.html", "<html><head><link href='a.css'></head><body><p>Keep the reflog for ninety days.</p></body></html>").split()[0]
+        write_text(Path(next(r for r in read_jsonl(self.ws.sources_db) if r["sid"] == page)["origin"]), "<html><head><link href='b.css'></head><body><p>Keep the reflog for ninety days.</p></body></html>")
+        self.assertEqual(renew.changed(self.ws), ("sources 2: as before 2, changed 0, not seen 0", True))
+
+    def test_a_file_that_breaks_the_reader_does_not_end_the_look(self):
+        self.add("b.md", "# Other\n\nText.\n")
+        write_text(self.file, TEXT + "More.\n")
+        with mock.patch.object(renew, "convert", side_effect=RecursionError("too deep")):
+            text, ok = renew.changed(self.ws)
+        self.assertFalse(ok)
+        self.assertIn("sources 2: as before 1, changed 0, not seen 1", text)
+        self.assertIn("too deep", text)
+
     def test_a_source_that_cannot_be_seen_is_not_called_unchanged(self):
         self.file.unlink()
         text, ok = renew.changed(self.ws)

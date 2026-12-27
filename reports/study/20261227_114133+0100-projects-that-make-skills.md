@@ -26,7 +26,7 @@ All were written anew; no code or text was copied. The commit of each source sta
 
 ## Not adopted, and why
 
-- Adding sources to a finished expert, and a check whether its sources changed (many projects): the largest gap found. A run can take new sources, but nothing watches the old ones. It needs a design of its own, so it is not in 0.5.0.
+- Adding sources to a finished expert, and a check whether its sources changed (many projects): the largest gap found. A run can take new sources, but nothing watches the old ones. Correction of 2026-12-27, after this report: a small answer to it, `expert-forge changed`, is in 0.5.0 after all (TRDD-Y5HUMDX0).
 - Video and audio: subtitles are read; the rest needs heavy tools.
 - Export to other assistants, MCP servers, a query tool: the goal is a Claude Code plugin.
 - Leaving out what the model already knows: it needs a model call for each statement. The new note of the exam points at the same problem.
