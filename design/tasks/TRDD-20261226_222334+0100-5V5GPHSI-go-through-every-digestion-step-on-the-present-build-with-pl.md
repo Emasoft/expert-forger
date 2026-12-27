@@ -1,10 +1,10 @@
 ---
 trdd-id: 5V5GPHSI
 title: Go through every digestion step on the present build with planted errors
-column: todo
+column: dev
 status: tasked
 created: 2026-12-26T22:23:34+0100
-updated: 2026-12-26T22:23:34+0100
+updated: 2026-12-27T01:51:37+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: audit
@@ -35,3 +35,4 @@ One run on a small public corpus with at least four formats, from init to AUDIT.
 ## Approval log
 
 - 2026-12-26T22:23:34+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-27T01:51:37+0100 — column → dev by main-agent@expert-forger.

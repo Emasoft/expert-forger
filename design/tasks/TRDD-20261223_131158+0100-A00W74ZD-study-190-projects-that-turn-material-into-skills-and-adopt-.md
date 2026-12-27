@@ -1,10 +1,10 @@
 ---
 trdd-id: A00W74ZD
 title: Study 190 projects that turn material into skills and adopt their best ideas
-column: todo
+column: dev
 status: tasked
 created: 2026-12-23T13:11:58+0100
-updated: 2026-12-26T22:23:55+0100
+updated: 2026-12-27T09:39:33+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: spike
@@ -49,6 +49,7 @@ The list names 190 different GitHub repositories (all reachable on 2026-12-23; 5
 - 2026-12-23T13:11:58+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-26T19:03:54+0100 — column → blocked by main-agent@expert-forger. offered to the user on 2026-12-26 with its token cost and not chosen
 - 2026-12-26T22:23:55+0100 — column → todo by main-agent@expert-forger. the goal of the user names all cards
+- 2026-12-27T09:39:33+0100 — column → dev by main-agent@expert-forger.
 
 ## Notes
 
