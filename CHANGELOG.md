@@ -16,10 +16,15 @@ First public release.
 
 ### What was tried, and what was not
 
-- One forge ran from start to audit: a small expert on SQLite performance, from about 24,500 tokens of source text. No forge of a whole book has been tried.
+- Two forges ran from start to audit. A small expert on SQLite performance, from about 24,500 tokens of source text. And one on getting lost work back in Git, from 11 sources in four formats, with errors planted at every step: its exam showed no gain, because the model without the plugin already passed 96%.
+- One plugin that was not forged here went through the exam: 24 of 28 answers right with it and without it, so no gain was shown either.
+- No forge of a whole book has been tried.
 - All tests ran on macOS with Python 3.9 and 3.15.
 - The guard hook was tried in two live sessions on macOS with Haiku: four ways to print or run corpus text, a write of a worker outside of the run and an examinee that opened the questions were refused, and the workers did what they are allowed to do. No live session was tried on Linux or Windows.
+- Of 30 merged passages that were altered on purpose, the checks and a second reader found 22, with the optional classifier switched on.
 - See `Limits` in the README for what the checks cannot see.
+
+- An optional classifier (`expert-forge classifier`) points second readers to more statements and passages. It is off until you agree, because it sends text to the service behind a profile of `llm-ext`.
 
 ### What it reads
 
@@ -27,7 +32,7 @@ First public release.
 
 ### Known open points
 
-- No command had a live run on this exact build. The forge named above, `/expert-forger:forge-status` and `/expert-forger:forge-scan` ran on earlier builds. No complete exam of a plugin that was not forged here has been run.
+- No slash command had a live run on this exact build. The first forge named above, `/expert-forger:forge-status` and `/expert-forger:forge-scan` ran on earlier builds. The practice cases, which load the plugin, have not been run on this build.
 - A key of the exam can still ask for a reason instead of an action; no script or reader takes such a point out. The score and the audit say how many wins may rest on one, and what is left of the gain without them; an exam can still pass when nothing is left.
 - An examinee can open the packets of the run, because the arm that answers from the raw sources needs them. The guard keeps it from the keys only.
 - `status` takes 3 to 4 seconds of processor time on 3,000 statements in one topic.
