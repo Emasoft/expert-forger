@@ -12,6 +12,7 @@ TIMEOUT = 600
 TYPEWRITTEN = 0.6  # above this share of fixed-width signs the font says nothing about code
 ITEM = re.compile(r"[\u2022\u25e6\u25aa\u25cf\u25cb\u25a0\uf0b7\u2013\u2014*\u00b7o-]|\(?\d{1,3}[.):]|\(?[a-zA-Z][.)]|\[[^\]]{1,12}\]|\d+(\.\d+)+\.?")
 CAPTION = re.compile(r"(table|tab\.|figure|fig\.|listing|tabelle|abbildung|abb\.|tabella|figura|tabla|tableau) *[\dA-Z]+(?!\w)", re.I)
+RAISED = re.compile(r"[+\u2212-]?\d[\d,.\s\u2013-]*")
 RUN = re.compile(r'<page number="(\d+)"[^>]*? width="(\d+)"|<fontspec id="(\d+)" size="-?\d+" family="([^"]*)"|<text top="(-?\d+)" left="(-?\d+)" width="(-?\d+)" height="(-?\d+)" font="(\d+)">(.*?)</text>', re.S)
 
 
@@ -65,11 +66,13 @@ def rebuild(xml, pages):
     fixed, every = (sum(len("".join(r.text.split())) for _, runs in sheets.values() for r in runs if r.fixed or not only) for only in (True, False))
     typed = fixed > TYPEWRITTEN * every
     edges = Counter((r.top // 4, re.sub(r"\d+", "#", r.text.strip())) for _, runs in sheets.values() for r in runs if r.fixed)
-    out, blocks, count, broken = [], [], Counter(), []
+    out, blocks, count, broken, raised = [], [], Counter(), [], Counter()
     for n, page in enumerate(pages, 1):
         width, runs = sheets.get(n, (0, []))
         if runs and page.strip():
             try:
+                page, found = powers(page, runs)
+                raised += found
                 place, found = arranged(page, width, runs, typed, edges)
                 page = place.text(blocks)
                 count += found
@@ -78,6 +81,8 @@ def rebuild(xml, pages):
         out.append(page)
     done = ", ".join(f"{count[k]} {k}s" for k in ("listing", "table") if count[k])
     notes = [f"{done} rebuilt from the layout" + (f", {count['missed']} left as plain lines" if count["missed"] else "")] if done else []
+    if raised:
+        notes.append(f"raised numbers, written with ^: {raised['marked']}" + (f"; not found in the text: {raised['missed']}" if raised["missed"] else ""))
     return out, blocks, notes + ([f"code and tables are plain lines on page {', '.join(broken[:5])}" + (f" and {len(broken) - 5} more" if len(broken) > 5 else "")] if broken else [])
 
 
@@ -112,6 +117,43 @@ def read_runs(xml):
             if text.strip() and width > 0 and height > 0:
                 runs.append(Run(top, left, left + width, top + height, fonts.get(m.group(9), False), text))
     return sheets
+
+
+def powers(page, runs):
+    """(the page with a ^ before each small raised number, how many): 10 to the power of 6 is not 106. The runs get the sign as well, so a table still holds the words of its lines."""
+    wanted, said, last = {}, "", None
+    for r, after in zip(runs, [*runs[1:], None]):
+        beside = last and -3 <= r.left - last.right <= 3 and r.top < last.bottom and last.top < r.bottom
+        if (beside and r.height < 0.8 * last.height and r.bottom < last.bottom - 0.15 * last.height and last.text[-1:].strip() and RAISED.fullmatch(r.text.strip())
+                and not (after and after.text.lstrip()[:1] in ("/", "\u2044") and after.left - r.right <= 3)):  # one half is no power
+            wanted.setdefault(("".join(said.split())[-20:], "".join(r.text.split())), []).append(r)
+            said, last = "", r  # where the page has this number is not known yet
+        else:
+            said, last = said * bool(beside) + r.text, r
+
+    def loose(signs):
+        return r"\s*".join(map(re.escape, signs))
+
+    def spots(before, rest):
+        return [m.span(1) for m in re.finditer(r"(?<!\d)" * before[0].isdigit() + loose(before) + rest, page)]
+
+    edits, alone = [], {}
+    for (before, number), those in wanted.items():
+        found = spots(before, rf"(\s?){loose(number)}(?!\d)")
+        if len(found) == len(those):  # else the same words stand on the page without a raised number, and nothing tells them apart
+            edits += [(*gap, "^", those) for gap in found]
+        else:
+            alone.setdefault(number, []).append((spots(before, r"()(?!\s?\d)"), those))
+    for number, groups in alone.items():  # pdftotext can give it a line of its own
+        lines = [m.span() for m in re.finditer(rf"(?m)^[ \t]*{re.escape(number)}[ \t]*\n\n?", page)]
+        if len(lines) == sum(len(those) for _, those in groups) and all(len(found) == len(those) for found, those in groups):
+            edits += [(*line, "", ()) for line in lines] + [(at, at, "^" + number, those) for found, those in groups for at, _ in found]
+    marked = {id(r): r for *_, those in edits for r in those}
+    for r in marked.values():
+        r.text = "^" + r.text.lstrip()
+    for start, end, sign, _ in sorted(edits, key=lambda e: e[:2], reverse=True):
+        page = page[:start] + sign + page[end:]
+    return page, Counter(marked=len(marked), missed=sum(map(len, wanted.values())) - len(marked))
 
 
 def in_lines(runs):

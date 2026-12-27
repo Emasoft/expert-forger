@@ -49,6 +49,41 @@ class Layout(unittest.TestCase):
 PROSE_LINES = [(60 + 20 * i, 90, PROSE) for i in range(8)]
 
 
+class Raised(unittest.TestCase):
+    """10 to the power of 6 came out as 106 (TRDD-AG1JTAC6)."""
+
+    def powers(self, page, *runs):
+        """A run is (left, text) or (left, text, "up"); a sign is 6 wide, a raised one 4."""
+        made = [pages.Run(100, left, left + len(text) * (4 if up else 6), 108 if up else 116, False, text) for left, text, *up in runs]
+        page, count = pages.powers(page, made)
+        return page, dict(count), [r.text for r in made]
+
+    def test_a_raised_number_gets_a_sign(self):
+        self.assertEqual(self.powers("about 106 rows\n", (0, "about 10"), (48, "6", "up"), (52, " rows")), ("about 10^6 rows\n", {"marked": 1, "missed": 0}, ["about 10", "^6", " rows"]))
+        self.assertEqual(self.powers("by 10−3 or 108, no more", (0, "by 10"), (30, "\u22123", "up"), (38, " or 10"), (74, "8", "up"), (78, ", no more"))[0], "by 10^\u22123 or 10^8, no more")
+
+    def test_one_on_a_line_of_its_own_goes_back(self):
+        page, count, _ = self.powers("80\n\nis about 2\n\n(the 2 is 1.2 x 10\n24\nend\n", (0, "is about 2"), (60, "80", "up"), (68, " (the 2 is 1.2 x 10"), (182, "24", "up"))
+        self.assertEqual((page, count), ("is about 2^80\n\n(the 2 is 1.2 x 10^24\nend\n", {"marked": 2, "missed": 0}))
+
+    def test_without_proof_nothing_changes(self):
+        for page, runs in (("a 106 and a 106\n", [(0, "a 10"), (24, "6", "up")]),  # one of them is a number of its own
+                           ("7\nnothing like it\n", [(0, "a 10"), (24, "6", "up")]), ("a 1/2 of it", [(0, "a "), (12, "1", "up"), (16, "/2 of it")]),
+                           ("a 31/2 inch", [(0, "a 3"), (18, "1", "up"), (22, "/"), (28, "2 inch")]), ("a 10   6", [(0, "a 10"), (60, "6", "up")]), ("a 10th", [(0, "a 10"), (24, "th", "up")])):
+            self.assertEqual(self.powers(page, *runs)[0], page)
+
+    def test_a_table_with_one_is_still_found(self):
+        rows = [("Store", "Rows", "Limit"), ("small", "10", "none"), ("large", "10", "none"), ("huge", "10", "none")]
+        runs = grid(200, 30, (90, 250, 400), rows)
+        xml = sheet(*PROSE_LINES[:3], *runs)
+        for top, power in ((230, "3"), (260, "6"), (290, "9")):
+            xml = xml.replace(f'<text top="{top}" left="400"', f'<text top="{top}" left="262" width="4" height="8" font="0">{power}</text>\\n<text top="{top}" left="400"')
+        text = "\n".join([PROSE] * 3 + ["Store", "Rows", "Limit", "small", "103", "none", "large", "106", "none", "huge", "109", "none"]) + "\n"
+        after, blocks, notes = pages.layout(xml, [text])
+        self.assertEqual(blocks, ["| Store | Rows | Limit |\n| small | 10^3 | none |\n| large | 10^6 | none |\n| huge | 10^9 | none |"])
+        self.assertIn("raised numbers, written with ^: 3", notes)
+
+
 class Code(Layout):
     LISTING = [(300, 98, "def read(path):", "code"), (318, 130, "for line in open(path):", "code"), (336, 162, "if line:", "code"), (354, 194, "yield line", "code"), (390, 98, "read(1)", "code")]
 
