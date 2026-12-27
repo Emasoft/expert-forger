@@ -21,6 +21,10 @@ First public release.
 - The guard hook was tried in two live sessions on macOS with Haiku: four ways to print or run corpus text, a write of a worker outside of the run and an examinee that opened the questions were refused, and the workers did what they are allowed to do. No live session was tried on Linux or Windows.
 - See `Limits` in the README for what the checks cannot see.
 
+### What it reads
+
+- Books, papers and pages in about 60 endings, tried on more than 1,000 public files. Code and tables of a PDF keep their layout, slides keep their tables, diagrams and charts, RTF is read in the letters of its fonts, and what is left out is counted in a note.
+
 ### Known open points
 
 - No command had a live run on this exact build. The forge named above, `/expert-forger:forge-status` and `/expert-forger:forge-scan` ran on earlier builds. No complete exam of a plugin that was not forged here has been run.

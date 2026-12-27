@@ -45,11 +45,11 @@ Python 3.9 or later; no packages. These are used when present, and reported as g
 
 | Tool | For |
 |---|---|
-| `pdftotext` (poppler) or `pypdf` | PDF |
+| `pdftotext` and `pdftohtml` (poppler), or `pypdf`, which gives the words only | PDF, with its code and tables |
 | `tesseract` and `pdftoppm` | scanned PDF |
-| `pandoc` | odt, rtf, fb2 |
-| LibreOffice (`soffice`); for .doc also `textutil` of macOS | doc, ppt, xls |
-| Calibre (`ebook-convert`) | mobi, azw3 |
+| `pandoc` | odt, rtf, fb2, textile, mediawiki |
+| LibreOffice (`soffice`); for .doc also `textutil` of macOS | doc, ppt, xls, odp, ods, pages, numbers, wps, wpd |
+| Calibre (`ebook-convert`) | mobi, azw3, azw, prc, chm, lit |
 | `gh`, `git` | GitHub search and import |
 | [`uv`](https://docs.astral.sh/uv/), or a Python from 3.12 to 3.14 | the concept search over installed skills, see below |
 | [`lokii`](https://github.com/huangy7/lokii) with its app running (macOS) | finding skills outside `~/.claude`, on request |
@@ -58,7 +58,7 @@ Python 3.9 or later; no packages. These are used when present, and reported as g
 
 The concept search uses [`klpeng/uce-gemma`](https://huggingface.co/klpeng/uce-gemma), a universal concept encoder (Apache-2.0). After your yes it downloads 1.5 GB once into the plugin's data folder: the model from huggingface.co, and `numpy`, `onnxruntime` and `tokenizers` from pypi.org. Each of these files is checked by its hash and nothing is compiled; where `uv` finds no Python 3.13, it fetches one too. Your skills are read on your machine only. It was tried on a Mac with Apple silicon. For Linux (glibc) and Windows there are ready-made files, but nobody has tried them; for Macs with Intel and for Alpine Linux there is no ready-made `onnxruntime`. The text model inside UCE sets the order; the concepts are shown as the reason. Without the model the words of the query decide, and the output says so. The way to run the model fast on a CPU comes from [`uce-fast`](https://github.com/Heman10x-NGU/uce-fast).
 
-Markdown, reStructuredText, AsciiDoc, org, TeX, epub, docx, pptx, xlsx, html, notebooks, subtitles and source code need nothing. Of ppt, xls, mobi and azw3 no real file has been tried. Licence files and pictures are not read, and a text file over 50 MB is a gap. Protected (DRM) books are not read. Text inside pictures is read in scanned PDF pages only. Text files and web pages in other encodings than UTF-8 are read when they, or the server, name the encoding. Otherwise they are read as Western European with a note, or, if their letters are clearly others, named as a gap.
+Markdown, reStructuredText, AsciiDoc, org, TeX, epub, docx, pptx, xlsx, html, saved pages and letters (mhtml, eml), notebooks, subtitles and source code need nothing. More than 1,000 public files in all these formats were read and compared with a second program where there is one; azw, prc, lit, textile and mediawiki are read, but no real file of these has been tried. Slides keep their tables, diagrams, charts and notes. In a PDF, code keeps its indentation and tables their rows where the script can match them exactly; code in a proportional font and most tables in papers of two columns stay plain lines. Keynote is not read. Licence files and pictures are not read, and a text file over 50 MB is a gap. Protected (DRM) books are not read. Text inside pictures is read in scanned PDF pages only. Text files and web pages in other encodings than UTF-8 are read when they, or the server, name the encoding. Otherwise they are read as Western European with a note, or, if their letters are clearly others, named as a gap.
 
 ## Cost
 
