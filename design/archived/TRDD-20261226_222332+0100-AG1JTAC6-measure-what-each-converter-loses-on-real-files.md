@@ -1,10 +1,10 @@
 ---
 trdd-id: AG1JTAC6
 title: Measure what each converter loses on real files
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-12-26T22:23:32+0100
-updated: 2026-12-27T05:20:42+0100
+updated: 2026-12-27T08:31:27+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: audit
@@ -37,6 +37,7 @@ Real public files for each format that `convert.py` reads, fetched into `_corpus
 
 - 2026-12-26T22:23:32+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-26T22:24:47+0100 — column → dev by main-agent@expert-forger.
+- 2026-12-27T08:31:27+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column dev).
 
 ## Result
 
