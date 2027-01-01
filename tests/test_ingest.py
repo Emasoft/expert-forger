@@ -344,7 +344,7 @@ class Formats(ForgeCase):
         self.assertIn("NOTE", self.ingest()[0])
         write_text(self.ws.out / "pg/README.md", "x")
         audit.audit(self.ws, self.ws.out / "pg")
-        self.assertIn("plain.pdf: no outline: headings guessed", (self.ws.out / "pg/AUDIT.md").read_text(encoding="utf-8"))
+        self.assertRegex((self.ws.out / "pg/AUDIT.md").read_text(encoding="utf-8"), r"plain\.pdf: .*no outline: headings guessed")
 
     @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext")
     def test_pdf_pages_headers_and_headings(self):

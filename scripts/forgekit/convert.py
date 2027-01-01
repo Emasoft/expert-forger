@@ -1207,6 +1207,8 @@ def pictured(path):
     """Whether a PDF holds pictures, or nobody can tell."""
     try:
         r = run(["pdfimages", "-list", str(path)], 60)
+    except FileNotFoundError:  # Git for Windows brings pdftotext alone. A PDF never compresses the entry of a picture; only one that is drawn inside the text of a page is missed
+        return bool(re.search(rb"/Subtype\s*/Image\b", Path(path).read_bytes()))
     except (OSError, subprocess.SubprocessError):
         return True
     return bool(r.returncode) or len(r.stdout.strip().split("\n")) > 2  # two lines are the head of the list

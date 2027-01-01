@@ -11,7 +11,7 @@ from unittest import mock
 import test_fetch
 import test_output
 import test_scan
-from helper import MAP, ROOT, ForgeCase, make_zip
+from helper import MAP, ROOT, ForgeCase, make_pdf, make_zip
 
 # isort: split
 from forgekit import (
@@ -291,6 +291,13 @@ class Converters(ForgeCase):
             notes = convert.convert(self.tmp / "a.pdf")[1]
         self.assertIn("-raw", seen[1])
         self.assertIn("read with the pdftotext of Xpdf, which gives no layout of code and tables; Poppler does", notes)
+
+    def test_without_pdfimages_the_file_tells_of_its_pictures(self):
+        """Nobody could tell, so lines that repeat were a stamp, and a PDF with text was refused as a scan (TRDD-4KQ8PTIP)."""
+        make_pdf(self.tmp / "text.pdf", [f"The same words stand on every page {n} of this book." for n in range(8)])
+        make_pdf(self.tmp / "scan.pdf", [b"\xff\xd8\xff\xc0\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00"])
+        with mock.patch.object(convert, "run", side_effect=FileNotFoundError):
+            self.assertEqual([convert.pictured(self.tmp / n) for n in ("text.pdf", "scan.pdf")], [False, True])
 
     def test_letters_that_the_console_lacks_end_no_command(self):
         r = subprocess.run([sys.executable, "-B", str(ROOT / "scripts/expert-forge"), "-w", str(self.tmp / "漢字"), "ingest"], capture_output=True, env={**os.environ, "PYTHONIOENCODING": "ascii", "PYTHONUTF8": "0"}, check=False, timeout=60)

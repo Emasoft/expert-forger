@@ -1240,7 +1240,7 @@ class Exam(ExamCase):
         run, then = (shlex.split(line) for line in out.getvalue().strip().split("\n")[1:])
         self.assertEqual(run[:4], ["claude", "plugin", "eval", str(self.out)])
         result = run[run.index("--json") + 1]
-        self.assertEqual(then[1:], ["-w", str(self.ws.root), "exam-score", "--result", result])
+        self.assertEqual(then[1:], ["-w", self.ws.root.as_posix(), "exam-score", "--result", result])
         self.assertNotIn(self.out, Path(run[run.index("--output-dir") + 1]).parents, "results hold the keys and must not land in the plugin")
         self.assertIn("--no-publish", run)
 
