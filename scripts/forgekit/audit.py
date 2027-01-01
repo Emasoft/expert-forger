@@ -72,7 +72,7 @@ def scanned(plugin):
         return "SKIPPED", "no skills", []
     try:
         r = subprocess.run([exe, "scan-all", str(plugin / "skills"), "--format", "json", "--fail-on-severity", "high"],  # ubs:ignore fixed program name
-                           capture_output=True, text=True, timeout=300)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
     except subprocess.TimeoutExpired:
         return "TIMEOUT", "no answer in 300 s", []
     found = []

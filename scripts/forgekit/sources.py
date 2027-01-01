@@ -124,7 +124,7 @@ def wanted(rel, include):
     In a pattern `*` also stands for `/`, and `**/` for no folder too.
     """
     if include:
-        return any(fnmatch.fnmatch(str(rel), p) for g in include for p in (g, g.replace("**/", "")))
+        return any(fnmatch.fnmatch(rel.as_posix(), p) for g in include for p in (g, g.replace("**/", "")))
     return Path(unpacked(rel.name)).suffix.lower() in DOC_EXT or bool(CODE_HOMES & set(rel.parts[:-1]))
 
 
@@ -208,7 +208,7 @@ def copy_in(src, dst, include=None, everything=True):
     left, into = [], dst.parent.resolve()
 
     def closed(error):
-        left.append((f"{Path(error.filename).relative_to(src)}/", CLOSED))
+        left.append((f"{Path(error.filename).relative_to(src).as_posix()}/", CLOSED))
 
     for folder, dirs, files in os.walk(src, onerror=closed, followlinks=False):
         kept = []
@@ -217,7 +217,7 @@ def copy_in(src, dst, include=None, everything=True):
             why = "symlink" if d.is_symlink() else ODD if CONTROL.search(name) else SECRET if name.lower() in SECRET_DIRS else CLOSED if not os.access(d, os.R_OK | os.X_OK) else "this copy goes there" if d.resolve() == into else generated(d)
             if why:
                 if name not in (".git", ".hg", ".svn"):  # the history of a project is no part of it that somebody could miss
-                    (tools if name in TOOL_DIRS else left).append((f"{d.relative_to(src)}/", why))
+                    (tools if name in TOOL_DIRS else left).append((f"{d.relative_to(src).as_posix()}/", why))
             else:
                 kept.append(name)
         dirs[:] = kept
@@ -225,15 +225,15 @@ def copy_in(src, dst, include=None, everything=True):
             f = Path(folder) / name
             rel = f.relative_to(src)
             if f.is_symlink():
-                skipped.append((str(rel), "symlink"))
+                skipped.append((rel.as_posix(), "symlink"))
             elif CONTROL.search(name):
-                skipped.append((str(rel), ODD))
+                skipped.append((rel.as_posix(), ODD))
             elif holds_secrets(name):
-                skipped.append((str(rel), SECRET))
+                skipped.append((rel.as_posix(), SECRET))
             elif not os.access(f, os.R_OK):
-                skipped.append((str(rel), CLOSED))
+                skipped.append((rel.as_posix(), CLOSED))
             elif f.stat().st_size > MAX_FILE:
-                skipped.append((str(rel), "over 200 MB"))
+                skipped.append((rel.as_posix(), "over 200 MB"))
             elif everything and not include or wanted(rel, include):
                 (dst / rel).parent.mkdir(parents=True, exist_ok=True)
                 take(f, dst / rel)
@@ -295,7 +295,7 @@ def unpinned(origin):
 
 def difference(old, new):
     """How the files of two folders differ, in words; empty if they do not."""
-    a, b = ({str(p.relative_to(d)) for p in d.rglob("*") if p.is_file()} for d in (old, new))
+    a, b = ({p.relative_to(d).as_posix() for p in d.rglob("*") if p.is_file()} for d in (old, new))
     counts = {"changed": sum(not filecmp.cmp(old / f, new / f, shallow=False) for f in a & b), "new": len(b - a), "gone": len(a - b)}
     return ", ".join(f"{n} {word}" for word, n in counts.items() if n)
 
@@ -622,7 +622,7 @@ def elsewhere(words, usual):
     made = functools.lru_cache(None)(generated)  # thousands of files share their upper folders
     for n, word in enumerate(words):
         try:  # all in lower case: one capital, and lokii looks at the case of every letter
-            r = subprocess.run([exe, "search", "--json", "--online-only", "--match-path", "--limit", str(ANSWER_LIMIT), "--", f"{word} skill.md"], capture_output=True, text=True, timeout=20)
+            r = subprocess.run([exe, "search", "--json", "--online-only", "--match-path", "--limit", str(ANSWER_LIMIT), "--", f"{word} skill.md"], capture_output=True, text=True, encoding="utf-8", timeout=20)
             files = [Path(row["path"]) for row in json.loads(r.stdout)] if not r.returncode else None
         except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError):
             files = None
@@ -776,7 +776,7 @@ def gh(args):
     if not shutil.which("gh"):
         raise ForgeError("UNAVAILABLE: the gh command is not installed")
     try:
-        r = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=60)
+        r = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     except subprocess.TimeoutExpired:
         raise ForgeError(f"gh {' '.join(args[:2])}: no answer in 60 s; try again later") from None
     if r.returncode:

@@ -1090,7 +1090,7 @@ def from_subtitles(text):
 # ---------------------------------------------------------------- PDF
 
 def run(args, timeout, env=None):
-    return subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=timeout, env=env)
+    return subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, env=env)
 
 
 def ocr_page(path, page, lang):

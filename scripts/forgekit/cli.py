@@ -175,6 +175,9 @@ def runnable(text, workspace):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):  # a console of Windows has no sign for many letters of a corpus, and printing one would end the command
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     args = build().parse_args(argv)
     try:
         text, ok = run(args)

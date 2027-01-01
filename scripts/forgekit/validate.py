@@ -230,7 +230,7 @@ class Report:
         self.foreign = third_party(root) if own else set()
 
     def rel(self, path):
-        return str(Path(path).relative_to(self.root))
+        return Path(path).relative_to(self.root).as_posix()
 
     def error(self, path, text):
         self.errors.append(f"{self.rel(path)}: {text}")
@@ -243,11 +243,12 @@ class Report:
 
 def official(root):
     """The Claude Code CLI is the authority on schemas. Absence is reported, never counted as a pass."""
-    if not shutil.which("claude"):
+    exe = shutil.which("claude")  # with its ending: on Windows it can be a .cmd, which is not found by its bare name
+    if not exe:
         return "UNAVAILABLE", "claude, the command of Claude Code, is not on PATH"
     given, root = Path(root).absolute(), Path(root).resolve()  # never "." or "plugins/x", which would be cut out of any word
     try:
-        r = subprocess.run(["claude", "plugin", "validate", str(root)], capture_output=True, text=True, timeout=120)
+        r = subprocess.run([exe, "plugin", "validate", str(root)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     except subprocess.TimeoutExpired:
         return "TIMEOUT", "no answer in 120 s"
     except OSError as e:

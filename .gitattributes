@@ -1,0 +1,2 @@
+# Scripts that a shell runs must keep their line ends on Windows too
+* text=auto eol=lf

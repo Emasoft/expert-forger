@@ -366,7 +366,7 @@ def ship_cases(ws, plugin):
 def case_files(plugin, kind):
     """{file: hash} of everything that decides an official run: prompts, graders, and any file somebody put beside them."""
     root = plugin / "evals"
-    return {str(p.relative_to(root)): short_hash(p.read_text(encoding="utf-8", errors="replace"), 16) for p in sorted(root.glob(f"{kind}-*/**/*")) if p.is_file()}
+    return {p.relative_to(root).as_posix(): short_hash(p.read_text(encoding="utf-8", errors="replace"), 16) for p in sorted(root.glob(f"{kind}-*/**/*")) if p.is_file()}
 
 
 def bind(ws, plugin, kind):

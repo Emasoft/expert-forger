@@ -307,7 +307,7 @@ def leave_out(ws, out, plan, before, now):
             if folder.exists():  # a file beside this one may have had it removed already
                 folder.rmdir()
     skills = {s["name"] for s in plan.get("skills", [])}
-    stays |= {str(p.relative_to(out)) for p in (out / "skills").glob("*/**/*") if p.is_file() and p.name != ".DS_Store" and p.relative_to(out).parts[1] not in skills}
+    stays |= {p.relative_to(out).as_posix() for p in (out / "skills").glob("*/**/*") if p.is_file() and p.name != ".DS_Store" and p.relative_to(out).parts[1] not in skills}
     return taken, sorted(stays)
 
 
@@ -522,7 +522,7 @@ def beside_the_run(ws, out):
     """(files that differ from what `assemble` wrote last, files that no step wrote): no check compares these with the statements. LICENSE is asked for, and the audit writes AUDIT.md and the exam cases."""
     plan, before = load_plan(ws)[0], read_json(ws.need(ws.root / "assembled.json", "run expert-forge assemble first"))
     plain, texts = about(ws, plan), rendered(ws, plan)
-    files = {str(p.relative_to(out)) for p in out.rglob("*") if p.is_file() and p.name != ".DS_Store"}
+    files = {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file() and p.name != ".DS_Store"}
     return (sorted(rel for rel in plain if rel in files and digest_of(out / rel) != before.get(rel)),
             sorted(rel for rel in files if rel not in {*plain, *texts, "LICENSE", "AUDIT.md"} and not rel.startswith("evals/")))
 
@@ -641,8 +641,8 @@ def check_overlap(ws, plugin):
     for f in sorted(p for p in plugin.rglob("*") if p.is_file() and p.name != ".DS_Store" and p not in (plugin / "LICENSE", plugin / "SOURCES.md")):
         text, lack = text_of(f)
         mute += [f] * (text is None)
-        cut += [f"{f.relative_to(plugin)}: {lack}"] * bool(lack)
+        cut += [f"{f.relative_to(plugin).as_posix()}: {lack}"] * bool(lack)
         ways = [copied_runs(t, index) for t in dict.fromkeys((text or "", as_shown(text or "")))]
-        found += [f"{f.relative_to(plugin)}: {n} words copied from {cid}: '{start}...'" for n, cid, start in max(ways, key=lambda way: sum(n for n, *_ in way))]
+        found += [f"{f.relative_to(plugin).as_posix()}: {n} words copied from {cid}: '{start}...'" for n, cid, start in max(ways, key=lambda way: sum(n for n, *_ in way))]
     lines = [f"copied passages: {len(found)} (checked against {covered})", *found[:30], *cut]
     return "\n".join(lines + [f"not compared, because they are no text: {endings(mute)}"] * bool(mute)), not found and not cut

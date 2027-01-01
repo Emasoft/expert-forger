@@ -195,8 +195,8 @@ def parts(root, licence, copy):
         said = [] if here == root else [(rel, stated(here / "SKILL.md") or licence_file(here))]
         said += [(rel / f, of_file(here / f, own)) for f in files if f != "SKILL.md" and (copy / rel / f).is_file()]
         for part, lic in said:
-            if lic and strict(lic) > max(strict(x) for x in [licence, *(out[str(p)] for p in part.parents if str(p) in out)]):
-                out[str(part)] = lic
+            if lic and strict(lic) > max(strict(x) for x in [licence, *(out[p.as_posix()] for p in part.parents if p.as_posix() in out)]):
+                out[part.as_posix()] = lic
     return dict(sorted(out.items()))
 
 

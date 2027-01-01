@@ -261,7 +261,7 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
         if not files:
             report.append({"sid": s["sid"], "file": "(all files)", "status": "missing", "tokens": 0, "notes": ["its copy is gone; add the source again"]})
         for f in files:
-            rel = str(f.relative_to(base))
+            rel = f.relative_to(base).as_posix()
             if SYSTEM.match(f.name):
                 continue
             entry = {"sid": s["sid"], "file": rel, "status": "read", "tokens": 0, "notes": []}

@@ -609,7 +609,7 @@ class Shell:
         for root in roots:
             for count, path in enumerate(walked(root)):
                 in_time()
-                shown = os.path.join(start, os.path.relpath(path, top))  # as find prints it
+                shown = os.path.join(start, os.path.relpath(path, top)).replace(os.sep, "/")  # as find prints it
                 if len(os.path.relpath(path, top).split(os.sep)) <= deep and not any(fits(above, *t) for above in [shown, *above_it(shown)] for t in out) and (not wanted or some(fits(shown, *t) for t in wanted)):
                     return path
                 if count > 5000:  # enough: a corpus of that size holds what is asked for
@@ -774,7 +774,7 @@ def main():
     run_at.cache_clear()
     corpus.cache_clear()
     try:
-        data = json.load(sys.stdin)
+        data = json.loads(getattr(sys.stdin, "buffer", sys.stdin).read())  # the bytes: Windows would not read them as UTF-8
         if isinstance(data, dict):
             guard(data)
     except Exception:

@@ -288,8 +288,8 @@ def steering(plugin):
     for f in sorted(p for part in ("agents", "commands", "skills") for p in [plugin / part, *(plugin / part).rglob("*")]):
         if f.is_symlink():
             if not f.resolve().is_relative_to(plugin.resolve()):
-                found.append(f"{f.relative_to(plugin)}: a link to a place outside the plugin")
+                found.append(f"{f.relative_to(plugin).as_posix()}: a link to a place outside the plugin")
         elif f.is_file() and f.suffix in (".md", ".txt"):
-            found += [f"{f.relative_to(plugin)}: {hit['rule']}: '{hit['excerpt']}'" for hit in clean(f.read_text(encoding="utf-8", errors="replace"))[1]
+            found += [f"{f.relative_to(plugin).as_posix()}: {hit['rule']}: '{hit['excerpt']}'" for hit in clean(f.read_text(encoding="utf-8", errors="replace"))[1]
                       if hit["action"] in ("withheld", "quarantined", "defused", "removed")]
     return found

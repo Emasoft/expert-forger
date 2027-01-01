@@ -51,7 +51,7 @@ class Workspace:
 
     def rel(self, path):
         try:
-            return str(Path(path).relative_to(self.root))
+            return Path(path).relative_to(self.root).as_posix()
         except ValueError:
             return str(path)
 
@@ -68,7 +68,7 @@ def find_workspace(given):
         return Workspace(found[0])
     if not found:
         raise ForgeError("no workspace under ./forge; start with /expert-forger:forge <subject>, or: expert-forge init <name> --subject '...'")
-    raise ForgeError("several workspaces, pass -w: " + ", ".join(map(str, found)))
+    raise ForgeError("several workspaces, pass -w: " + ", ".join(p.as_posix() for p in found))
 
 
 def write_text(path, text):
@@ -76,7 +76,7 @@ def write_text(path, text):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:  # the same bytes on Windows: files are compared by their hash
         fh.write(text)
     os.chmod(tmp, 0o644)
     os.replace(tmp, path)
@@ -159,7 +159,7 @@ def write_jsonl(path, rows):
 def append_jsonl(path, row):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as fh:
+    with path.open("a", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
