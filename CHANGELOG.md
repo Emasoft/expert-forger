@@ -2,6 +2,12 @@
 
 Dates are those of the release. The reasons for each change stand in the commits and in `design/`.
 
+## 0.5.4 (2027-01-01)
+
+- `assemble` says when it renews a description in a written draft, and prints the old one. In 0.5.3 a description that somebody had written into the draft by hand was replaced without a word.
+- After a changed description the checks, the exam and the audit have to be run again, because their results are about the plugin as it was. `assemble` says that too.
+- The report on other parts that start on a near miss, new in 0.5.3, has been tried with made-up results only, not yet with a model.
+
 ## 0.5.3 (2027-01-01)
 
 - A description that was changed in `plan.json` did not reach an agent or skill that was already written: `assemble` stopped its warning, and the plugin kept the old description. It is carried over now. So the advice given with 0.5.2 for experts that you forged before did not work; with this version it does.
