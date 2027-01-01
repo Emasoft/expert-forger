@@ -271,7 +271,7 @@ class Converters(ForgeCase):
                 convert.convert(self.tmp / "a.odt")
             with mock.patch.dict("sys.modules", {"pypdf": None}), self.assertRaisesRegex(convert.Unreadable, "needs pdftotext"):
                 convert.convert(self.tmp / "b.pdf")
-        with mock.patch.object(convert.shutil, "which", side_effect=lambda name: f"/bin/{name}"), mock.patch.object(convert, "run", return_value=answer(err="line\nbroken file", code=1)):
+        with mock.patch.object(convert.shutil, "which", side_effect=lambda name, path=None: f"/bin/{name}"), mock.patch.object(convert, "run", return_value=answer(err="line\nbroken file", code=1)):
             for name, why in (("a.odt", "pandoc: line\nbroken file"), ("b.pdf", "pdftotext: line\nbroken file"), ("c.doc", "broken file")):
                 with self.subTest(name), self.assertRaisesRegex(convert.Unreadable, why):
                     convert.convert(self.tmp / name)
@@ -292,12 +292,29 @@ class Converters(ForgeCase):
         self.assertIn("-raw", seen[1])
         self.assertIn("read with the pdftotext of Xpdf, which gives no layout of code and tables; Poppler does", notes)
 
+    def test_the_pdftotext_beside_pdftohtml_is_taken(self):
+        """In Git Bash on Windows that of Git comes first on the PATH, so an installed Poppler changed nothing (TRDD-OVOF7K2U)."""
+        git, poppler = self.tmp / "git", self.tmp / "poppler"
+        for folder, names in ((git, ["pdftotext"]), (poppler, ["pdftotext", "pdftohtml"])):
+            folder.mkdir()
+            for name in names:
+                tool = folder / (name + ".exe" * (os.name == "nt"))
+                tool.write_bytes(b"x")
+                tool.chmod(0o755)
+        for path, said in (([git, poppler], poppler / "pdftotext"), ([poppler, git], "pdftotext"), ([git], "pdftotext")):
+            with mock.patch.dict(os.environ, {"PATH": os.pathsep.join(map(str, path))}):
+                self.assertEqual(os.path.normcase(convert.pdftotext()).replace(".exe", ""), os.path.normcase(str(said)))
+
     def test_without_pdfimages_the_file_tells_of_its_pictures(self):
         """Nobody could tell, so lines that repeat were a stamp, and a PDF with text was refused as a scan (TRDD-4KQ8PTIP)."""
         make_pdf(self.tmp / "text.pdf", [f"The same words stand on every page {n} of this book." for n in range(8)])
         make_pdf(self.tmp / "scan.pdf", [b"\xff\xd8\xff\xc0\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00"])
         with mock.patch.object(convert, "run", side_effect=FileNotFoundError):
             self.assertEqual([convert.pictured(self.tmp / n) for n in ("text.pdf", "scan.pdf")], [False, True])
+            pages, notes = [f"The same words stand on every page {n} of this book." for n in range(8)], []
+            with mock.patch.object(convert.shutil, "which", return_value=None):
+                self.assertEqual(convert.without_stamps(pages, self.tmp / "text.pdf", notes), (pages, set()))
+            self.assertRegex(notes[0], "kept as text; if this is a scan, install pdfimages")
 
     def test_letters_that_the_console_lacks_end_no_command(self):
         r = subprocess.run([sys.executable, "-B", str(ROOT / "scripts/expert-forge"), "-w", str(self.tmp / "漢字"), "ingest"], capture_output=True, env={**os.environ, "PYTHONIOENCODING": "ascii", "PYTHONUTF8": "0"}, check=False, timeout=60)
@@ -313,7 +330,7 @@ class Converters(ForgeCase):
             return answer("List of available languages (1):\neng\n") if "--list-langs" in args else answer(err="Error in boxClipToRectangle:\n box outside", code=1) if args[0] == "tesseract" else answer("\f")
 
         (self.tmp / "scan.pdf").write_bytes(b"%PDF-1.4")
-        with mock.patch.object(convert.shutil, "which", side_effect=lambda name: f"/bin/{name}"), mock.patch.object(convert, "run", side_effect=run), mock.patch.object(convert, "pictured", return_value=True):
+        with mock.patch.object(convert.shutil, "which", side_effect=lambda name, path=None: f"/bin/{name}"), mock.patch.object(convert, "run", side_effect=run), mock.patch.object(convert, "pictured", return_value=True):
             with self.assertRaisesRegex(convert.Unreadable, "box outside"):
                 convert.convert(self.tmp / "scan.pdf")
 

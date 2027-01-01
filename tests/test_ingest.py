@@ -198,6 +198,18 @@ class Formats(ForgeCase):
             (self.tmp / "d").write_bytes(head)
             self.assertEqual(convert.true_ending(self.tmp / "d"), ending)
 
+    def test_text_under_the_ending_of_an_ebook_is_read(self):
+        """Literate source code is .lit and SQL .prc: 87 of 89 such files were refused with the advice to install Calibre (TRDD-OVOF7K2U)."""
+        write_text(self.tmp / "sort.lit", "@title Sort\n\nThe program sorts lines.\n")
+        write_text(self.tmp / "a.prc", "CREATE PROCEDURE vacuum AS BEGIN NULL; END;\n")
+        for name, said in (("sort.lit", "The program sorts lines."), ("a.prc", "CREATE PROCEDURE vacuum")):
+            text, notes = convert.convert(self.tmp / name)
+            self.assertIn(said, text)
+            self.assertEqual(notes, [f"its ending is {Path(name).suffix}, but it is a .txt file and was read as one"])
+        for name, head in (("b.lit", b"ITOLITLS\x01\0\0\0"), ("b.prc", b"The Efficiency Expert\0\0\0TEXtREAd"), ("b.azw", b"Book\0\0BOOKMOBI"), ("b.chm", b"ITSF\x03\0\0\0"), ("c.azw", b"")):
+            (self.tmp / name).write_bytes(head)
+            self.assertEqual(convert.true_ending(self.tmp / name), "", name)
+
     def test_files_inside_a_pdf_are_named(self):
         listed = "7 embedded files\n" + "".join(f"{n}: book{n}.ipynb\n" for n in range(1, 8))
         with mock.patch.object(convert.shutil, "which", return_value="/x"), mock.patch.object(convert, "run", return_value=mock.Mock(stdout=listed)):
@@ -458,7 +470,7 @@ class Formats(ForgeCase):
             with self.assertRaisesRegex(convert.Unreadable, why) as e:
                 convert.convert(path, **given)
             self.assertNotIn("less busy", str(e.exception))
-        with mock.patch.object(convert.shutil, "which", lambda name: None if name == "tesseract" else f"/bin/{name}"), self.assertRaisesRegex(convert.Unreadable, "needs tesseract"):
+        with mock.patch.object(convert.shutil, "which", lambda name, path=None: None if name == "tesseract" else f"/bin/{name}"), self.assertRaisesRegex(convert.Unreadable, "needs tesseract"):
             convert.convert(scan)
         text, notes = convert.convert(tiny, ocr=False)
         self.assertEqual(re.findall(r"\w+", text), "Part One Part Two The End".split())

@@ -1161,7 +1161,7 @@ def lacking(lang):
 def unnumbered(line):
     return re.sub(r"\d+", "#", line.strip())
 
-def without_stamps(pages, path):
+def without_stamps(pages, path, notes=None):
     """(the pages without the stamps of a scanner, the stamps). A scanner writes its name on each page: that is not the text of the scan.
 
     A stamp is a line that stands on most pages, numbers aside, on a page with hardly more than that, in a file with pictures. Forms and tables repeat lines too.
@@ -1169,9 +1169,13 @@ def without_stamps(pages, path):
     count = Counter(k for p in pages for k in {unnumbered(line) for line in p.split("\n")} if k)
     stamps = {k for k, n in count.items() if n > 1 and 2 * n > len(pages)}
     bare = ["\n".join(line for line in p.split("\n") if unnumbered(line) not in stamps) if solid(p) < 3 * SCANNED_BELOW else p for p in pages]
-    if any(solid(b) < SCANNED_BELOW <= solid(p) or b != p and says_something(p) for b, p in zip(bare, pages)) and pictured(path):
-        return bare, stamps
+    if any(solid(b) < SCANNED_BELOW <= solid(p) or b != p and says_something(p) for b, p in zip(bare, pages)):
+        if pictured(path):
+            return bare, stamps
+        if notes is not None and not shutil.which("pdfimages"):  # then a picture that is drawn inside the text of a page is overlooked
+            notes.append("lines that stand on most pages were kept as text; if this is a scan, install pdfimages (poppler) and ingest again")
     return [*pages], set()
+
 
 def unstamped(text, stamps):
     """What OCR read, without the stamps, which it sees too and does not always spell right."""
@@ -1527,14 +1531,21 @@ def attached(path):
     return [f"files attached to this PDF, not read: {', '.join(names[:5])}{more}; take out what matters with pdfdetach and add it"] if names else []
 
 
+def pdftotext():
+    """Git for Windows puts its own, that of Xpdf, first on the PATH: one that lies beside pdftohtml is that of Poppler."""
+    html = shutil.which("pdftohtml")
+    near = html and shutil.which("pdftotext", path=str(Path(html).parent))
+    return near if near and near != shutil.which("pdftotext") else "pdftotext"
+
+
 def from_pdf(path, lang="eng", ocr=True, cache=None):
     flags = attached(path)
     if shutil.which("pdftotext"):
         # Poppler joins the words that a line end broke and drops the hyphen also of "well-known". A newer one can be told to leave them.
-        r = run(["pdftotext", "-remove-hyphens", "none", "-enc", "UTF-8", str(path), "-"], 300)
+        r = run([pdftotext(), "-remove-hyphens", "none", "-enc", "UTF-8", str(path), "-"], 300)
         if r.returncode:  # an older one does not know the option
             xpdf = "xpdf" in "".join(filter(None, (r.stdout, r.stderr))).lower()  # Git for Windows brings this one: it writes a paragraph as one line, unless it is told to leave it
-            r = run(["pdftotext", *["-raw"] * xpdf, "-enc", "UTF-8", str(path), "-"], 300)
+            r = run([pdftotext(), *["-raw"] * xpdf, "-enc", "UTF-8", str(path), "-"], 300)
             if xpdf:
                 flags.append("read with the pdftotext of Xpdf, which gives no layout of code and tables; Poppler does")
         if r.returncode:
@@ -1548,7 +1559,7 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
         except ImportError as e:
             raise Unreadable("needs pdftotext (poppler) or the pypdf package") from e
         pages = [(p.extract_text() or "") for p in pypdf.PdfReader(str(path)).pages]
-    bare, stamps = without_stamps(pages, path)
+    bare, stamps = without_stamps(pages, path, flags)
     thin = [i for i, p in enumerate(bare) if solid(p) < SCANNED_BELOW]
     problem = ""
     tools = shutil.which("tesseract") and shutil.which("pdftoppm")
@@ -1896,6 +1907,8 @@ def true_ending(path):
         known = {b"application/epub+zip": ".epub", b"application/vnd.oasis.opendocument.text": ".odt"}
         inside = {"word/document.xml": ".docx", "ppt/presentation.xml": ".pptx", "xl/workbook.xml": ".xlsx"}
         return known.get(kind.strip()) or next((end for name, end in inside.items() if name in names), "")
+    if head and b"\0" not in head and path.suffix.lower() in EBOOKS:  # .lit is also literate source code and .prc SQL or settings; the head of an e-book is never without zeros
+        return ".txt"
     return ""
 
 

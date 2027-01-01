@@ -316,7 +316,7 @@ class Endings(ForgeCase):
             make_zip(self.tmp / name, parts)
             self.assertIn("Vacuum early.", convert.convert(self.tmp / name)[0], name)
         for name, tool in (("a.ods", "LibreOffice"), ("a.pages", "LibreOffice"), ("a.chm", "Calibre"), ("a.azw", "Calibre")):
-            (self.tmp / name).write_bytes(b"x")
+            (self.tmp / name).write_bytes(b"x\0")
             with mock.patch.object(convert, "office", return_value=None), mock.patch.object(convert, "calibre", return_value=None), self.assertRaisesRegex(convert.Unreadable, tool, msg=name):
                 convert.convert(self.tmp / name)
 
@@ -547,7 +547,7 @@ class Formats(ForgeCase):
 
     def test_a_missing_tool_is_named(self):
         for name, tool in (("a.doc", "LibreOffice"), ("a.ppt", "LibreOffice"), ("a.xls", "LibreOffice"), ("a.mobi", "Calibre"), ("a.azw3", "Calibre")):
-            (self.tmp / name).write_bytes(b"\xd0\xcf\x11\xe0")
+            (self.tmp / name).write_bytes(b"\xd0\xcf\x11\xe0\0")
             with mock.patch.object(convert, "office", return_value=None), mock.patch.object(convert, "calibre", return_value=None), mock.patch.object(convert.shutil, "which", return_value=None):
                 with self.assertRaisesRegex(convert.Unreadable, tool, msg=name):
                     convert.convert(self.tmp / name)
