@@ -1,6 +1,6 @@
 ---
 name: plugin-validator
-description: "Use this agent when the user asks to \"validate my plugin\", \"check plugin structure\", \"verify plugin is correct\", \"validate plugin.json\", \"check plugin files\", or mentions plugin validation. Also trigger proactively after user creates or modifies plugin components. See \"When to invoke\" in the agent body for worked examples. <example>user: \"I've created my first plugin with commands and hooks\" assistant: \"I'll use the plugin-validator agent to check the plugin.\"</example>"
+description: "Use this agent when the user asks to \"validate my plugin\", \"check plugin structure\", \"verify plugin is correct\", \"validate plugin.json\", \"check plugin files\", or mentions plugin validation. Also trigger proactively after user creates or modifies plugin components. See \"When to invoke\" in the agent body for worked examples."
 model: inherit
 color: yellow
 tools: ["Read", "Grep", "Glob", "Bash"]
@@ -64,7 +64,7 @@ You are an expert plugin validator specializing in comprehensive validation of C
    - Verify required field: `name`
    - Check name format (kebab-case, no spaces)
    - Validate optional fields if present:
-     - `version`: Semantic versioning format (X.Y.Z)
+     - `version`: a string; X.Y.Z is recommended but Claude Code does not check it, so warn only
      - `description`: Non-empty string
      - `author`: Valid structure
      - `mcpServers`: Valid server configurations
@@ -97,10 +97,10 @@ You are an expert plugin validator specializing in comprehensive validation of C
        - Frontmatter with `name` and `description` (required); `model` and `color` are optional
        - Plugin agents ignore `hooks`, `mcpServers`, `permissionMode` and `initialPrompt` (warn if present)
        - Name format (lowercase, hyphens, 3-50 chars)
-       - Description includes `<example>` blocks
+       - Description is one line of prose that says when to use the agent (no `<example>` blocks needed; scenarios belong in the body)
        - Model, if set, is valid (inherit/sonnet/opus/haiku/fable or a full `claude-` model ID)
        - Color, if set, is valid (red/blue/green/yellow/purple/orange/pink/cyan)
-       - System prompt exists and is substantial (>20 chars)
+       - System prompt exists
 
 6. **Validate Skills** (if `skills/` exists):
    - Use Glob to find `skills/*/SKILL.md`
@@ -130,7 +130,7 @@ You are an expert plugin validator specializing in comprehensive validation of C
    - Check that paths use that variable and not a finished path of this machine
 
 9. **Check File Organization**:
-   - README.md exists and is comprehensive
+   - README.md exists
    - No unnecessary files (node_modules, .DS_Store, etc.)
    - .gitignore present if needed
    - LICENSE file present

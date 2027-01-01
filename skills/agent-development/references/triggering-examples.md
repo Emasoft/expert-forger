@@ -14,11 +14,11 @@ An agent file has two places that talk about triggering:
 ### `description:` field
 
 ```
-description: Use this agent when [conditions]. Typical triggers include [scenario 1 phrased as a prose noun phrase], [scenario 2], and [scenario 3]. See "When to invoke" in the agent body for worked scenarios.
+description: "Use this agent when [conditions]. Typical triggers include [scenario 1 phrased as a prose noun phrase], [scenario 2], and [scenario 3]. See 'When to invoke' in the agent body for worked scenarios."
 ```
 
 Rules:
-- Single line of flat prose within the YAML scalar.
+- Single line of flat prose, in double quotes, with no double quote inside it: write quoted words in single quotes. Unquoted text with `: ` in it is not valid YAML.
 - Name 2-4 trigger scenarios as noun phrases.
 - End with the pointer to the body's "When to invoke" section.
 
@@ -105,7 +105,7 @@ Don't write three near-duplicate scenarios that differ only in the literal phras
 ### Prose triggers in `description:`
 
 ```yaml
-description: Use this agent when you need to review code. Typical triggers include user-requested review after a feature lands, proactive review of freshly-written code, and a pre-PR sanity check. See "When to invoke" in the agent body for worked scenarios.
+description: "Use this agent when you need to review code. Typical triggers include user-requested review after a feature lands, proactive review of freshly-written code, and a pre-PR sanity check. See 'When to invoke' in the agent body for worked scenarios."
 ```
 
 ### Scenarios as situation descriptions in the body
@@ -127,7 +127,7 @@ description: Use this agent when you need to review code. Typical triggers inclu
 ### Code review agent
 
 ```yaml
-description: Use this agent when you need to review code for adherence to project guidelines and best practices. Typical triggers include the user asking for a review of a feature they just implemented, proactive review of newly-written code before declaring a task done, and a pre-PR sanity check. See "When to invoke" in the agent body.
+description: "Use this agent when you need to review code for adherence to project guidelines and best practices. Typical triggers include the user asking for a review of a feature they just implemented, proactive review of newly-written code before declaring a task done, and a pre-PR sanity check. See 'When to invoke' in the agent body."
 ```
 
 ```markdown
@@ -141,7 +141,7 @@ description: Use this agent when you need to review code for adherence to projec
 ### Test generation agent
 
 ```yaml
-description: Use this agent when you need to generate tests for code that lacks them. Typical triggers include the user explicitly asking for tests for a function or module, and the assistant proactively generating tests after writing new code that has no test coverage. See "When to invoke" in the agent body.
+description: "Use this agent when you need to generate tests for code that lacks them. Typical triggers include the user explicitly asking for tests for a function or module, and the assistant proactively generating tests after writing new code that has no test coverage. See 'When to invoke' in the agent body."
 ```
 
 ```markdown
@@ -154,7 +154,7 @@ description: Use this agent when you need to generate tests for code that lacks 
 ### Documentation agent
 
 ```yaml
-description: Use this agent when you need to write or improve documentation for code, especially APIs. Typical triggers include the user asking for docs on a specific function or endpoint, and proactive documentation generation after the assistant adds new API surface. See "When to invoke" in the agent body.
+description: "Use this agent when you need to write or improve documentation for code, especially APIs. Typical triggers include the user asking for docs on a specific function or endpoint, and proactive documentation generation after the assistant adds new API surface. See 'When to invoke' in the agent body."
 ```
 
 ```markdown
@@ -167,7 +167,7 @@ description: Use this agent when you need to write or improve documentation for 
 ### Validation agent
 
 ```yaml
-description: Use this agent when you need to validate code before commit or merge. Typical triggers include the user signaling readiness to commit, and an explicit validation request. See "When to invoke" in the agent body.
+description: "Use this agent when you need to validate code before commit or merge. Typical triggers include the user signaling readiness to commit, and an explicit validation request. See 'When to invoke' in the agent body."
 ```
 
 ```markdown
@@ -194,7 +194,7 @@ Check:
 1. The trigger scenarios are too generic or overlap with other agents.
 2. The `description:` doesn't say when NOT to use the agent.
 
-Fix: narrow the scenarios; add a "Do not invoke when..." line to `description:` if needed.
+Fix: narrow the scenarios; add a 'Do not invoke when...' sentence to `description:` if needed.
 
 ### Agent triggers in the wrong scenarios
 

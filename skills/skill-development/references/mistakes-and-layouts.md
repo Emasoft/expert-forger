@@ -145,7 +145,7 @@ Study the skills in this plugin as examples of best practices:
 **agent-development skill:**
 - Strong triggers: "create an agent", "agent frontmatter", etc.
 - Focused SKILL.md
-- References include the AI generation prompt from Claude Code
+- References on system prompt design and trigger descriptions
 - Complete agent examples
 
 **plugin-settings skill:**

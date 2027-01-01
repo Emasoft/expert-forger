@@ -7,17 +7,17 @@ Bundled components (modified as listed in MODIFICATIONS below):
   agents/agent-creator.md
 MODIFICATIONS:
   - agents/plugin-validator.md, agents/skill-reviewer.md, agents/agent-creator.md: the multi-line
-    (block-scalar) description was converted to a single-line description with one inline <example>,
-    and the original <example> blocks were moved verbatim into a "When to invoke" section at the top
-    of the body. Reason: plugin-dev's own validate-agent.sh cannot parse block-scalar descriptions.
-    System prompt text is otherwise unchanged.
+    (block-scalar) description was converted to a single-line description, and the original <example>
+    blocks were moved verbatim into a "When to invoke" section at the top of the body. Reason:
+    plugin-dev's own validate-agent.sh cannot parse block-scalar descriptions. The system prompts were
+    changed later, as listed below.
   - All skills and agents listed above, 2026-12-23: statements about Claude Code that contradicted the
     current documentation were corrected (argument numbering, agent colors and tools, hook events and
     types, frontmatter and manifest fields, transports), examples that ran shell commands on loading were
     defused, secret-shaped example values were replaced, and shell scripts were repaired. The changes are
     listed in reports/plugin-refresh/.
-  - skills/skill-development: word-count targets removed; mistakes, layouts and examples moved from
-    SKILL.md to references/mistakes-and-layouts.md.
+  - skills/skill-development, agents/skill-reviewer.md: word-count targets removed. skills/skill-development:
+    mistakes, layouts and examples moved from SKILL.md to references/mistakes-and-layouts.md.
   - skills/command-development: argument placeholders in SKILL.md carry a backslash, and the release
     example stops when its first check fails.
   - agents/plugin-validator.md, agents/skill-reviewer.md: leftover chat text and a stray code fence at the
@@ -41,3 +41,27 @@ MODIFICATIONS:
     variables to shellcheck and finds none without it, and reports paths under /Users and /Volumes too, but of /usr
     only /usr/local; validate-settings.sh gives a verdict for every file. An `argument-hint` of several
     brackets is in quotes, and three script examples with an empty branch parse now.
+  - skills/agent-development, skills/skill-development, skills/plugin-structure and the three agents, 2026-12-25:
+    one rule for agent descriptions (one line of prose, in quotes, no examples); no length to reach; no `version`
+    in skill frontmatter; the reviewer accepts the description form of forged skills; the validator only warns
+    about a version that is not semantic. Files that repeated others were removed, the guide starts
+    agents/agent-creator.md instead of a copy of its prompt, and the layout examples lost invented tool calls and
+    general advice.
+
+FILES, compared with the upstream commit above (a path after a colon is inside that component):
+  Removed:
+    skills/agent-development: examples/agent-creation-prompt.md, references/agent-creation-system-prompt.md, scripts/validate-agent.sh
+    skills/hook-development: scripts/validate-hook-schema.sh
+    skills/plugin-structure: README.md
+    skills/skill-development: references/skill-creator-original.md
+  Added:
+    skills/skill-development: references/mistakes-and-layouts.md
+  Modified:
+    agents/agent-creator.md, agents/plugin-validator.md, agents/skill-reviewer.md
+    skills/agent-development: SKILL.md, examples/complete-agent-examples.md, references/system-prompt-design.md, references/triggering-examples.md
+    skills/command-development: README.md, SKILL.md, examples/plugin-commands.md, examples/simple-commands.md, references/advanced-workflows.md, references/documentation-patterns.md, references/frontmatter-reference.md, references/interactive-commands.md, references/marketplace-considerations.md, references/plugin-features-reference.md, references/testing-strategies.md
+    skills/hook-development: SKILL.md, examples/load-context.sh, examples/validate-bash.sh, examples/validate-write.sh, references/advanced.md, references/migration.md, references/patterns.md, scripts/README.md, scripts/hook-linter.sh, scripts/test-hook.sh
+    skills/mcp-integration: SKILL.md, examples/http-server.json, examples/sse-server.json, examples/stdio-server.json, references/authentication.md, references/server-types.md, references/tool-usage.md
+    skills/plugin-settings: SKILL.md, examples/create-settings-command.md, examples/example-settings.md, examples/read-settings-hook.sh, references/parsing-techniques.md, references/real-world-examples.md, scripts/parse-frontmatter.sh, scripts/validate-settings.sh
+    skills/plugin-structure: SKILL.md, examples/advanced-plugin.md, examples/minimal-plugin.md, examples/standard-plugin.md, references/component-patterns.md, references/manifest-reference.md
+    skills/skill-development: SKILL.md

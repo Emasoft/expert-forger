@@ -255,7 +255,7 @@ Comprehensive skill with all resource types:
 ```
 skills/
 └── api-testing/
-    ├── SKILL.md              # Core skill (1500 words)
+    ├── SKILL.md              # Core skill
     ├── references/
     │   ├── rest-api-guide.md
     │   ├── graphql-guide.md
@@ -528,35 +528,3 @@ The `commands` key replaces the `commands/` scan. Agents outside `agents/` load 
 - Modular functionality
 - Optional features
 - Plugin families
-
-## Best Practices
-
-### Naming
-
-1. **Consistent naming**: Match file names to component purpose
-2. **Descriptive names**: Indicate what component does
-3. **Avoid abbreviations**: Use full words for clarity
-
-### Organization
-
-1. **Start simple**: Use flat structure, reorganize when needed
-2. **Group related items**: Keep related components together
-3. **Separate concerns**: Don't mix unrelated functionality
-
-### Scalability
-
-1. **Plan for growth**: Choose structure that scales
-2. **Refactor early**: Reorganize before it becomes painful
-3. **Document structure**: Explain organization in README
-
-### Maintainability
-
-1. **Consistent patterns**: Use same structure throughout
-2. **Minimize nesting**: Keep directory depth manageable
-3. **Use conventions**: Follow community standards
-
-### Performance
-
-1. **Avoid deep nesting**: Impacts discovery time
-2. **Minimize custom paths**: Use defaults when possible
-3. **Keep configurations small**: Large configs slow loading

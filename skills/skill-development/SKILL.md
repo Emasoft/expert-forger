@@ -1,7 +1,6 @@
 ---
 name: skill-development
 description: This skill should be used when the user wants to "create a skill", "add a skill to plugin", "write a new skill", "improve skill description", "organize skill content", or needs guidance on skill structure, progressive disclosure, or skill development best practices for Claude Code plugins.
-version: 0.1.0
 ---
 
 # Skill Development for Claude Code Plugins
@@ -62,7 +61,7 @@ Documentation and reference material intended to be loaded as needed into contex
 - **Examples**: `references/finance.md` for financial schemas, `references/mnda.md` for company NDA template, `references/policies.md` for company policies, `references/api_docs.md` for API specifications
 - **Use cases**: Database schemas, API documentation, domain knowledge, company policies, detailed workflow guides
 - **Benefits**: Keeps SKILL.md lean, loaded only when Claude determines it's needed
-- **Best practice**: If files are large (>10k words), include grep search patterns in SKILL.md
+- **Best practice**: If a file is large, say in SKILL.md what to search it for
 - **Avoid duplication**: Information should live in either SKILL.md or references files, not both. Prefer references files for detailed information unless it's truly core to the skill—this keeps SKILL.md lean while making information discoverable without hogging the context window. Keep only essential procedural instructions and workflow guidance in SKILL.md; move detailed reference material, schemas, and examples to references files.
 
 ##### Assets (`assets/`)
@@ -78,7 +77,7 @@ Files not intended to be loaded into context, but rather used within the output 
 
 Skills use a three-level loading system to manage context efficiently:
 
-1. **Metadata (name + description)** - In context (~100 words); `description` plus `when_to_use` is capped at 1,536 characters in the skill listing, and `disable-model-invocation: true` keeps the description out
+1. **Metadata (name + description)** - In context; `description` plus `when_to_use` is capped at 1,536 characters in the skill listing, and `disable-model-invocation: true` keeps the description out
 2. **SKILL.md body** - When skill triggers (under 500 lines)
 3. **Bundled resources** - As needed by Claude (Unlimited*)
 
@@ -165,7 +164,6 @@ Also, delete any example files and directories not needed for the skill. Create 
 ---
 name: skill-name
 description: This skill should be used when the user asks to "specific phrase 1", "specific phrase 2", "specific phrase 3". Include exact phrases users would say that should trigger this skill. Be concrete and specific.
-version: 0.1.0
 ---
 ```
 
@@ -204,8 +202,6 @@ To complete SKILL.md body, answer the following questions:
 ## Additional Resources
 
 ### Reference Files
-
-- `references/mistakes-and-layouts.md`: common mistakes with before and after, folder layouts for minimal to complete skills, examples from plugin-dev
 
 For detailed patterns and techniques, consult:
 - **`references/patterns.md`** - Common patterns
@@ -321,8 +317,6 @@ claude --plugin-dir /path/to/plugin
 - Migration guides
 - Edge cases and troubleshooting
 - Extensive examples and walkthroughs
-
-**Each reference file can be large (2,000-5,000+ words)**
 
 ### What Goes in examples/
 
@@ -469,8 +463,7 @@ Plugin-dev's skills demonstrate best practices:
 
 ### Reference Files
 
-For complete skill-creator methodology:
-- **`references/skill-creator-original.md`** - Full original skill-creator content
+- **`references/mistakes-and-layouts.md`** - Common mistakes with before and after, folder layouts for minimal to complete skills, examples from plugin-dev
 
 ## Implementation Workflow
 
