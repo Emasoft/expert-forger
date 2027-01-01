@@ -41,8 +41,9 @@ def build():
     cmd("trust", "keep passages of a source that the gate withholds, with a label", ("sid", {}))
     cmd("sources", "list sources")
     cmd("ingest", "convert, gate and chunk the corpus", ("--max-tokens", {"type": int, "default": 800}), ("--lang", {"default": "eng", "help": "tesseract language"}), ("--no-ocr", {"action": "store_true"}))
-    cmd("outline", "structure and token cost of the corpus", ("--depth", {"type": int, "default": 2}), ("--source", {}))
-    cmd("scope", "exclude headings or files that match", ("pattern", {}), ("reason", {}), ("--source", {}))
+    cmd("outline", "structure and token cost of the corpus", ("--depth", {"type": int, "default": 2}), ("--source", {}),
+        ("--chunks", {"metavar": "PATTERN", "help": "instead: the chunks of the sections that match, with their ids and first words"}))
+    cmd("scope", "exclude headings, files or chunk ids that match", ("pattern", {}), ("reason", {}), ("--source", {}))
     cmd("packets", "write packets for the digest workers, and say what the run will cost", ("--size", {"type": int, "default": 10000}))
     cmd("ceiling", "stop before the workers start if the run is expected to use more tokens", ("tokens", {"type": int, "help": "0 for none"}), ("reason", {"help": "who set it, and why; the audit repeats it"}))
     cmd("check-atoms", "verify what the digest workers wrote")
@@ -121,7 +122,7 @@ def run(a):
         "trust": lambda: (sources.trust(ws, a.sid), True),
         "sources": lambda: (sources.list_sources(ws), True),
         "ingest": lambda: ingest.ingest(ws, a.max_tokens, a.lang, not a.no_ocr),
-        "outline": lambda: (digest.outline(ws, a.depth, a.source), True),
+        "outline": lambda: (digest.chunk_list(ws, a.chunks, a.source) if a.chunks else digest.outline(ws, a.depth, a.source), True),
         "scope": lambda: (digest.scope(ws, a.pattern, a.reason, a.source), True),
         "packets": lambda: digest.packets(ws, a.size),
         "ceiling": lambda: (digest.ceiling(ws, a.tokens, a.reason), True),
