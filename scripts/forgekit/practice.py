@@ -106,7 +106,7 @@ def quoted(text):
 
 
 def write_cases(ws, plugin, agent):
-    """One eval case for each row. A phrase for a skill runs without the Agent tool and the other way round, so that either choice is clear."""
+    """One eval case for each row. The eval offers Skill and Agent in every case, so a phrase has a grader for each: `choice` for the part that it is meant for, `other` for the other way into the plugin."""
     remove_cases(plugin / "evals", "try")
     for r in rows_of(ws):
         if r.get("missing"):
@@ -121,10 +121,13 @@ def write_cases(ws, plugin, agent):
             if r.get("wrong"):
                 write_text(case / "graders/wrong.md", f"---\ntype: regex\npattern: {quoted(r['wrong'])}\nflags: i\nmatch: not_contains\n---\n")
         else:
-            tool, key = ("Agent", "subagent_type") if r["for"] == agent else ("Skill", "skill")
-            tools, turns, tag = f"Read, Glob, Grep, {tool}", 4, "trigger"
-            asked = quoted(rf'"{key}"\s*:\s*"(?:[\w-]+:)?{r["for"]}"')
-            write_text(case / "graders/choice.md", f"---\ntype: tool_used\ntool: {tool}\ninput_match: {asked}\n" + ("min: 0\nmax: 0\narm: both\n" if r["kind"] == "near-miss" else "") + "---\n")
+            tools, turns, tag = "Read, Glob, Grep, Skill, Agent", 10, "trigger"  # 10 is the default: with 4 a model that looked around first was cut off
+            ways = {"Agent": ("subagent_type", rf"(?:[\w-]+:)?{agent}"), "Skill": ("skill", rf"(?:[\w-]+:)?{r['for']}" if r["for"] != agent else rf"{agent}:[\w-]+")}
+            meant = "Agent" if r["for"] == agent else "Skill"
+            for tool, (key, who) in ways.items():
+                if tool == meant or r["kind"] == "start":  # the agent may well take a question that is none for this skill
+                    asked = quoted(rf'"{key}"\s*:\s*"{who}"')
+                    write_text(case / f"graders/{'choice' if tool == meant else 'other'}.md", f"---\ntype: tool_used\ntool: {tool}\ninput_match: {asked}\n" + ("min: 0\nmax: 0\narm: both\n" if r["kind"] == "near-miss" else "") + "---\n")
         write_text(case / "prompt.md", f"---\ntags: [{tag}]\nmax_turns: {turns}\nallowed_tools: [{tools}]\n---\n\n{body}\n")
     write_text(plugin / "evals/.gitignore", "results/\n")
 
@@ -149,7 +152,14 @@ def export(ws, plugin):
         if kinds[tag]:
             results.append(shlex.quote(str(ws.exam / f"practice-{tag}.json")))
             said.append(f"claude plugin eval {shlex.quote(str(plugin))} --tag {tag} {more} --trust-plugin --runs 1 --max-cost-usd 5 --no-publish --output-dir {shlex.quote(str(ws.exam / 'results'))} --json {results[-1]}")
+    said.append("the eval looks at its limit only before each run, so the last run can go over it")
     return "\n".join([*said, "expert-forge exam-practice " + " ".join(f"--result {r}" for r in results), *notes]), True
+
+
+def ways_in(case):
+    """{grader: share of the runs in which it passed} of a phrase, or {} for a result that does not name them."""
+    runs = [run for run in (case.get("arms") or {}).get("with") or [] if run.get("graders")]
+    return {n: sum(g.get("passed") is True for run in runs for g in run["graders"] if g.get("name") == n) / len(runs) for n in ("choice", "other")} if runs else {}
 
 
 def score(ws, results):
@@ -157,7 +167,7 @@ def score(ws, results):
     rows = {r.get("id"): r for r in rows_of(ws) if not r.get("missing")}
     if any(not name or r.get("kind") not in KINDS or not r.get("topic" if r.get("kind") == "task" else "for") for name, r in rows.items()):
         raise ForgeError("practice.jsonl has changed since the cases were written, and no longer passes its check; run expert-forge exam-practice")
-    got, base = {}, {}
+    got, base, direct = {}, {}, {}
     for path in results:
         check_cases(ws, path, "try")
         data = read_json(path)
@@ -166,7 +176,9 @@ def score(ws, results):
         for case in data.get("cases", []):
             name, value = str(case.get("name", "")), case.get("aggregates") or {}
             if name.startswith("try-") and name[4:] in rows and isinstance(value.get("score"), (int, float)):
-                got[name[4:]] = value["score"]
+                ways = ways_in(case) if rows[name[4:]]["kind"] == "start" else {}
+                got[name[4:]] = max(ways.values()) if ways else value["score"]  # either way in helps the user; the mean of both graders would call one of them a half
+                direct[name[4:]] = ways.get("choice", value["score"])
                 if isinstance(value.get("delta"), (int, float)):
                     base[name[4:]] = value["score"] - value["delta"]
     lost = sorted(rows.keys() - got.keys())
@@ -188,6 +200,7 @@ def score(ws, results):
                 for n in names:
                     by[rows[n]["for"]].append(got[n])
                 dead += [who for who, marks in by.items() if sum(marks) < len(marks) / 2]
+                bare = f", {sum(direct[n] for n in names) / len(names):.0%} with the very skill or agent that was meant"
             if kind == "task" and all(n in base for n in names):
                 without = sum(base[n] for n in names) / len(names)
                 bare, worse = f", without the plugin {without:.0%}", without > share
@@ -196,7 +209,7 @@ def score(ws, results):
             said.append(f"{label}: nothing to try")
     lines = ["; ".join(said)]
     if dead:
-        lines.append(f"never or rarely started: {', '.join(sorted(dead))}")
+        lines.append(f"never or rarely started: {', '.join(sorted(dead))}. Does each description say to load it before the first command and before an answer?")
     if worse:
         lines.append("HARM: the model does these tasks better without the plugin")
     if failed:

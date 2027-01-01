@@ -53,10 +53,10 @@ A run that hits the ceiling gives no score and is still paid. Price one case fir
 ## 3. Practice
 The exam tests knowledge; way B does not even load the plugin. `expert-forge exam-practice` tries the loaded plugin: do its skills and its agent start on the right phrases, do they stay out of near misses, does it do its tasks?
 1. Run it. It writes `<ws>/exam/practice.md` and names the `forge-examiner` to start with the word "practice".
-2. Run it again. It checks the cases and prints two eval commands. They cost agent runs but no judge: name the ceiling and get a yes first when you can ask.
+2. Run it again. It checks the cases and prints two eval commands. They cost agent runs but no judge: name the ceiling and get a yes first when you can ask. 20 phrases and 4 tasks cost $0.07 with Haiku (`--model haiku`); with Sonnet one phrase can cost $0.14, because it starts the agent. The ceiling is looked at before each run only, so stay a little under what the user allowed.
 3. Run the commands as printed, then the `exam-practice --result ...` line after them.
 
-A skill that does not start needs a better `description` in `plan.json`: the words of the people who have the problem. One that starts too often needs a boundary. Without this step the audit says that the plugin was never tried.
+A skill that does not start needs a better `description` in `plan.json`: first the sentence that says to load it before acting (`forge-draft`), then the words of the people who have the problem. One that starts too often needs a boundary. Without this step the audit says that the plugin was never tried.
 
 ## 4. Repair
 The score names weak topics and failed questions. Find where the answer was lost:

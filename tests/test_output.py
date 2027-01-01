@@ -1488,7 +1488,10 @@ class Practice(Built):
         self.assertIn('tool: Skill\ninput_match: \'"skill"\\s*:\\s*"(?:[\\w-]+:)?tune-vacuum"\'\n---', (case("s-1-start") / "graders/choice.md").read_text(encoding="utf-8"))
         self.assertIn("min: 0\nmax: 0\narm: both", (case("s-1-near-miss") / "graders/choice.md").read_text(encoding="utf-8"))
         self.assertIn("tool: Agent", (case("a-1-start") / "graders/choice.md").read_text(encoding="utf-8"))
-        self.assertIn("allowed_tools: [Read, Glob, Grep, Skill]", (case("s-1-start") / "prompt.md").read_text(encoding="utf-8"))
+        self.assertIn("max_turns: 10\nallowed_tools: [Read, Glob, Grep, Skill, Agent]", (case("s-1-start") / "prompt.md").read_text(encoding="utf-8"))
+        self.assertIn('tool: Agent\ninput_match: \'"subagent_type"\\s*:\\s*"(?:[\\w-]+:)?pg-expert"\'\n---', (case("s-1-start") / "graders/other.md").read_text(encoding="utf-8"))
+        self.assertIn('tool: Skill\ninput_match: \'"skill"\\s*:\\s*"pg-expert:[\\w-]+"\'\n---', (case("a-1-start") / "graders/other.md").read_text(encoding="utf-8"))
+        self.assertFalse((case("s-1-near-miss") / "graders/other.md").exists(), "a question that is none for the skill may be one for the agent")
         self.assertIn("stats.txt:\n````\nn_dead_tup 9000000\n```\nx\n```\n````", (case("set-factor") / "prompt.md").read_text(encoding="utf-8"))
         self.assertIn("match: not_contains", (case("set-factor") / "graders/wrong.md").read_text(encoding="utf-8"))
         self.assertIn("8 phrases and 1 tasks, 10 agent runs", text)
@@ -1517,6 +1520,37 @@ class Practice(Built):
         path = self.tmp / f"{tag}.json"
         write_json(path, {"schemaVersion": 1, "partial": False, "cases": [{"name": f"try-{n}", "aggregates": {"score": s, **({"delta": s} if tag == "task" else {})}} for n, s in scores.items()]})
         return str(path)
+
+    def test_either_way_into_the_plugin_counts_as_a_start(self):
+        """The agent took a phrase that was meant for a skill, and that counted as a failure or as a half (TRDD-JN3HVTX0)."""
+        self.put()
+        path = self.tmp / "ways.json"
+
+        def case(name, **passed):
+            graders = [{"name": n, "passed": p} for n, p in passed.items()]
+            return {"name": f"try-{name}", "aggregates": {"score": sum(passed.values()) / len(passed)}, "arms": {"with": [{"graders": graders}]}}
+
+        near = [case(f"{k}-{i}-near-miss", choice=True) for k in "sa" for i in (1, 2)]
+        task = self.result("task", **{"set-factor": 1.0})
+        write_json(path, {"cases": [*near, case("s-1-start", choice=False, other=True), case("s-2-start", choice=True, other=False), case("a-1-start", choice=True, other=True), case("a-2-start", choice=False, other=True)]})
+        text, ok = practice.score(self.ws, [str(path), task])
+        self.assertTrue(ok, text)
+        self.assertIn("started when they should 100% of 4 (needs 80%), 50% with the very skill or agent that was meant", text)
+        write_json(path, {"cases": [*near, *(case(f"{k}-{i}-start", choice=False, other=False) for k in "sa" for i in (1, 2))]})
+        text, ok = practice.score(self.ws, [str(path), task])
+        self.assertFalse(ok)
+        self.assertIn("never or rarely started: pg-expert, tune-vacuum. Does each description say to load it before the first command", text)
+
+    def test_a_description_that_lets_the_model_act_first_is_named(self):
+        self.assertIn("the description does not say to load it before acting: pg-expert, tune-vacuum.", draft.assemble(self.ws, False))
+        plan = json.loads(json.dumps(self.plan))
+        for who in (plan, *plan["skills"]):
+            who["description"] += " Load it before you act."
+        write_json(self.ws.plan, plan)
+        self.assertNotIn("before acting", draft.assemble(self.ws, False))
+        plan["skills"][0]["description"] = "调整自动清理。表膨胀时使用，先加载再回答。"
+        write_json(self.ws.plan, plan)
+        self.assertNotIn("before acting", draft.assemble(self.ws, False), "nobody can look for an English word in another language")
 
     def test_one_dead_skill_or_a_better_bare_model_fails(self):
         self.put()
@@ -1560,7 +1594,7 @@ class Practice(Built):
             practice.score(self.ws, [triggers])
         text, ok = practice.score(self.ws, [triggers, tasks])
         self.assertFalse(ok)
-        self.assertIn("started when they should 75% of 4 (needs 80%); stayed out when they should 100% of 4 (needs 80%); did the task 100% of 1 (needs 60%), without the plugin 0%", text)
+        self.assertIn("started when they should 75% of 4 (needs 80%), 75% with the very skill or agent that was meant; stayed out when they should 100% of 4 (needs 80%); did the task 100% of 1 (needs 60%), without the plugin 0%", text)
         self.assertIn("failed: start s-1-start (tune-vacuum)", text)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(cli.main(["-w", str(self.ws.root), "exam-practice", "--result", self.result("trigger", **phrases), "--result", tasks]), 0)

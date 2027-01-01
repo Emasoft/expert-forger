@@ -381,6 +381,9 @@ def assemble(ws, force):
         lines.append(f"taken out, because the plan names them no more: {', '.join(taken)}" + (f". What was written for {', '.join(saved)} is still in {drafts}" if saved else ""))
     if stays:
         lines.append(f"in {out} but not in the plan: {', '.join(stays)}. Nobody checks these files, and they ship: put them into the plan, or delete them")
+    late = [who["name"] for who in (plan, *plan.get("skills", [])) if re.search(r"(?i)\b(?:use|when|for)\b", who["description"]) and not re.search(r"(?i)\bbefore\b", who["description"])]
+    if late:  # measured on a Git expert: 3 of 12 phrases started it, and 12 of 12 after this one sentence (TRDD-JN3HVTX0)
+        lines.append(f"the description does not say to load it before acting: {', '.join(late)}. Without that a model does the task by itself and the knowledge stays unread: see `Descriptions` in the skill forge-draft")
     if unfinished:
         lines.append(f"write the {TODO} parts in {ws.root}: " + ", ".join(sorted(unfinished)))
     if not (out / "LICENSE").exists():

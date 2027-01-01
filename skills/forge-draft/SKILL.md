@@ -15,13 +15,13 @@ Write `plan.json` in the workspace:
 ```json
 {
   "name": "pg-expert",
-  "description": "Use this agent for PostgreSQL performance: slow queries, bloat, autovacuum, index choice, configuration of versions 14 to 17.",
+  "description": "Use this agent for PostgreSQL performance: slow queries, bloat, autovacuum, index choice, configuration of versions 14 to 17. Start it before you act yourself.",
   "version_covered": "17",
   "author": "Name",
   "license": "MIT",
   "tools": "Skill, Read, Grep, Glob, Bash",
   "skills": [
-    {"name": "tune-vacuum", "description": "Diagnose and fix table bloat and autovacuum. Use for growing tables, \"autovacuum is slow\", transaction id wraparound.", "topics": ["vacuum", "wraparound"]}
+    {"name": "tune-vacuum", "description": "Diagnose and fix table bloat and autovacuum. Use for growing tables, \"autovacuum is slow\", transaction id wraparound. Load it before the first command and before you answer, also when you think you know the answer.", "topics": ["vacuum", "wraparound"]}
   ],
   "agent_topics": []
 }
@@ -32,7 +32,7 @@ Write `plan.json` in the workspace:
 - A small corpus (merged topics under about 4,000 tokens together) needs no skills: list the topics in `agent_topics`.
 - `tools`: `Skill` always, or the agent cannot open its own skills. Add only what the tasks need: Bash to run diagnostics, Write and Edit to change files.
 - `version_covered`: only numbers that a source (title, version or year), a statement or the subject gives as a version; `assemble` refuses others. If a source lacks its version, add it again with `--version`, or say in words what the plugin covers.
-- Descriptions decide whether anything is ever loaded. Say what it does, then `Use for` with the words, symptoms and error texts users type. Two skills must not share a phrase. Under 400 characters.
+- Descriptions decide whether anything is ever loaded. Say what it does, then `Use for` with the words, symptoms and error texts users type. Two skills must not share a phrase. Then say when: a skill ends with "Load it before the first command and before you answer, also when you think you know the answer.", the agent with "Start it before you act yourself." A model that knows the field does the task by itself otherwise: of 12 phrases for a Git expert 3 started it without these sentences, and all 12 with them (Haiku, one run each). Under 400 characters.
 
 ```bash
 expert-forge assemble
