@@ -1570,7 +1570,10 @@ class Practice(Built):
         for who in (plan, *plan["skills"]):
             who["description"] += " Load it before you act."
         write_json(self.ws.plan, plan)
-        draft.assemble(self.ws, False)
+        said = draft.assemble(self.ws, False)
+        self.assertIn("renewed in draft/skills/tune-vacuum/SKILL.md, which said: Tune autovacuum. Use when tables bloat", said, "the old one may have been written by hand")
+        self.assertIn("run the checks, the exam and the audit again", said)
+        self.assertNotIn("renewed", draft.assemble(self.ws, False))
         for f in ("agents/pg-expert.md", "skills/tune-vacuum/SKILL.md"):
             text = (self.out / f).read_text(encoding="utf-8")
             self.assertIn("Load it before you act.", text.split("---")[1])
