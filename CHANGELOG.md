@@ -2,6 +2,15 @@
 
 Dates are those of the release. The reasons for each change stand in the commits and in `design/`.
 
+## 0.5.1 (2027-01-01)
+
+- Source code that ends in `.lit` and SQL or settings that end in `.prc` are read as text. They were refused with the advice to install Calibre.
+- A Poppler that is installed on Windows is used also when the `pdftotext` of Git comes first on the PATH.
+- Without `pdfimages`, a note says when repeated lines were kept that may be the stamp of a scanner.
+- The concept search was tried on Linux and Windows, on x64 and ARM: it gives the same results as on a Mac.
+- On GitHub the tests of scanned PDFs and of pandoc now run on macOS and Windows too. Of 780 tests 2 are skipped on macOS, 17 on Linux and 34 on Windows.
+- 80 public files in textile and mediawiki were read and no sentence was lost. Two books in lit and one in prc were compared with their text: what the files hold came out whole. A third lit file is refused by Calibre as damaged.
+
 ## 0.5.0 (2027-01-01)
 
 First public release.
