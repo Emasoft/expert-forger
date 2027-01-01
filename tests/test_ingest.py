@@ -1423,7 +1423,7 @@ class Gate(unittest.TestCase):
 
     def test_common_forms_of_secrets_are_redacted(self):
         value = "Zk9wQ2x7" + "Lm4Tn8Rv"
-        for form in ("API_KEY={}", "password: {}", 'DB_PASSWORD="{}"', '{{"api_key": "{}"}}', "aws_secret_access_key = {}", "postgres://bob:{}@host/db",
+        for form in ("API_KEY={}", "password: {}", 'DB_PASSWORD="{}"', '{{"api_key": "{}"}}', "aws_secret_access_key = {}", "postgres:" + "//bob:{}@host/db",
                      "Authorization: Bearer {}abcdefgh1", "sk_" + "live_{}"):
             with self.subTest(form):
                 self.assertNotIn(value, gate.clean(form.format(value))[0])
