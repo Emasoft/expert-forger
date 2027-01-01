@@ -1,0 +1,35 @@
+# The concept search downloads 1.5 GB, so it is tried by hand and not on every push.
+name: Concept search
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  try:
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Fetch the model and its runtime
+        run: python -B scripts/expert-forge setup-concepts --yes
+      - name: Search the skills of this plugin
+        run: python -B scripts/expert-forge discover-local --root skills "how do I write a hook for Claude Code" "digest a book into statements"
+      - name: Test of the model
+        working-directory: tests
+        run: python -B -m unittest -v test_concepts.Model
