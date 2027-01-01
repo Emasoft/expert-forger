@@ -1,10 +1,10 @@
 ---
 trdd-id: 4KQ8PTIP
 title: Publish the plugin in the marketplace of the user
-column: blocked
+column: dev
 status: tasked
 created: 2026-12-25T13:54:53+0100
-updated: 2026-12-27T12:27:07+0100
+updated: 2027-01-01T12:48:56+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: infra
@@ -18,7 +18,7 @@ approval-datetime: 2026-12-25T13:54:53+0100
 unblock-when: [decision:user-adds-the-git-remote]
 pre-block-column: dev
 review-after: 2026-12-28
-blocked-by: [decision:user-adds-the-git-remote]
+blocked-by: []
 ---
 
 # Publish the plugin in the marketplace of the user
@@ -43,6 +43,7 @@ What a public reader must know stands in the README: what was tried, what was no
 - 2026-12-25T13:54:53+0100 — MANDATE issued by main-agent@expert-forger (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-25T15:50:13+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-26T19:03:47+0100 — column → blocked by main-agent@expert-forger. the user adds the git remote, the harness leaves that to the person
+- 2027-01-01T12:48:56+0100 — column → dev by main-agent@expert-forger.
 
 ## Notes
 
@@ -59,3 +60,4 @@ USER, 2026-12-26, asked in a dialog whether the full git history may become publ
 On 62b74c5, 2026-12-26: 661 of 661 tests and the strict check pass with Python 3.15 and 3.9; CPV gives the same 6 critical and 20 major findings as on b914161; the history search (403 commits) finds the same two traces and no secret. The nine old worktrees were compared with main, uncommitted files included: every function and test in them was in main at some time, the eight missing today are old names of the guard that its rewrite removed. 13 lines never were in main in that form; main holds rewritten forms of the parts looked up. All of this runs again on the commit that is published.
 Correction, 2026-12-26: eleven names of the old worktrees are missing in main today, not eight. The other three, from the worktree next, were replaced on purpose: edited and newest compared file times and gave way to comparing contents (ad8ad43), proof was rewritten when the version of a statement stopped proving numbers (eba5849). The comparison shows that the work reached main, not that each line is still there. On f833f44: 661 of 661 tests with both Pythons, the strict check, CPV 6 critical and 20 major, the history search with the same two traces and no secret.
 2026-12-27, CPV 5.39.8 on 04c2609: 6 critical, 21 major. One was real (order of imports, fixed in fd0c093). The other 26 were opened one by one: all false alarms. Patterns of our own gate and signature checks (gate.py, ingest.py, convert.py), a refusal text of the guard, defaults of a test script (test-hook.sh sets a variable only when it is empty), attacks as inputs of tests/test_guard.py, example paths in the bundled guides, and cards that quote attacks and paths.
+USER, 2027-01-01, answers in a dialog (the question named the remote, the private push, the tests on three systems, the change to public, tag 0.5.0 and the entry in emasoft-plugins): publishing "Yes, publish it all (Recommended)"; the disk name in the history "Leave it in (Recommended)"; a forge of a whole book "No, publish without it (Recommended)".
