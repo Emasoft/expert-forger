@@ -45,7 +45,7 @@ Python 3.9 or later; no packages. These are used when present, and reported as g
 
 | Tool | For |
 |---|---|
-| `pdftotext` and `pdftohtml` (poppler), or `pypdf`, which gives the words only | PDF, with its code and tables |
+| `pdftotext` and `pdftohtml` (poppler), or `pypdf`, which gives the words only; the `pdftotext` that comes with Git for Windows gives plain lines only | PDF, with its code and tables |
 | `tesseract` and `pdftoppm` | scanned PDF |
 | `pandoc` | odt, rtf, textile, mediawiki |
 | LibreOffice (`soffice`); for .doc also `textutil` of macOS | doc, ppt, xls, odp, ods, pages, numbers, wps, wpd |
@@ -91,6 +91,7 @@ The run took two sessions on two versions of the plugin, and a review tool of th
 - The guard hook stops everybody from running corpus files by mistake, and everybody but the workers from reading them: Claude in your own conversation too, wherever the run lies. Only commands that are known to look at files may name a corpus file, and `grep` or the Grep tool with content from above a run must leave the run out (`--exclude-dir=forge`). `rg` and `pytest` stay out of the corpus by two small files in each run; other programs that go through a whole project, such as `jest`, `go test ./...`, a formatter or `npm test`, are not stopped, so leave the folder of the run out in their settings. The workers write into the workspace only, and never into its `out/` folder. An examinee is the exception: it writes its answers in the folder made for it beside the workspace, and of `exam/`, where the keys lie, it reads only the sheet and the answers of the arm with the raw sources. You can open the files yourself. It is not a sandbox: a script of your own that is given a corpus file can still run it. The hook starts Python for each Bash, Monitor, Grep, Write and Edit call in every project, and for a Read of `chunks.jsonl` or of a file below a folder named `sources`, `packets` or `exam`, which took about 60 ms of processor time.
 - Keys and passwords are replaced by `[REDACTED:...]` in the corpus, as far as their form is known. Personal data, such as names, e-mail addresses and phone numbers, is kept: take it out of private notes before you add them.
 - The forger needs a machine with Python and a shell: Claude Code, not the web chat.
+- It was used on macOS only. On Linux and Windows its tests pass, but nobody has forged an expert there or tried the guard hook in a session. Of 778 tests 17 are skipped on Linux and 45 on Windows, among them those of scanned PDFs, of pandoc and of the concept search; on Windows also those of the bundled shell examples.
 
 ## Licence
 

@@ -2,7 +2,7 @@
 
 Dates are those of the release. The reasons for each change stand in the commits and in `design/`.
 
-## 0.5.0 (2026-12-26)
+## 0.5.0 (2027-01-01)
 
 First public release.
 
@@ -19,7 +19,7 @@ First public release.
 - Two forges ran from start to audit. A small expert on SQLite performance, from about 24,500 tokens of source text. And one on getting lost work back in Git, from 11 sources in four formats, with errors planted at every step: its exam showed no gain, because the model without the plugin already passed 96%.
 - One plugin that was not forged here went through the exam: 24 of 28 answers right with it and without it, so no gain was shown either.
 - No forge of a whole book has been tried.
-- All tests ran on macOS with Python 3.9 and 3.15.
+- The tests pass on macOS with Python 3.9, 3.14 and 3.15, on Linux with 3.9 and 3.14, and on Windows with 3.14. One is skipped on the Mac of the author; 16 on the macOS of GitHub and 17 on Linux, where Poppler, tesseract, pandoc and the concept encoder are missing; 45 on Windows, where the bundled shell examples are not tried either.
 - The guard hook was tried in two live sessions on macOS with Haiku: four ways to print or run corpus text, a write of a worker outside of the run and an examinee that opened the questions were refused, and the workers did what they are allowed to do. No live session was tried on Linux or Windows.
 - Of 30 merged passages that were altered on purpose, the checks and a second reader found 22, with the optional classifier switched on.
 - See `Limits` in the README for what the checks cannot see.
