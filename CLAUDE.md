@@ -45,3 +45,11 @@ Every rule of a run is in `skills/forge-router`, once: `commands/forge.md` runs 
 - Bundled plugin-dev components: correct facts only, and record the change in `third_party/plugin-dev/NOTICE`. The validator reports their style findings as notes.
 - `out/` is rendered from `draft/` and `merged/`, and `check-draft` fails when it differs. `assemble` does not overwrite a file edited by hand; `--force` does, except written drafts and the written text of a run without drafts. One line of a written draft is not the writer's: `description` comes from `plan.json`, and `assemble` renews it and prints the old one. It deletes files of a skill that the plan no longer names, but only those that are still as it wrote them and, for an agent or `SKILL.md`, whose draft exists: without a draft the file in `out/` is the only copy. `assembled.json` then holds an empty hash for it, and nothing replaces it, `--force` included, until somebody deletes it or a draft says the same. Keep all of that; it protects finished work.
 - Work is tracked as TRDD cards in `design/tasks/`.
+
+## Releases and open work (2027-01-01)
+
+- A version that only fixes faults may be released without asking the user (TRDD-JN3HVTX0). New features and every paid `claude plugin eval` need a yes.
+- Release only when all jobs on GitHub pass and the tests, the strict check, CPV and a search of the history for private data are clean. Then: tag, GitHub release with the section of `CHANGELOG.md`, and `gh workflow run update-submodules.yml -R Emasoft/emasoft-plugins -f plugin=expert-forger`. The marketplace follows `main`.
+- Open: 0.5.4 is on `main` but has no tag and no release (TRDD-FWCSKUFO). The publishing pipeline is an untested draft.
+- The tools for these checks, the trial runs, the labelled sets and the draft of the pipeline are in the private repository `Emasoft/expert-forger-dev`. Copy its `scripts_dev`, `reports_dev` and `design_dev` into this checkout, where git ignores them. The tools were written for macOS.
+- The user declined a forge of a whole book, and postponed new names for `claude-plugins-validation` (issue 414) and `claude-menu-system` (issue 5).
