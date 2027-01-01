@@ -51,6 +51,7 @@ from .draft import (
 from .exam import field_gaps, field_rows, no_field, ship_cases
 from .exam import report as exam_report
 from .gate import steering
+from .licence import recognise
 from .sources import UNKNOWN, told
 from .state import HANDED_OUT, checked, is_made, log_check, results, stamp
 from .validate import official, runs_code, validate
@@ -389,6 +390,7 @@ def audit(ws, plugin):
     gaps += [f"- How a file was read: {told(r['file'])}: {told('; '.join(r['notes']))}" for r in report if r["status"] == "read" and r["notes"]]
     gaps += [f"- Source skipped: {public(r['origin']) if r['origin'].startswith('http') else 'local file'}: {r['skip']}" for r in src if r.get("skip")]
     gaps += [f"- Left out of {r['title']}: {'; '.join(out[:20])}" + (f"; and {len(out) - 20} more" if len(out) > 20 else "") for r in src for out in [[x for x in r.get("left_out", []) if not x.endswith("made by a tool")]] if out]
+    gaps += [f"- Taken for the user's own work, so its words may stand in the plugin as they are: {told(r['title'])}. Nobody checked that." for r in src if not r.get("skip") and recognise(r.get("license")) == "own"]
     gaps += [f"- Out of scope by choice: {r['pattern']}: {r['reason']}" for r in read_jsonl(ws.scope)]
     gaps += unchecked(now, EXPECTED)
     gaps += [f"- Can run code on the machine of its user, and no check judges that: {part}" for part in runs_code(plugin)]

@@ -52,6 +52,7 @@ from .licence import (
     licence_file,
     parts,
     published,
+    recognise,
     reuse_mode,
 )
 from .state import content
@@ -373,6 +374,8 @@ def register(ws, src, origin, meta, include=None, everything=True, found=None):
     # A book of somebody else and a manual of one's own look the same from here: say what the user can do.
     own_way = not origin.startswith("http") and (any(a_book(home / part) for part in stricter) or licence == "unknown" and published(Path(src)))
     hint = "; a book takes no licence from its folder: to quote a text that you wrote, add that file by itself with --license own" if own_way else ""
+    if recognise(licence) == "own":  # a model wrote it for a note that merely lay in the user's folder
+        hint += "; own means that it may be copied word for word, and only the user can say so: if the user did not, add it again with --license unknown"
     more = len(skipped) - 8
     note = f"; left out {len(skipped)}: " + ", ".join(f"{told(a)} ({b})" for a, b in skipped[:8]) + (f" and {more} more, listed in {ws.sources_db.name}" if more > 0 else "") if skipped else ""
     note += f"; {not_taken}" if not_taken else ""

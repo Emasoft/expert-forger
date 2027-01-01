@@ -11,7 +11,7 @@ from unittest import mock
 from helper import ForgeCase
 
 # isort: split
-from forgekit import sources
+from forgekit import audit, sources
 from forgekit.core import ForgeError, read_jsonl, write_text
 from forgekit.licence import published
 
@@ -297,8 +297,15 @@ class BoughtBooks(Added):
     def test_the_users_word_gives_the_licence_back(self):
         _, row = self.folder(license="own")
         self.assertNotIn("parts", row)
-        sources.add(self.ws, str(self.tmp / "repo/isbn.txt"), {"license": "own"})
+        out = sources.add(self.ws, str(self.tmp / "repo/isbn.txt"), {"license": "my own"})
         self.assertEqual(read_jsonl(self.ws.sources_db)[-1]["reuse"], "verbatim")
+        self.assertIn("only the user can say so", out, "in a live run a model wrote it for a note that nobody had called their own (TRDD-OVOF7K2U)")
+        write_text(self.ws.out / "pg/README.md", "x")
+        audit.audit(self.ws, self.ws.out / "pg")
+        self.assertIn("Taken for the user's own work, so its words may stand in the plugin as they are: isbn.txt.", (self.ws.out / "pg/AUDIT.md").read_text(encoding="utf-8"))
+        out = sources.add(self.ws, str(self.tmp / "repo/isbn.txt"), {"license": "unknown"})
+        self.assertEqual(read_jsonl(self.ws.sources_db)[-1]["reuse"], "summarize", "and it can be taken back")
+        self.assertNotIn("only the user can say so", out)
 
     def test_a_book_added_by_itself_takes_none_either(self):
         write_text(self.tmp / "repo/LICENSE", MIT)
