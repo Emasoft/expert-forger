@@ -37,8 +37,18 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+      # What reads scanned PDF files and some old formats. The Linux runs go without, so the messages about missing tools are tried too.
+      - name: Tools for macOS
+        if: runner.os == 'macOS'
+        run: brew install --quiet poppler tesseract pandoc
+      - name: Tools for Windows
+        if: runner.os == 'Windows'
+        run: |
+          choco install -y --no-progress poppler tesseract pandoc
+          echo 'C:\Program Files\Tesseract-OCR' >> "$GITHUB_PATH"
+          echo 'C:\Program Files\Pandoc' >> "$GITHUB_PATH"
       - name: Tests
         working-directory: tests
-        run: python -B -m unittest -q
+        run: python -B -m unittest -v  # says why a test is skipped
       - name: Strict check of the plugin
         run: python -B scripts/expert-forge validate . --strict
