@@ -123,7 +123,7 @@ if [[ ! -f ".claude/my-plugin.local.md" ]]; then
 fi
 
 # Read settings
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' ".claude/my-plugin.local.md")
+FRONTMATTER=$(awk '/^---$/{if (++n == 2) exit; next} n == 1' ".claude/my-plugin.local.md")
 ENABLED=$(echo "$FRONTMATTER" | sed -n 's/^enabled: *//p')
 
 # Apply settings

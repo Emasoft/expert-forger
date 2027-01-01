@@ -1,10 +1,6 @@
 {
   "_comment": "Example SSE MCP server configuration. SSE is deprecated: use type http where the service offers it",
   "mcpServers": {
-    "github": {
-      "type": "sse",
-      "url": "https://mcp.github.com/sse"
-    },
     "custom-service": {
       "type": "sse",
       "url": "https://mcp.example.com/sse",

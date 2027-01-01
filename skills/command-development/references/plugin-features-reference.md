@@ -445,7 +445,7 @@ Generate final report combining all outputs.
 
 ### Input Validation
 
-Commands should validate inputs before processing. A non-zero exit from an inline command aborts the whole invocation (end it with `|| true` or `|| echo ...`), and inline commands never prompt for permission (pre-approve them in `allowed-tools`). A positional argument that was not passed stays as literal text. There is no `${1:-default}` syntax.
+Commands should validate inputs before processing. A non-zero exit from an inline command aborts the whole invocation (end it with `|| true` or `|| echo ...`; exit 1 of a search or comparison such as `grep` or `diff` is a normal result), and inline commands never prompt for permission: outside auto mode, one that is not already allowed aborts too (pre-approve them in `allowed-tools`). A positional argument that was not passed stays as literal text. There is no `${1:-default}` syntax.
 
 Arguments are pasted into the command text before the shell runs it, so an argument containing a quote breaks out of any quoting. Never use one inside an inline command, not even to check it: the check itself would run it. Let Claude judge the argument from the text.
 
@@ -455,10 +455,10 @@ description: Deploy to environment with validation
 argument-hint: [environment]
 ---
 
-$IF($0 in [dev, staging, prod],
-  Deploy to $0 environment using validated configuration,
-  ERROR: Invalid environment '$0'. Must be one of: dev, staging, prod
-)
+Target environment: $0
+
+If the target is exactly dev, staging or prod, deploy with the validated configuration of that environment.
+For anything else, or no value, deploy nothing and name the three that are allowed.
 ```
 
 **Validation approaches:**
@@ -493,10 +493,11 @@ description: Create deployment with version
 argument-hint: "[environment] [version]"
 ---
 
-$IF($0 AND $1,
-  Deploy version $1 to $0 environment,
-  ERROR: Both environment and version required. Usage: /deploy [env] [version]
-)
+Environment: $0
+Version: $1
+
+Deploy that version to that environment. If either is missing, deploy nothing and show the usage:
+/deploy [environment] [version]
 ```
 
 ### Plugin Resource Validation

@@ -16,7 +16,8 @@ Block dangerous file writes using prompt-based hooks:
       "hooks": [
         {
           "type": "prompt",
-          "prompt": "Check the file path in this tool input. Verify: 1) Not in /etc or system directories 2) Not .env or credentials 3) Path doesn't contain '..' traversal. Respond ok: true to allow or ok: false with a reason. $ARGUMENTS"
+          "prompt": "Check the file path in this tool input. Verify: 1) Not in /etc or system directories 2) Not .env or credentials 3) Path doesn't contain '..' traversal. Respond ok: true to allow or ok: false with a reason. $ARGUMENTS",
+          "continueOnBlock": true
         }
       ]
     }
@@ -119,7 +120,8 @@ Monitor and validate MCP tool usage:
       "hooks": [
         {
           "type": "prompt",
-          "prompt": "Deletion operation detected. Verify: Is this deletion intentional? Can it be undone? Are there backups? Respond ok: true only if safe. $ARGUMENTS"
+          "prompt": "Deletion operation detected. Verify: Is this deletion intentional? Can it be undone? Are there backups? Respond ok: true only if safe. $ARGUMENTS",
+          "continueOnBlock": true
         }
       ]
     }
@@ -212,7 +214,8 @@ file_path=$(echo "$input" | jq -r '.tool_input.file_path')
 
 # Run linter if applicable
 if [[ "$file_path" == *.js ]] || [[ "$file_path" == *.ts ]]; then
-  npx eslint "$file_path" 2>&1 || true
+  # Output of exit 0 only reaches the debug log. Exit 2 shows stderr to Claude; the edit stays
+  npx eslint "$file_path" >&2 || exit 2
 fi
 ```
 
@@ -230,7 +233,8 @@ Combine multiple patterns for comprehensive protection:
       "hooks": [
         {
           "type": "prompt",
-          "prompt": "Validate file write safety. $ARGUMENTS"
+          "prompt": "Validate file write safety. $ARGUMENTS",
+          "continueOnBlock": true
         }
       ]
     },
@@ -239,7 +243,8 @@ Combine multiple patterns for comprehensive protection:
       "hooks": [
         {
           "type": "prompt",
-          "prompt": "Validate bash command safety. $ARGUMENTS"
+          "prompt": "Validate bash command safety. $ARGUMENTS",
+          "continueOnBlock": true
         }
       ]
     }

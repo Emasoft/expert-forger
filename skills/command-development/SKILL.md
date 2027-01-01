@@ -6,7 +6,7 @@ version: 0.2.0
 
 # Command Development for Claude Code
 
-> **Paths in this guide:** `<PLUGIN_ROOT>`, `<PLUGIN_DATA>` and `<PROJECT_DIR>` stand for variables: write a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}`, `{CLAUDE_PLUGIN_DATA}` or `{CLAUDE_PROJECT_DIR}`. They are not written out here because Claude Code would fill in the folders of this machine when it loads the guide. Files under `references/` and `examples/` show the real form.
+> **Paths in this guide:** `<PLUGIN_ROOT>`, `<PLUGIN_DATA>`, `<PROJECT_DIR>` and `<SKILL_DIR>` stand for variables: write a dollar sign followed by `{CLAUDE_PLUGIN_ROOT}`, `{CLAUDE_PLUGIN_DATA}`, `{CLAUDE_PROJECT_DIR}` or `{CLAUDE_SKILL_DIR}`. They are not written out here because Claude Code would fill in the folders of this machine when it loads the guide. Files under `references/` and `examples/` show the real form.
 
 `\$0` and `\$ARGUMENTS` in this file carry a backslash so that loading the skill does not replace them. Leave the backslash out in a real command.
 
@@ -367,7 +367,12 @@ Commands can execute bash commands inline to dynamically gather context before C
 - Gather project/repository state
 - Build context-aware workflows
 
-**Syntax:** BANG`command` at the start of a line or after whitespace. BANG stands for an exclamation mark throughout this skill, so that the examples do not run when the skill loads. The command runs before Claude sees the content. It never prompts for permission (pre-approve it with `allowed-tools`), and a non-zero exit aborts the whole invocation (append `|| true` to commands expected to fail).
+**Syntax:** BANG`command` at the start of a line or after whitespace. BANG stands for an exclamation mark throughout this skill, so that the examples do not run when the skill loads. The command runs before Claude sees the content.
+
+**Two things abort the whole invocation,** so that Claude sees none of the command:
+
+- A command that may not run. It never prompts for permission: outside auto mode, one that is not already allowed, as read-only or by your permission rules, aborts (pre-approve it with `allowed-tools`).
+- A non-zero exit, except exit 1 of a search or comparison (`grep`, `rg`, `find`, `diff`, `test`, `git grep`, `git diff`), which is a normal result. Append `|| true` to any other command expected to fail.
 
 **Never put an argument into an injected command.** `\$0` and `\$ARGUMENTS` are pasted into the text before the shell runs it. A quote or a semicolon in the argument then becomes part of the command, quoting `\$0` does not help, and nobody is asked. Name the command and the argument in the text instead, and have Claude run it with the Bash tool: Claude quotes the argument, and the permission rules apply. Inject only commands without arguments, such as `git status`.
 
@@ -439,10 +444,9 @@ Organize commands in subdirectories:
 argument-hint: [pr-number]
 ---
 
-$IF(\$0,
-Review PR #\$0,
-Please provide a PR number. Usage: /review-pr [number]
-)
+PR number: \$0
+
+Review that pull request. If no number stands there, explain the usage instead: /review-pr [number]
 ```
 
 ### File References
@@ -572,7 +576,7 @@ PR #\$0 Workflow:
 - Verify command syntax in backticks
 - Test command in terminal first
 - Check for required permissions
-- A non-zero exit aborts the invocation
+- A non-zero exit aborts the invocation (exit 1 of a search or comparison such as `grep` or `diff` does not)
 
 **File references not working:**
 
@@ -709,6 +713,12 @@ Review outputs and report workflow status.
 ```
 
 **See `references/plugin-features-reference.md` for detailed patterns.**
+
+A skill (`skills/<name>/SKILL.md`) finds its own scripts and files with `<SKILL_DIR>`, the folder of that skill, not of the plugin.
+
+After a compaction Claude keeps only the first 5,000 tokens of each invoked skill or command, within 25,000 for all of them: put what must last at the top.
+
+`claude plugin eval <plugin folder>` runs the cases in the plugin's `evals/` folder and scores them, so that a command or skill can be tested with real prompts. The runs cost model calls.
 
 ## Integration with Plugin Components
 

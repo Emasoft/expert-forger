@@ -53,7 +53,7 @@ fi
 echo "✅ Frontmatter markers present"
 
 # Check 4: Extract and validate frontmatter
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$SETTINGS_FILE")
+FRONTMATTER=$(awk '/^---$/{if (++n == 2) exit; next} n == 1' "$SETTINGS_FILE")
 
 if [ -z "$FRONTMATTER" ]; then
   echo "❌ Empty frontmatter (nothing between --- markers)"
@@ -84,7 +84,7 @@ for field in enabled strict_mode; do
 done
 
 # Check 8: Check body exists
-BODY=$(awk '/^---$/{i++; next} i>=2' "$SETTINGS_FILE")
+BODY=$(awk 'n >= 2; /^---$/{n++}' "$SETTINGS_FILE")
 
 echo ""
 if [ -n "$BODY" ]; then

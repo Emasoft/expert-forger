@@ -34,7 +34,7 @@ if [ ! -f "$FILE" ]; then
 fi
 
 # Extract frontmatter
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
+FRONTMATTER=$(awk '/^---$/{if (++n == 2) exit; next} n == 1' "$FILE")
 
 if [ -z "$FRONTMATTER" ]; then
   echo "Error: No frontmatter found in $FILE" >&2

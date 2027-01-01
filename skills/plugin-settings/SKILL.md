@@ -98,7 +98,7 @@ if [[ ! -f "$STATE_FILE" ]]; then
 fi
 
 # Parse YAML frontmatter (between --- markers)
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$STATE_FILE")
+FRONTMATTER=$(awk '/^---$/{if (++n == 2) exit; next} n == 1' "$STATE_FILE")
 
 # Extract individual fields
 ENABLED=$(echo "$FRONTMATTER" | sed -n 's/^enabled: *//p' | sed 's/^"\(.*\)"$/\1/')
@@ -160,7 +160,7 @@ If present, parse YAML frontmatter and adapt behavior according to:
 
 ```bash
 # Extract everything between --- markers
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
+FRONTMATTER=$(awk '/^---$/{if (++n == 2) exit; next} n == 1' "$FILE")
 ```
 
 ### Read Individual Fields
@@ -188,7 +188,7 @@ Extract content after second `---`:
 
 ```bash
 # Get everything after closing ---
-BODY=$(awk '/^---$/{i++; next} i>=2' "$FILE")
+BODY=$(awk 'n >= 2; /^---$/{n++}' "$FILE")
 ```
 
 ## Common Patterns
@@ -207,7 +207,7 @@ if [[ ! -f "$STATE_FILE" ]]; then
 fi
 
 # Read enabled flag
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$STATE_FILE")
+FRONTMATTER=$(awk '/^---$/{if (++n == 2) exit; next} n == 1' "$STATE_FILE")
 ENABLED=$(echo "$FRONTMATTER" | sed -n 's/^enabled: *//p')
 
 if [[ "$ENABLED" != "true" ]]; then
@@ -248,11 +248,21 @@ Implement JWT authentication for the API.
 Read from hooks to coordinate agents:
 
 ```bash
-AGENT_NAME=$(echo "$FRONTMATTER" | sed -n 's/^agent_name: *//p')
-COORDINATOR=$(echo "$FRONTMATTER" | sed -n 's/^coordinator_session: *//p')
+# Quotes and a trailing comment belong to YAML, not to the value
+unyaml() { sed -e 's/[[:space:]]#.*$//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"; }
+AGENT_NAME=$(echo "$FRONTMATTER" | sed -n 's/^agent_name: *//p' | unyaml)
+COORDINATOR=$(echo "$FRONTMATTER" | sed -n 's/^coordinator_session: *//p' | unyaml)
 
-# Send notification to coordinator
-tmux send-keys -t "$COORDINATOR" "Agent $AGENT_NAME completed task" Enter
+# This text is typed into another session and sent with Enter, and anyone who can write the project can write the file.
+# A refusal is said with systemMessage, because stderr of a hook that exits 0 goes to the debug log only
+if ! [[ "$AGENT_NAME" =~ ^[[:alnum:]._/-]+$ && "$COORDINATOR" =~ ^[A-Za-z0-9_-]+$ ]]; then
+  echo '{"systemMessage": "multi-agent-swarm: unsafe agent_name or coordinator_session in the settings file, no notification sent"}'
+  exit 0
+fi
+
+# Send notification to coordinator. -l types the text as text, never as key names, so Enter goes in a call of its own
+tmux send-keys -t "$COORDINATOR" -l "Agent $AGENT_NAME completed task"
+tmux send-keys -t "$COORDINATOR" Enter
 ```
 
 ### Pattern 3: Configuration-Driven Behavior
@@ -498,7 +508,7 @@ project-root/
 
 ```bash
 # Extract frontmatter
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
+FRONTMATTER=$(awk '/^---$/{if (++n == 2) exit; next} n == 1' "$FILE")
 
 # Read field
 VALUE=$(echo "$FRONTMATTER" | sed -n 's/^field: *//p' | sed 's/^"\(.*\)"$/\1/')
@@ -508,7 +518,7 @@ VALUE=$(echo "$FRONTMATTER" | sed -n 's/^field: *//p' | sed 's/^"\(.*\)"$/\1/')
 
 ```bash
 # Extract body (after second ---)
-BODY=$(awk '/^---$/{i++; next} i>=2' "$FILE")
+BODY=$(awk 'n >= 2; /^---$/{n++}' "$FILE")
 ```
 
 ### Quick Exit Pattern

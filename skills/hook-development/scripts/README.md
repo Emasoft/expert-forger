@@ -37,7 +37,7 @@ Tests individual hook scripts with sample input before deploying to Claude Code.
 
 ## hook-linter.sh
 
-Checks hook scripts for common issues and best practices violations.
+Checks shell hook scripts for common issues and best practices violations. A script in another language is skipped.
 
 **Usage:**
 ```bash
