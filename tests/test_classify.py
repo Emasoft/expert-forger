@@ -75,7 +75,7 @@ class Classifier(ForgeCase):
         self.digested(RIGHT, WRONG, also)
         self.assertEqual(len(self.asked), 1, "each statement is asked about once")
         audit.audit(self.ws, self.ws.out / "x")
-        self.assertIn("compared 3 statements of middle and low value with their sections and 0 merged passages with their statements, to find those that a second reader must see. Who agreed: the user, on 1 May", (self.ws.out / "x/AUDIT.md").read_text())
+        self.assertIn("compared 3 statements of middle and low value with their sections and 0 merged passages with their statements, to find those that a second reader must see. Who agreed: the user, on 1 May", (self.ws.out / "x/AUDIT.md").read_text(encoding="utf-8"))
         classify.choose(self.ws, "off", None, ())
         self.assertTrue(self.digested(RIGHT, WRONG)[1])
 
@@ -93,14 +93,14 @@ class Classifier(ForgeCase):
         self.assertFalse(ok)
         self.assertIn("classifier (kept-here): 2 merged passages compared with their statements, 1 with little support", text)
         self.assertEqual([([c["text"] for c in q["claims"]], q["evidence"][0]["text"]) for q in self.asked], [([RIGHT, WRONG], RIGHT)], "the third goes to a reader anyway")
-        sheet = (self.ws.root / "merge-review.md").read_text()
+        sheet = (self.ws.root / "merge-review.md").read_text(encoding="utf-8")
         self.assertIn(f"look at: a classifier finds little support for it in the statements (0.12), and in the trials each such passage was wrong: compare word by word\n{WRONG}", sheet)
         self.assertNotIn(f"\n{RIGHT}", sheet)
         digest.check_merge(self.ws)
         self.assertEqual(len(self.asked), 1, "each passage is asked about once")
         self.assertEqual(len(read_jsonl(self.ws.root / "classified.jsonl")), 1, "or the result of check-atoms would end with every merge")
         audit.audit(self.ws, self.ws.out / "x")
-        self.assertIn("compared 1 statements of middle and low value with their sections and 2 merged passages with their statements", (self.ws.out / "x/AUDIT.md").read_text())
+        self.assertIn("compared 1 statements of middle and low value with their sections and 2 merged passages with their statements", (self.ws.out / "x/AUDIT.md").read_text(encoding="utf-8"))
 
     def test_a_passage_that_rests_on_a_source_kept_out_is_not_sent(self):
         self.on([self.sid])

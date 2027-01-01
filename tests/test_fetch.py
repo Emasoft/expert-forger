@@ -311,13 +311,13 @@ class BoughtBooks(Added):
 class KeptOut(ForgeCase):
     def test_tools_of_the_project_stay_out_of_the_corpus(self):
         """A plain pytest in the project collected and ran the tests that came with a source (TRDD-UXOYTUN4)."""
-        shield = {name: (self.ws.root / name).read_text() for name in ("conftest.py", ".ignore", ".gitignore")}
+        shield = {name: (self.ws.root / name).read_text(encoding="utf-8") for name in ("conftest.py", ".ignore", ".gitignore")}
         self.assertRegex(shield["conftest.py"], r'^collect_ignore_glob = \["\*"\]  # [^\n]+\n$')
         self.assertEqual(shield[".ignore"].split(), ["sources/", "packets/", "chunks.jsonl"])
         for name in shield:
             (self.ws.root / name).unlink()
         self.add("a.md", "# A\n\nText.")
-        self.assertEqual({name: (self.ws.root / name).read_text() for name in shield}, shield, "a run of an earlier version gets them with its next source")
+        self.assertEqual({name: (self.ws.root / name).read_text(encoding="utf-8") for name in shield}, shield, "a run of an earlier version gets them with its next source")
 
 
 class HostileStart(Added):

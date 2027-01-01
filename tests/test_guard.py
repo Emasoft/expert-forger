@@ -40,6 +40,7 @@ class Case(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.cwd = Path(tmp.name).resolve()
+        self.here = self.cwd.as_posix()  # as it stands in a command: a backslash would hide the next letter from the shell
         for name in ("forge/pg/packets/p001.md", f"{S}/a.md", f"{S}/x.sh", f"{S}/x.py", "forge/pg/merged/vacuum.md", "forge/other/sources/a.md"):
             self.write(name)
         self.run_in("forge/pg")
@@ -90,7 +91,7 @@ class Readers(Case):
             for agent in (None, "expert-forger:expert-forger-agent", "general-purpose"):
                 with self.subTest(name, agent=agent):
                     self.assertIn(READS, self.call("Read", agent, file_path=path))
-        self.refused(("cat forge/pg/packets/p001.md", "sed -n 1,22p forge/pg/packets/p001.md", f"head -5 {self.cwd}/forge/pg/sources/s1/a.md | cut -c1-9", "grep -n x forge/pg/sources/s1/a.md",
+        self.refused(("cat forge/pg/packets/p001.md", "sed -n 1,22p forge/pg/packets/p001.md", f"head -5 {self.here}/forge/pg/sources/s1/a.md | cut -c1-9", "grep -n x forge/pg/sources/s1/a.md",
                       "cd forge/pg && cat packets/p001.md", "cat < forge/pg/packets/p001.md", "echo $(cat forge/pg/packets/p001.md)", "bash -c 'cat forge/pg/packets/p001.md'", "cat forge/*/packets/p001.md",
                       "diff <(cat forge/pg/packets/p001.md) b", "grep -rn x forge/pg", "rg x forge", "grep -e x forge/pg/packets/p001.md", "true && jq .text forge/pg/chunks.jsonl"), READS, None)
         self.refused(["cat packets/p001.md"], READS, None, self.cwd / "forge/pg")
@@ -214,7 +215,7 @@ class WorkspaceElsewhere(Case):
         """`-w` and EXPERT_FORGE_WS take any folder, so the files of a run tell what it is and not its name (TRDD-M979BDP1)."""
         self.run_in("myws")
         self.write("myws/sources/s1/x.sh")
-        self.refused(["bash myws/sources/s1/x.sh", f"cd {self.cwd}/myws/sources/s1 && ./x.sh"])
+        self.refused(["bash myws/sources/s1/x.sh", f"cd {self.here}/myws/sources/s1 && ./x.sh"])
         self.refused(["cat myws/packets/p001.md"], READS, None)
         self.assertIn(READS, self.call("Read", file_path=str(self.cwd / "myws/packets/p001.md")))
         with mock.patch.dict(os.environ, {"EXPERT_FORGE_WS": str(self.cwd / "myws")}):
@@ -238,7 +239,7 @@ class OddInput(Case):
 
     def test_a_wrong_folder_does_not_switch_the_guard_off(self):
         for cwd in (3, ["a"], None):
-            data = {"tool_input": {"command": f"bash {self.cwd}/{S}/x.sh"}, "cwd": cwd}
+            data = {"tool_input": {"command": f"bash {self.here}/{S}/x.sh"}, "cwd": cwd}
             with self.subTest(cwd), mock.patch.object(sys, "stdin", io.StringIO(json.dumps(data))), contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertRaises(SystemExit, guard.main)
                 self.assertIn(RUNS, out.getvalue())

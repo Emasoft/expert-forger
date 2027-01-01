@@ -344,7 +344,7 @@ class Formats(ForgeCase):
         self.assertIn("NOTE", self.ingest()[0])
         write_text(self.ws.out / "pg/README.md", "x")
         audit.audit(self.ws, self.ws.out / "pg")
-        self.assertIn("plain.pdf: no outline: headings guessed", (self.ws.out / "pg/AUDIT.md").read_text())
+        self.assertIn("plain.pdf: no outline: headings guessed", (self.ws.out / "pg/AUDIT.md").read_text(encoding="utf-8"))
 
     @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext")
     def test_pdf_pages_headers_and_headings(self):
@@ -968,7 +968,7 @@ class Collecting(ForgeCase):
                 out = discover([*far.rglob("SKILL.md*"), usual / "known/SKILL.md", far / "gone/postgres/SKILL.md"])
                 self.assertEqual(sorted(re.findall(r"\S+/(\w+)\tTune", out)), ["known", "new"])
                 self.assertIn(f"{usual}/known", out, "of two copies, the one in a usual folder")
-                self.assertIn("--match-path --limit 5000 -- postgres skill.md\n", (self.tmp / "asked").read_text(), "one capital, and lokii looks at the case of every letter")
+                self.assertIn("--match-path --limit 5000 -- postgres skill.md\n", (self.tmp / "asked").read_text(encoding="utf-8"), "one capital, and lokii looks at the case of every letter")
                 write_text(far / "Postgres/older/SKILL.md", skill.format("known", "an older known"))
                 write_text(usual / "agents/n.md", "---\nname: postgres-3\ndescription: Tune postgres\n---\n")  # another kind
                 write_text(usual / "off/SKILL.md", "---\nname: size\ndescription: Bake bread\n---\n")  # no answer to this search
@@ -984,7 +984,7 @@ class Collecting(ForgeCase):
                 self.assertRegex(beyond, r"# 11 left out, because a skill of the same name is listed: (\S+, ){4}\S+ and 6 more\n?")
                 self.assertIn("/older", discover([far / "Postgres/older/SKILL.md"]).split("because a skill of the same name is listed: ")[1])
                 self.assertIn("first 5000 files for: postgres", discover([far / "postgres/new/SKILL.md"] * 5000))
-                write_text(exe, exe.read_text().replace("\ncat ", '\ncase "$*" in *vacuum*) exit 2;; esac\ncat '))
+                write_text(exe, exe.read_text(encoding="utf-8").replace("\ncat ", '\ncase "$*" in *vacuum*) exit 2;; esac\ncat '))
                 exe.chmod(0o755)
                 out = discover([far / "postgres/new/SKILL.md"] * 5000, terms=("postgres", "vacuum", "bloat"))
                 self.assertIn("/new\t", out)
@@ -1121,7 +1121,7 @@ class Folders(ForgeCase):
         self.ingest()
         (self.ws.out / "x").mkdir(parents=True)
         audit.audit(self.ws, self.ws.out / "x")
-        told = (self.ws.out / "x/AUDIT.md").read_text()
+        told = (self.ws.out / "x/AUDIT.md").read_text(encoding="utf-8")
         self.assertIn("- Left out of repo: linked/: symlink; app/dist/: build output beside package.json, 1 documents in it;", told)
         self.assertNotIn("node_modules", told)
 
@@ -1264,7 +1264,7 @@ class GitHub(ForgeCase):
         self.assertIn(row["commit"], row["origin"])
         notes = self.ws.sources / row["sid"] / "notes.md"
         self.assertFalse(notes.is_symlink())
-        self.assertNotIn("localhost", notes.read_text() if notes.exists() else "")
+        self.assertNotIn("localhost", notes.read_text(encoding="utf-8") if notes.exists() else "")
 
     def test_a_newer_commit_replaces_the_older_one(self):
         for sub in ("pg", None):

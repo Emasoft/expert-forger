@@ -185,7 +185,7 @@ class Setup(ForgeCase):
         self.assertEqual(len(self.asked), 2, "a file with its final name was checked before")
 
     def test_the_runtime_is_pinned_by_hash_and_never_compiled(self):
-        lines = (concepts.HERE / "uce-requirements.txt").read_text().split("\n")
+        lines = (concepts.HERE / "uce-requirements.txt").read_text(encoding="utf-8").split("\n")
         self.assertEqual([line.split("==")[0] for line in lines if "==" in line], ["numpy", "onnxruntime", "tokenizers"])
         self.assertGreater(sum("--hash=sha256:" in line for line in lines), 50)
         for uv in ("/bin/uv", None):
@@ -207,7 +207,7 @@ class Setup(ForgeCase):
                     with self.assertRaisesRegex(ForgeError, "does not give the published result"):
                         concepts.setup(True)
                 self.assertEqual(concepts.ready(), fine)
-        self.assertEqual(json.loads((concepts.home() / "labels.json").read_text()), [["Speed", "semantic"], ["Tennis", "semantic"]])
+        self.assertEqual(json.loads((concepts.home() / "labels.json").read_text(encoding="utf-8")), [["Speed", "semantic"], ["Tennis", "semantic"]])
 
 
 @unittest.skipUnless((REAL / "ready.json").exists(), "needs the model: expert-forge setup-concepts")

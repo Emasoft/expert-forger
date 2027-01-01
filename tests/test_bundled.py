@@ -18,13 +18,13 @@ from forgekit.core import as_list
 SETTINGS, HOOKS = ROOT / "skills/plugin-settings", ROOT / "skills/hook-development"
 
 
-@unittest.skipUnless(all(map(shutil.which, ("bash", "jq", "openssl"))), "needs bash, jq and openssl")
+@unittest.skipUnless(os.name != "nt" and all(map(shutil.which, ("bash", "jq", "openssl"))), "needs no Windows, bash, jq and openssl")
 class Examples(unittest.TestCase):
     def test_no_example_lets_an_argument_into_a_shell_command(self):
         """`!`git add '$0'`` runs whatever stands in the argument, and nobody is asked: forged commands copied it (TRDD-66E08367)."""
         seen = 0
         for path in [*ROOT.glob("skills/**/*.md"), *ROOT.glob("commands/*.md"), *ROOT.glob("agents/*.md")]:
-            text = path.read_text()
+            text = path.read_text(encoding="utf-8")
             for run in re.findall(r"(?:!|BANG)`([^`\n]+)`", text):
                 seen += 1
                 self.assertNotRegex(run, r"\$(\d|ARGUMENTS)", path)
@@ -36,7 +36,7 @@ class Examples(unittest.TestCase):
         """An injected command never asks, so one without a grant ends the whole example (TRDD-66E08367)."""
         seen = 0
         for path in [*ROOT.glob("skills/**/*.md"), *ROOT.glob("commands/*.md")]:
-            text = path.read_text().replace("<PLUGIN_ROOT>", "${CLAUDE_PLUGIN_ROOT}")
+            text = path.read_text(encoding="utf-8").replace("<PLUGIN_ROOT>", "${CLAUDE_PLUGIN_ROOT}")
             whole = re.findall(r"(?ms)\A---\n(.*?)\n---\n(.*)", re.sub(r"(?ms)^[ \t]*(```+).*?^[ \t]*\1[ \t]*$", "", text))  # the guide itself, and each example with a head of its own
             for head, body in [*whole, *re.findall(r"(?ms)(?:^[ \t]*```+\w*|<< 'EOF')\n[ \t]*---\n(.*?)\n[ \t]*---\n(.*?)(?=^[ \t]*```+[ \t]*$|^EOF$)", text)]:
                 line = re.search(r"(?m)^[ \t]*allowed-tools:(.*)$", head)
@@ -59,7 +59,7 @@ class Examples(unittest.TestCase):
         """17 templates had an argument-hint that is no YAML, and three scripts an empty branch (TRDD-069332WF)."""
         seen = Counter()
         for path in [*ROOT.glob("skills/**/*.md"), *ROOT.glob("agents/*.md"), *ROOT.glob("commands/*.md")]:
-            text = path.read_text()
+            text = path.read_text(encoding="utf-8")
             self.assertEqual(validate.loose_yaml(text), [], path)
             for kind, block in self.blocks(text):
                 if re.match(r"\s*---\n", block):
@@ -81,7 +81,7 @@ class Examples(unittest.TestCase):
         self.assertGreater(min(seen["frontmatter"], seen["json"], seen["script"]), 32, seen)
 
     def test_the_examples_for_servers_are_json(self):
-        found = [json.loads(path.read_text()) for path in ROOT.glob("skills/*/examples/*.json")]
+        found = [json.loads(path.read_text(encoding="utf-8")) for path in ROOT.glob("skills/*/examples/*.json")]
         self.assertGreaterEqual(len(found), 3)
 
     def test_every_script_on_disk_runs(self):
@@ -90,7 +90,7 @@ class Examples(unittest.TestCase):
         good.write_text("---\nenabled: true\n---\nbody\n")
         bad.write_text("no markers\n")
         (home / ".claude").mkdir(parents=True)
-        (home / ".claude/my-plugin.local.md").write_text(good.read_text())
+        (home / ".claude/my-plugin.local.md").write_text(good.read_text(encoding="utf-8"))
         env, write = {"CLAUDE_PROJECT_DIR": str(home), "CLAUDE_ENV_FILE": str(self.tmp / "env")}, lambda path: json.dumps({"tool_input": {"file_path": path, "command": f"ls {path}"}})
         rows = {"hook-development/scripts/test-hook.sh": (["--help"], "", ["gone.sh", "gone.json"], "", 1), "hook-development/scripts/hook-linter.sh": ([str(HOOKS / "examples/validate-write.sh")], "", ["gone.sh"], "", 1),
                 "hook-development/examples/validate-write.sh": ([], write("a.py"), [], write("/etc/hosts"), 2), "hook-development/examples/validate-bash.sh": ([], write("a"), [], json.dumps({"tool_input": {"command": "mkfs x"}}), 2),
@@ -162,7 +162,7 @@ class Examples(unittest.TestCase):
             if made:
                 (home / made).write_text("")
             r = self.run_script(HOOKS / "examples/load-context.sh", CLAUDE_PROJECT_DIR=str(home), CLAUDE_ENV_FILE=str(env))
-            self.assertEqual((r.returncode, env.read_text()), (0, f"export PROJECT_TYPE={kind}\n"), r)
+            self.assertEqual((r.returncode, env.read_text(encoding="utf-8")), (0, f"export PROJECT_TYPE={kind}\n"), r)
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -190,18 +190,18 @@ class Examples(unittest.TestCase):
     def test_no_example_reads_a_field_with_a_command_that_fails(self):
         for path in sorted(SETTINGS.rglob("*")):
             if path.is_file():
-                for line in re.findall(r"(?m)^.*=\$\(.*\| *grep .*$", path.read_text()):
+                for line in re.findall(r"(?m)^.*=\$\(.*\| *grep .*$", path.read_text(encoding="utf-8")):
                     self.assertIn("|| true", line, path)
 
     def test_a_cached_check_is_about_the_content_and_decides_nothing(self):
         """The cache was keyed on the path and answered "allow": any later content for that path went through without a question."""
-        guide = (HOOKS / "references/advanced.md").read_text()
+        guide = (HOOKS / "references/advanced.md").read_text(encoding="utf-8")
         (self.tmp / "hook.sh").write_text(re.search(r"(?s)### Caching.*?```bash\n(.*?)```", guide)[1])
         (self.tmp / "validate.sh").write_text('echo run >> "$CLAUDE_PLUGIN_DATA/runs"\n! grep -q secret\n')
         said = lambda content, raw=None: self.run_script(self.tmp / "hook.sh", given=raw if raw is not None else json.dumps({"tool_input": {"file_path": "a.txt", "content": content}}), CLAUDE_PLUGIN_DATA=str(self.tmp))  # noqa: E731
         codes = [(r.returncode, r.stdout) for r in map(said, ("fine", "fine", "secret", "secret", "other"))]
         self.assertEqual(codes, [(0, ""), (0, ""), (2, ""), (2, ""), (0, "")])
-        self.assertEqual((self.tmp / "runs").read_text().count("run"), 4, "only the second one came from the cache")
+        self.assertEqual((self.tmp / "runs").read_text(encoding="utf-8").count("run"), 4, "only the second one came from the cache")
         (self.tmp / "validate.sh").write_text("! grep -q -e secret -e fine\n")
         self.assertEqual([said(text).returncode for text in ("fine", "other")], [2, 0], "a stricter check asks again")
         for broken in ("no json", "{}", ""):

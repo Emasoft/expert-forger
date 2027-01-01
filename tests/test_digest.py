@@ -364,14 +364,14 @@ class Atoms(ForgeCase):
         """After a change of the map the check deleted them from the worker's file (TRDD-4T3655A1)."""
         self.write(self.atom(), self.atom(topic="indexes", type="decision", text="Choose a partial index for a sparse predicate.", quote="A partial index suits a sparse predicate"))
         self.assertTrue(self.read_twice()[1])
-        before = (self.ws.atom_files / "p001.jsonl").read_text()
+        before = (self.ws.atom_files / "p001.jsonl").read_text(encoding="utf-8")
 
         def renamed(old, new):
             write_text(self.ws.map, MAP.replace("vacuum\tcore", f"{new}\tcore"))
             text, ok = digest.check_atoms(self.ws)
             self.assertFalse(ok)
             self.assertIn(f"{old} x1", text)
-            self.assertEqual((self.ws.atom_files / "p001.jsonl").read_text(), before)
+            self.assertEqual((self.ws.atom_files / "p001.jsonl").read_text(encoding="utf-8"), before)
             self.assertFalse((self.ws.atom_files / "p001.rejects.jsonl").exists())
             digest.alias(self.ws, old, new)
             text, ok = digest.check_atoms(self.ws)
@@ -394,14 +394,14 @@ class Atoms(ForgeCase):
         write_text(self.ws.map, MAP.replace("vacuum\tcore", "autovacuum\tcore"))
         digest.alias(self.ws, "vacuum", "autovacuum")
         self.assertTrue(self.read_twice()[1])
-        write_text(self.ws.map, self.ws.map.read_text() + "vacuum\trare\tManual vacuum\tWhen is VACUUM run by hand?\n")
+        write_text(self.ws.map, self.ws.map.read_text(encoding="utf-8") + "vacuum\trare\tManual vacuum\tWhen is VACUUM run by hand?\n")
         text, ok = digest.check_atoms(self.ws)
         self.assertFalse(ok)
         self.assertIn("vacuum is a topic of map.tsv and also the old name of autovacuum", text)
         self.assertNotIn("alias vacuum vacuum", text)
         with self.assertRaisesRegex(ForgeError, "cannot stand for itself"):  # the finished statements would move to the new topic
             digest.alias(self.ws, "vacuum", "vacuum")
-        write_text(self.ws.map, self.ws.map.read_text().replace("\nvacuum\t", "\nmanual-vacuum\t"))
+        write_text(self.ws.map, self.ws.map.read_text(encoding="utf-8").replace("\nvacuum\t", "\nmanual-vacuum\t"))
         text, ok = digest.check_atoms(self.ws)
         self.assertTrue(ok, text)
         self.assertEqual([a["topic"] for a in read_jsonl(self.ws.atoms)], ["autovacuum"])
@@ -484,8 +484,8 @@ class Atoms(ForgeCase):
         write_text(self.ws.atom_files / "p002.verify.jsonl", "")
         digest.check_atoms(self.ws)
         sheet, = (self.ws.root / "second-reading").glob("s*.md")
-        self.assertEqual(sheet.read_text().count("only if all of these are true:"), 1)
-        self.assertIn("(the same text as in the block above)", sheet.read_text())
+        self.assertEqual(sheet.read_text(encoding="utf-8").count("only if all of these are true:"), 1)
+        self.assertIn("(the same text as in the block above)", sheet.read_text(encoding="utf-8"))
 
     def waiting_sheet(self):
         self.write(self.atom())
@@ -499,7 +499,7 @@ class Atoms(ForgeCase):
         for said, ok in (({"atom": "", "verdict": "ok"}, True), ({"atom": "", "verdict": "drop", "reason": "misread"}, False)):
             with self.subTest(said):
                 sheet, aid = self.waiting_sheet()
-                self.assertIn('{"block":"<id>","verdict":"ok"}', sheet.read_text(), "the form of the answer stands on the sheet")
+                self.assertIn('{"block":"<id>","verdict":"ok"}', sheet.read_text(encoding="utf-8"), "the form of the answer stands on the sheet")
                 write_text(sheet.with_suffix(".jsonl"), json.dumps({**said, "atom": aid}) + "\n")
                 self.assertEqual(digest.check_atoms(self.ws)[1], ok)
                 self.assertEqual(len(read_jsonl(self.ws.atoms)), int(ok))
@@ -549,11 +549,11 @@ class Atoms(ForgeCase):
         self.assertFalse(ok, "nobody has read what the second reader added")
         self.assertIn("not read twice 0 packets, 1 statements", text)
         sheet, = (self.ws.root / "second-reading").glob("s*.md")
-        self.assertIn("Choose a partial index for a sparse predicate.\n--- source\n", sheet.read_text())
-        self.assertNotIn("scale factor to 0.01 on tables", sheet.read_text())
+        self.assertIn("Choose a partial index for a sparse predicate.\n--- source\n", sheet.read_text(encoding="utf-8"))
+        self.assertNotIn("scale factor to 0.01 on tables", sheet.read_text(encoding="utf-8"))
         digest.check_atoms(self.ws)
         self.assertTrue(sheet.exists(), "a new check must not take the sheet from its reader")
-        block = re.search(r"=== (a\w+)", sheet.read_text()).group(1)
+        block = re.search(r"=== (a\w+)", sheet.read_text(encoding="utf-8")).group(1)
         write_text(sheet.with_suffix(".jsonl"), json.dumps({"block": block, "verdict": "wrong", "reason": "the source says suits"}) + "\n")
         self.assertFalse(digest.check_atoms(self.ws)[1])
         self.assertEqual(read_jsonl(self.ws.atom_files / "p001.rejects.jsonl")[0]["why"], "the second reader says: the source says suits")
@@ -572,13 +572,13 @@ class Atoms(ForgeCase):
             return sheet, digest.check_atoms(self.ws)[0]
 
         sheet, out = answer(text="Set the autovacuum scale factor to 0.01 on each large table.")
-        self.assertIn('add "text"', sheet.read_text() if sheet.exists() else (self.ws.root / "second-reading").glob("s*.md").__next__().read_text(), "the sheet says how")
+        self.assertIn('add "text"', sheet.read_text(encoding="utf-8") if sheet.exists() else (self.ws.root / "second-reading").glob("s*.md").__next__().read_text(encoding="utf-8"), "the sheet says how")
         self.assertIn("p001: 1 statement mended by its second reader", out)
         mended, = read_jsonl(self.ws.atoms)
         self.assertEqual((mended["text"], mended["quote"], mended["value"]), ("Set the autovacuum scale factor to 0.01 on each large table.", "set it to 0.01 on each large table", "high"))
         self.assertIn("not read twice 0 packets, 1 statements", out, "somebody else reads it")
         self.assertEqual([r["why"] for r in read_jsonl(self.ws.root / "rejected.jsonl")], ["the second reader says: only large ones"], "the audit can tell")
-        again = next(f for f in (self.ws.root / "second-reading").glob("s*.md") if mended["id"] in f.read_text())
+        again = next(f for f in (self.ws.root / "second-reading").glob("s*.md") if mended["id"] in f.read_text(encoding="utf-8"))
         write_text(again.with_suffix(".jsonl"), json.dumps({"block": mended["id"], "verdict": "ok"}) + "\n")
         out, ok = digest.check_atoms(self.ws)
         self.assertTrue(ok, out)
@@ -641,12 +641,12 @@ class Earlier(ForgeCase):
         write_text(self.ws.atom_files / "p001.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
         self.read_twice()
         verdicts = self.ws.atom_files / "p001.verify.jsonl"
-        write_text(verdicts, verdicts.read_text() + json.dumps({"atom": read_jsonl(self.ws.atoms)[2]["id"], "verdict": "drop", "reason": "said before"}) + "\n")
+        write_text(verdicts, verdicts.read_text(encoding="utf-8") + json.dumps({"atom": read_jsonl(self.ws.atoms)[2]["id"], "verdict": "drop", "reason": "said before"}) + "\n")
         self.assertTrue(digest.check_atoms(self.ws)[1])
         old = {chunk["id"]: "c" + short_hash(f"{chunk['sid']}\npg.md\n{norm(chunk['text'])}", 9)}
         old.update({"a" + short_hash(chunk["id"] + t, 8): "a" + short_hash(old[chunk["id"]] + norm(t), 8) for t in said})
         for f in (f for f in self.ws.root.rglob("*") if f.suffix in (".json", ".jsonl", ".md") and self.ws.sources not in f.parents):
-            write_text(f, re.sub("|".join(old), lambda m: old[m.group()], f.read_text()))
+            write_text(f, re.sub("|".join(old), lambda m: old[m.group()], f.read_text(encoding="utf-8")))
         before = read_jsonl(self.ws.atoms)
         self.assertEqual({a["id"] for a in before} - set(old.values()), set())
         self.assertEqual(self.ingest()[1][0]["id"], old[chunk["id"]])
@@ -678,11 +678,11 @@ class Leaving(ForgeCase):
     def test_the_others_keep_their_results(self):
         self.work()
         self.assertTrue(self.read_twice()[1])
-        before = (self.ws.atom_files / "p001.jsonl").read_text()
+        before = (self.ws.atom_files / "p001.jsonl").read_text(encoding="utf-8")
         digest.scope(self.ws, "Indexes", "r", None)
         self.assertIn("0 to digest", digest.packets(self.ws, 10000)[0])
         self.assertEqual(self.left(), [self.one["id"]])
-        sheet = (self.ws.packets / "p001.md").read_text()
+        sheet = (self.ws.packets / "p001.md").read_text(encoding="utf-8")
         self.assertEqual((self.one["id"] in sheet, "partial index" in sheet), (True, False))
         self.assertEqual(read_json(self.ws.packets / "p001.json")["tokens"], self.one["tokens"])
         digest.scope(self.ws, ".", "r", None)
@@ -692,7 +692,7 @@ class Leaving(ForgeCase):
         write_text(self.ws.scope, "")  # and all of it comes back
         self.assertIn("0 to digest", digest.packets(self.ws, 10000)[0])
         self.assertEqual(self.left(), [self.one["id"], self.two["id"]])
-        self.assertEqual((self.ws.atom_files / "p001.jsonl").read_text(), before)
+        self.assertEqual((self.ws.atom_files / "p001.jsonl").read_text(encoding="utf-8"), before)
 
     def test_a_refused_statement_of_a_section_that_left_holds_nothing_up(self):
         self.work({"chunk": self.two["id"], "topic": "indexes", "type": "fact", "value": "high", "text": "A partial index holds 77 rows at most.", "quote": "A partial index suits a sparse predicate"})
@@ -704,7 +704,7 @@ class Leaving(ForgeCase):
     def test_a_packet_that_waits_is_written_afresh(self):
         digest.scope(self.ws, "Indexes", "r", None)
         self.assertIn("1 to digest", digest.packets(self.ws, 10000)[0])
-        self.assertNotIn("partial index", "".join(f.read_text() for f in self.ws.packets.glob("*.md")))
+        self.assertNotIn("partial index", "".join(f.read_text(encoding="utf-8") for f in self.ws.packets.glob("*.md")))
 
     def test_what_only_differed_from_a_section_that_left_is_digested_in_full(self):
         self.work()
@@ -716,14 +716,14 @@ class Leaving(ForgeCase):
         self.assertEqual(second["near"], first["id"])
         digest.packets(self.ws, 10000)
         pid = digest.pending(self.ws)[-1]
-        self.assertIn("extract only what differs", (self.ws.packets / f"{pid}.md").read_text())
+        self.assertIn("extract only what differs", (self.ws.packets / f"{pid}.md").read_text(encoding="utf-8"))
         write_text(self.ws.atom_files / f"{pid}.jsonl", "".join(json.dumps({"chunk": c, "none": "words"}) + "\n" for c in read_json(self.ws.packets / f"{pid}.json")["chunks"]))
         sources.remove(self.ws, first["sid"])
         self.ingest(limit=400)
         self.assertIn("1 to digest", digest.packets(self.ws, 10000)[0])
         fresh, = digest.pending(self.ws)
         self.assertEqual(read_json(self.ws.packets / f"{fresh}.json")["chunks"], [second["id"]])
-        self.assertNotIn("extract only what differs", (self.ws.packets / f"{fresh}.md").read_text())
+        self.assertNotIn("extract only what differs", (self.ws.packets / f"{fresh}.md").read_text(encoding="utf-8"))
         write_text(self.ws.atom_files / f"{fresh}.jsonl", json.dumps({"chunk": second["id"], "none": "words"}) + "\n" + json.dumps(
             {"chunk": second["id"], "topic": "vacuum", "type": "fact", "value": "high", "text": "The tail has 77 words in it.", "quote": "word58 word59 and a tail"}) + "\n")
         digest.check_atoms(self.ws)
@@ -735,11 +735,11 @@ class Leaving(ForgeCase):
         self.add("b.md", f"# B\n\n{words} and a tail")
         first, _ = [c for c in self.ingest(limit=400)[1] if "word1" in c["text"]]
         digest.packets(self.ws, 10)
-        self.assertIn("extract only what differs", "".join(f.read_text() for f in self.ws.packets.glob("*.md")))
+        self.assertIn("extract only what differs", "".join(f.read_text(encoding="utf-8") for f in self.ws.packets.glob("*.md")))
         sources.remove(self.ws, first["sid"])
         self.ingest(limit=400)
         digest.packets(self.ws, 10)
-        text = "".join(f.read_text() for f in self.ws.packets.glob("*.md"))
+        text = "".join(f.read_text(encoding="utf-8") for f in self.ws.packets.glob("*.md"))
         self.assertEqual(("and a tail" in text, "extract only what differs" in text), (True, False))
 
     def test_lists_of_packets_that_are_gone_go_too(self):
@@ -871,7 +871,7 @@ class Merge(ForgeCase):
 
     def passages_read(self, verdict="ok", name="merge-review.jsonl"):
         """Stand in for the reader of passages that may say something else than their statements."""
-        said = re.findall(r"(?m)^=== (m\w+)", (self.ws.root / "merge-review.md").read_text())
+        said = re.findall(r"(?m)^=== (m\w+)", (self.ws.root / "merge-review.md").read_text(encoding="utf-8"))
         write_text(self.ws.root / name, "".join(json.dumps({"block": b, "verdict": verdict, "reason": "the statement says the opposite"}) + "\n" for b in said))
         return digest.check_merge(self.ws)
 
@@ -880,7 +880,7 @@ class Merge(ForgeCase):
         first, sheet = digest.check_merge(self.ws), self.ws.root / "drop-review.md"
         if not sheet.exists():
             return first
-        write_text(self.ws.root / "drop-review.jsonl", "".join(json.dumps({"block": b, "verdict": verdict, "reason": "both can stand"}) + "\n" for b in re.findall(r"(?m)^=== (d\w+)", sheet.read_text())))
+        write_text(self.ws.root / "drop-review.jsonl", "".join(json.dumps({"block": b, "verdict": verdict, "reason": "both can stand"}) + "\n" for b in re.findall(r"(?m)^=== (d\w+)", sheet.read_text(encoding="utf-8"))))
         return digest.check_merge(self.ws)
 
     def beside(self, text, topic="indexes", **more):
@@ -909,7 +909,7 @@ class Merge(ForgeCase):
         text, ok = self.beside("Set work_mem to 64 MB for sorting.")
         self.assertFalse(ok)
         self.assertIn("1 settings have different values in several topics: work_mem.", text)
-        shown = (self.ws.root / "across.md").read_text()
+        shown = (self.ws.root / "across.md").read_text(encoding="utf-8")
         self.assertIn(f"vacuum:\n- [{self.one}] Set work_mem to 4 MB", shown)
         self.assertNotIn(self.two, shown, "a dropped statement is not in the text")
         one = re.search(r"=== (x\w{8}) \| work_mem", shown).group(1)
@@ -954,7 +954,7 @@ class Merge(ForgeCase):
         text, ok = digest.check_merge(self.ws)
         self.assertFalse(ok)
         self.assertIn("1 statements were left out, whole or in part, and nobody has checked why: start forge-verifier with three lines: \"drop review\", \"Read: ", text)
-        sheet = (self.ws.root / "drop-review.md").read_text()
+        sheet = (self.ws.root / "drop-review.md").read_text(encoding="utf-8")
         self.assertRegex(sheet, rf"=== d\w+ \| vacuum \| overruled by {self.one} \| DROP\nSet the autovacuum scale factor to 0.05 on large tables.\n--- statements\n\[{self.one}\] Set the autovacuum")
         text, ok = self.drops_read("wrong")
         self.assertFalse(ok)
@@ -977,7 +977,7 @@ class Merge(ForgeCase):
 
         text, ok = left("withheld", "useless without a11111111")
         self.assertTrue(ok, text)
-        sheet = [json.loads(line)["block"] for line in (self.ws.root / "drop-review.jsonl").read_text().split("\n") if line]
+        sheet = [json.loads(line)["block"] for line in (self.ws.root / "drop-review.jsonl").read_text(encoding="utf-8").split("\n") if line]
         self.assertEqual(len(sheet), 1, "a script can see that it is an order; whether the other hangs on it only a reader can")
         self.assertIn("a22222222 is dropped as withheld, and does not tell the reader to run a file", left("withheld", "withheld")[0])
         self.assertIn("a22222222 is dropped as useless without a11111111, which is not withheld", left("trivial", "useless without a11111111")[0])
@@ -989,7 +989,7 @@ class Merge(ForgeCase):
             self.merged(f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\t{reason}\n")
             (self.ws.root / "drop-review.jsonl").unlink(missing_ok=True)
             text = digest.check_merge(self.ws)[0]
-            return Path(re.search(r'"Write \((.*?)\): ([^"]+)"', text)[2]), re.search(r"(?m)^=== (d\w+)", (self.ws.root / "drop-review.md").read_text())[1], text
+            return Path(re.search(r'"Write \((.*?)\): ([^"]+)"', text)[2]), re.search(r"(?m)^=== (d\w+)", (self.ws.root / "drop-review.md").read_text(encoding="utf-8"))[1], text
 
         first, block, text = asked(f"overruled by {self.one}")
         self.assertEqual((first.parent, first.exists()), (self.ws.root / "drop-review", False))
@@ -1025,11 +1025,11 @@ class Merge(ForgeCase):
     def test_the_audit_names_every_doubtful_drop(self):
         self.merged(f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\tdoubtful: no other source gives such a value\n")
         audit.audit(self.ws, self.ws.out / "x")
-        self.assertIn("- Statement dropped at merge: Set the autovacuum scale factor to 0.05 on large tables. Reason: doubtful: no other source", (self.ws.out / "x/AUDIT.md").read_text())
+        self.assertIn("- Statement dropped at merge: Set the autovacuum scale factor to 0.05 on large tables. Reason: doubtful: no other source", (self.ws.out / "x/AUDIT.md").read_text(encoding="utf-8"))
 
     def test_topic_packet_ranks_sources_and_marks_the_conflict(self):
         digest.topic_packets(self.ws, 18000)
-        text = (self.ws.topics / "vacuum.md").read_text()
+        text = (self.ws.topics / "vacuum.md").read_text(encoding="utf-8")
         self.assertLess(text.index(self.one), text.index(self.two))
         self.assertIn(f"{self.one} vs {self.two}", text)
 
@@ -1046,24 +1046,24 @@ class Merge(ForgeCase):
         self.merged(f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\toverruled by {self.one}\n")
         write_text(self.ws.out / "x/.claude-plugin/plugin.json", "{}")
         audit.audit(self.ws, self.ws.out / "x")
-        self.assertIn(f"- High-value statement dropped at merge: {rows[1]['text']} Reason: overruled by \"{rows[0]['text']}\"", (self.ws.out / "x/AUDIT.md").read_text())
+        self.assertIn(f"- High-value statement dropped at merge: {rows[1]['text']} Reason: overruled by \"{rows[0]['text']}\"", (self.ws.out / "x/AUDIT.md").read_text(encoding="utf-8"))
         self.merged(f"Set the scale factor to 0.01. <!-- a:{self.one} -->", f"{self.two}\tduplicate of {self.one}\n")
         audit.audit(self.ws, self.ws.out / "x")
-        self.assertNotIn("High-value statement dropped", (self.ws.out / "x/AUDIT.md").read_text())
+        self.assertNotIn("High-value statement dropped", (self.ws.out / "x/AUDIT.md").read_text(encoding="utf-8"))
 
     def test_community_knowledge_is_listed_for_confirmation(self):
         digest.topic_packets(self.ws, 18000)
-        packet = (self.ws.topics / "vacuum.md").read_text()
+        packet = (self.ws.topics / "vacuum.md").read_text(encoding="utf-8")
         self.assertIn(f"## Community statement: firm statements on the same matter\n- {self.two}: {self.one}\n", packet, "without a setting name shared words decide")
         rows = read_jsonl(self.ws.atoms)
         for r, text in zip(rows, ("work_mem holds for each sort or hash.", "Keep work_mem times max_connections under 25% of RAM.")):
             r.update(text=text, value="high")
         write_text(self.ws.atoms, "".join(json.dumps(r) + "\n" for r in rows))
         text = digest.topic_packets(self.ws, 18000)[0]
-        self.assertIn(f"same matter\n- {self.two}: {self.one}", (self.ws.topics / "vacuum.md").read_text())
+        self.assertIn(f"same matter\n- {self.two}: {self.one}", (self.ws.topics / "vacuum.md").read_text(encoding="utf-8"))
         self.assertIn("vacuum\tcore\t2\t1\t2\t", text)
         self.assertIn("UNCONFIRMED vacuum (core): 1 high-value statements\n", text)
-        listed = (self.ws.root / "unconfirmed.md").read_text()
+        listed = (self.ws.root / "unconfirmed.md").read_text(encoding="utf-8")
         self.assertIn(f"- [{self.two}] Keep work_mem times", listed)
         self.assertNotIn(self.one, listed)
 
@@ -1076,7 +1076,7 @@ class Merge(ForgeCase):
     def test_community_statements_beside_firm_ones_are_named(self):
         both = f"Set the scale factor to 0.01, not 0.05. <!-- a:{self.one},{self.two} -->"
         self.assertTrue(self.merged(both)[1])
-        write_text(self.ws.atoms, self.ws.atoms.read_text().replace("Set the autovacuum scale factor to 0.05 on large tables.", "Restart 0.05 often."))
+        write_text(self.ws.atoms, self.ws.atoms.read_text(encoding="utf-8").replace("Set the autovacuum scale factor to 0.05 on large tables.", "Restart 0.05 often."))
         self.assertIn(f"shown as confirmed: {self.two};", self.merged(both, compared="")[0])
 
     def test_any_firm_statement_of_the_topic_may_decide_and_none_of_another(self):
@@ -1112,13 +1112,13 @@ class Merge(ForgeCase):
             self.assertEqual(digest.counterparts([*rows, {"id": f"c{i}", "text": text}], {"f1", "f2"}), [(f"c{i}", ["f1"])], text)
 
     def test_the_audit_lists_only_what_stays_unconfirmed(self):
-        write_text(self.ws.atoms, self.ws.atoms.read_text().replace('"value": "low"', '"value": "high"'))
+        write_text(self.ws.atoms, self.ws.atoms.read_text(encoding="utf-8").replace('"value": "low"', '"value": "high"'))
         write_text(self.ws.out / "x/.claude-plugin/plugin.json", "{}")
 
         def listed(*merge, **kw):
             self.merged(*merge, **kw)
             audit.audit(self.ws, self.ws.out / "x")
-            return "factor to 0.05 on large tables" in (self.ws.out / "x/AUDIT.md").read_text().partition("## Not confirmed")[2]
+            return "factor to 0.05 on large tables" in (self.ws.out / "x/AUDIT.md").read_text(encoding="utf-8").partition("## Not confirmed")[2]
 
         apart = f"Set the scale factor to 0.01. <!-- a:{self.one} -->\n\nSome use 0.05. <!-- a:{self.two} -->"
         self.assertTrue(listed(apart))
@@ -1176,7 +1176,7 @@ class Merge(ForgeCase):
                 found, ok = self.merged(f"## Large tables\n\n{text} {mark}", drop, read=False)
                 self.assertFalse(ok)
                 self.assertRegex(found, r'1 passages of merged/ may say something else than their statements: start forge-verifier with three lines: "merge review", "Read: .*merge-review.md", "Write \(does not exist yet\): .*merge-review/\w{8}.jsonl"; then run check-merge again')
-                sheet = (self.ws.root / "merge-review.md").read_text()
+                sheet = (self.ws.root / "merge-review.md").read_text(encoding="utf-8")
                 self.assertRegex(sheet, rf"(?m)^=== m\w{{10}} \| merged/vacuum.md \| Large tables \| FACT \| look at: {re.escape(why)}\n{re.escape(text)}\n--- statements\n\[{self.one}\] Set the autovacuum")
                 before = {p: p.read_bytes() for p in self.ws.root.rglob("*") if p.is_file()}
                 self.assertFalse(digest.check_merge(self.ws, save=False)[1])
@@ -1214,7 +1214,7 @@ class Merge(ForgeCase):
         rows = [{**r, "text": "大きな表では自動バキュームの係数を0.01に設定する。" if r["id"] == self.one else r["text"]} for r in read_jsonl(self.ws.atoms)]
         write_text(self.ws.atoms, "".join(json.dumps(r) + "\n" for r in rows))
         self.merged(f"大きな表では自動バキュームの係数を0.01に設定する。 {mark}", drop, read=False)
-        self.assertIn("look at: no script knows the signs of a changed meaning in this language", (self.ws.root / "merge-review.md").read_text())
+        self.assertIn("look at: no script knows the signs of a changed meaning in this language", (self.ws.root / "merge-review.md").read_text(encoding="utf-8"))
 
     def test_invented_number_and_uncited_paragraph_fail(self):
         drop = f"{self.two}\toverruled by {self.one}\n"
@@ -1242,7 +1242,7 @@ class Merge(ForgeCase):
         self.assertTrue(self.merged(f"## What goes wrong\n\n{block}\n\n```sql\n# Never a heading\n```\n<!-- a:{self.one} -->", drop)[1])
 
     def test_the_merger_is_told_the_limits_of_the_check(self):
-        told = (ROOT / "agents/forge-merger.md").read_text()
+        told = (ROOT / "agents/forge-merger.md").read_text(encoding="utf-8")
         self.assertIn(f"a line of up to {digest.OPENS} words that ends with \":\", or up to {digest.LABEL} words in bold", told)
 
     def test_open_questions_have_their_own_file(self):
@@ -1351,7 +1351,7 @@ class Partly(ForgeCase):
         self.assertIn(f"{self.two} is overruled in part, but the cut or the text is wrong: both can stand", text)
         (self.ws.root / "drop-review.jsonl").unlink()
         self.assertFalse(digest.check_merge(self.ws)[1])
-        sheet = (self.ws.root / "drop-review.md").read_text()
+        sheet = (self.ws.root / "drop-review.md").read_text(encoding="utf-8")
         self.assertIn(f"overruled in part by {self.one}: only these words fall: prepared statements and for | DROP\n{self.HALF}", sheet)
         self.assertIn("--- the text now\nUse session mode for temporary tables.\n", sheet)
         self.merge()
@@ -1378,18 +1378,18 @@ class Partly(ForgeCase):
         self.assertTrue(self.merge(text=self.good.replace("Use session mode for", "## Which mode\n\nChoose:\n\n- Use session mode for"))[1])
         write_text(self.ws.root / "drop-review.jsonl", "")
         digest.check_merge(self.ws)
-        self.assertIn("--- the text now\n## Which mode\nChoose:\n- Use session mode for temporary tables.\n", (self.ws.root / "drop-review.md").read_text())
+        self.assertIn("--- the text now\n## Which mode\nChoose:\n- Use session mode for temporary tables.\n", (self.ws.root / "drop-review.md").read_text(encoding="utf-8"))
 
     def test_the_examiner_of_practice_cases_sees_what_stands(self):
         self.merge()
         plan = {"name": "pg-expert", "skills": [{"name": "pool", "topics": ["vacuum"]}]}
         topic = {"vacuum": {"title": "Pooling", "priority": "core", "questions": "Which mode?"}}
         practice.packet(self.ws, plan, topic)
-        told = (self.ws.exam / "practice.md").read_text()
+        told = (self.ws.exam / "practice.md").read_text(encoding="utf-8")
         self.assertIn(f"## Overruled in part\nOf these statements only the following stands. Build no task on the words at [...].\n- [{self.two}] {self.REST}", told)
         write_text(self.ws.merged / "vacuum.compared.tsv", "")
         practice.packet(self.ws, plan, topic)
-        self.assertNotIn("Overruled in part", (self.ws.exam / "practice.md").read_text())
+        self.assertNotIn("Overruled in part", (self.ws.exam / "practice.md").read_text(encoding="utf-8"))
 
     def test_a_short_word_may_stand_there_with_another_meaning(self):
         text, ok = self.merge("needed for", text=self.good.replace("Use session mode for temporary tables.", "Session mode keeps temporary tables and prepared statements; it is needed for both."))
@@ -1403,7 +1403,7 @@ class Partly(ForgeCase):
     def test_two_lines_for_one_statement_are_refused(self):
         self.merge()
         path = self.ws.merged / "vacuum.compared.tsv"
-        write_text(path, path.read_text() + f"{self.two}\tapart\t{self.one}\tother tables\n")
+        write_text(path, path.read_text(encoding="utf-8") + f"{self.two}\tapart\t{self.one}\tother tables\n")
         text, ok = digest.check_merge(self.ws)
         self.assertFalse(ok)
         self.assertIn(f"{self.two} has several lines in vacuum.compared.tsv", text)
@@ -1413,10 +1413,10 @@ class Partly(ForgeCase):
         write_text(self.ws.exam / "questions.jsonl", json.dumps({"id": "q1", "topic": "vacuum", "question": "Which mode?", "must": ["session mode"], "evidence": [self.one, self.two]}) + "\n"
                    + json.dumps({"id": "q2", "topic": "vacuum", "question": "Why?", "must": ["temporary tables"], "evidence": [self.one, self.two]}) + "\n")
         exam.check(self.ws, "fixture")
-        self.assertIn(f"[{self.two}] {self.REST}", (self.ws.exam / "key-review.md").read_text())
+        self.assertIn(f"[{self.two}] {self.REST}", (self.ws.exam / "key-review.md").read_text(encoding="utf-8"))
         (self.ws.out / "x").mkdir(parents=True)
         audit.audit(self.ws, self.ws.out / "x")
-        told = (self.ws.out / "x/AUDIT.md").read_text()
+        told = (self.ws.out / "x/AUDIT.md").read_text(encoding="utf-8")
         self.assertIn(f'Overruled in part at merge, the words at [...] are left out: "{self.REST}" Overruled by "Prepared statements work', told)
         self.assertNotIn(self.HALF, told)
 
@@ -1509,7 +1509,7 @@ class Progress(ForgeCase):
         self.assertIn("accept TOPIC 0 REASON: vacuum (1)", audit.status(self.ws))
         write_text(self.ws.out / "x/.claude-plugin/plugin.json", "{}")
         audit.audit(self.ws, self.ws.out / "x")
-        self.assertIn("- No official page confirms 1 high-value statements on Vacuum tuning, and nobody has said why.", (self.ws.out / "x/AUDIT.md").read_text())
+        self.assertIn("- No official page confirms 1 high-value statements on Vacuum tuning, and nobody has said why.", (self.ws.out / "x/AUDIT.md").read_text(encoding="utf-8"))
         shutil.rmtree(self.ws.out / "x")
         with self.assertRaisesRegex(ForgeError, "say where you searched"):
             digest.accept(self.ws, "vacuum", 0, " ")
@@ -1519,7 +1519,7 @@ class Progress(ForgeCase):
         self.assertEqual(self.next(), "NEXT DRAFT")
         write_text(self.ws.out / "x/.claude-plugin/plugin.json", "{}")
         audit.audit(self.ws, self.ws.out / "x")
-        text = (self.ws.out / "x/AUDIT.md").read_text()
+        text = (self.ws.out / "x/AUDIT.md").read_text(encoding="utf-8")
         self.assertIn("community knowledge only: Vacuum tuning (core)", text)
         self.assertIn("official confirmation of Vacuum tuning was given up: nobody documents it", text)
         self.assertNotIn("nobody has said why", text)
@@ -1527,7 +1527,7 @@ class Progress(ForgeCase):
         self.assertIn("- Vacuum tuning: Set the scale factor to 0.01 on large tables.", text)
 
     def test_topics_people_need_often_are_confirmed_before_the_merge(self):
-        write_text(self.ws.map, self.ws.map.read_text() + "trivia\trare\tTrivia\tWhat else?\n")
+        write_text(self.ws.map, self.ws.map.read_text(encoding="utf-8") + "trivia\trare\tTrivia\tWhat else?\n")
         self.add("s.md", TEXT, kind="skill")
         self.ingest()
         self.packets()
@@ -1565,7 +1565,7 @@ class Progress(ForgeCase):
         self.assertIn("1 chunks are in no packet yet", text)
         write_text(self.ws.out / "x/.claude-plugin/plugin.json", "{}")
         audit.audit(self.ws, self.ws.out / "x")
-        self.assertRegex((self.ws.out / "x/AUDIT.md").read_text(), r"Never digested: 1 of \d chunks, from s\w+/late.md")
+        self.assertRegex((self.ws.out / "x/AUDIT.md").read_text(encoding="utf-8"), r"Never digested: 1 of \d chunks, from s\w+/late.md")
 
     def test_a_removed_source_does_not_break_status_or_checks(self):
         self.digested()
@@ -1630,9 +1630,9 @@ class Progress(ForgeCase):
         self.assertNotIn("out of scope: 0", out)
         self.assertNotIn("WARNING", out)
         self.assertIn("topics of the map: vacuum", digest.scope(self.ws, "Vacuum", "too narrow", None))
-        write_text(self.ws.scope, self.ws.scope.read_text().split("\n")[0] + "\n")
+        write_text(self.ws.scope, self.ws.scope.read_text(encoding="utf-8").split("\n")[0] + "\n")
         digest.packets(self.ws, 10000)
-        self.assertNotIn("Old stories", "".join(p.read_text() for p in self.ws.packets.glob("*.md")))
+        self.assertNotIn("Old stories", "".join(p.read_text(encoding="utf-8") for p in self.ws.packets.glob("*.md")))
         self.assertEqual(read_json(self.ws.packets / "p001.json")["id"], "p001")
 
 

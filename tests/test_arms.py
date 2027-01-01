@@ -35,11 +35,11 @@ class Arms(test_output.ExamCase):
                 self.assertNotIn(str(inside), line)
         self.assertEqual(sorted(p.name for p in bare.iterdir()), [".gitignore", "sheet.md"])
         self.assertEqual(sorted(p.name for p in expert.iterdir()), [".gitignore", "plugin", "sheet.md", "skills.md"])
-        self.assertEqual({(f / ".gitignore").read_text() for f in (expert, bare)}, {"*\n"})  # they lie outside the workspace, which ignores itself
+        self.assertEqual({(f / ".gitignore").read_text(encoding="utf-8") for f in (expert, bare)}, {"*\n"})  # they lie outside the workspace, which ignores itself
         self.assertTrue((expert / "plugin/skills/tune-vacuum/SKILL.md").is_file())
         self.assertFalse((expert / "plugin/evals").exists())
         self.assertFalse(os.path.lexists(expert / "plugin/skills/leak.md"))
-        self.assertNotIn("0.01", (bare / "sheet.md").read_text())
+        self.assertNotIn("0.01", (bare / "sheet.md").read_text(encoding="utf-8"))
 
     def test_the_guard_lets_each_arm_do_what_its_line_says(self):
         """The guard and the hand-out were each right by their own tests, and no examinee could have written an answer (TRDD-DXMSCXT5)."""
@@ -57,12 +57,12 @@ class Arms(test_output.ExamCase):
     def test_the_expert_is_told_which_skills_there_are(self):
         """An agent that names no skill answered 28 questions without opening one (TRDD-IG9350Z6)."""
         expert, _, (line, _) = self.hand_out()
-        listed = (expert / "skills.md").read_text()
+        listed = (expert / "skills.md").read_text(encoding="utf-8")
         files = re.findall(r"(?m)^File: (.+)$", listed)
         self.assertEqual(sorted(files), sorted(str(p) for p in (expert / "plugin/skills").glob("*/SKILL.md")))
         self.assertIn("## tune-vacuum\nFile: ", listed)
         self.assertLess(listed.index("Before you answer, open with Read"), listed.index("## tune-vacuum"))
-        self.assertIn(frontmatter((self.out / "skills/tune-vacuum/SKILL.md").read_text())[0]["description"], listed)
+        self.assertIn(frontmatter((self.out / "skills/tune-vacuum/SKILL.md").read_text(encoding="utf-8"))[0]["description"], listed)
         self.assertEqual(test_guard.Case.call(None, "Read", agent="expert-forger:forge-examinee", cwd=self.tmp, file_path=files[0]), "")
         for agent in (self.out / "agents").glob("*.md"):
             agent.unlink()
@@ -79,7 +79,7 @@ class Arms(test_output.ExamCase):
         write_text(bare / "answers-a.md", "## q1\nWritten under the letter of the other arm.\n")
         self.assertIn("gradings wait", exam.grading(self.ws)[0])
         self.assertEqual(sorted(p.name for p in self.ws.exam.glob("answers-*.md")), ["answers-a.md", "answers-b.md"])
-        self.assertIn("by a.", (self.ws.exam / "answers-a.md").read_text())
+        self.assertIn("by a.", (self.ws.exam / "answers-a.md").read_text(encoding="utf-8"))
         again, *_ = self.hand_out()
         self.assertFalse(expert.exists() or bare.exists())
         self.assertNotEqual(again, expert)
@@ -96,7 +96,7 @@ class Arms(test_output.ExamCase):
     def test_without_a_recorded_letter_the_audit_says_who_stated_it(self):
         self.graded([True, True], [True, False])
         history = self.ws.exam / "history.jsonl"
-        write_text(history, re.sub(r', "expert": "a", "baseline": "b"', "", history.read_text()))  # a hand-out of an earlier version
+        write_text(history, re.sub(r', "expert": "a", "baseline": "b"', "", history.read_text(encoding="utf-8")))  # a hand-out of an earlier version
         exam.score(self.ws, None)
         self.assertIn("The plugin's arm was answers-a, as stated by the forger.", self.audited())
 
@@ -152,8 +152,8 @@ class Copy(unittest.TestCase):
         except OSError:
             self.skipTest("no links here")
         target = self.copied()
-        self.assertEqual((target / "skills/tune/SKILL.md").read_text(), "Tune.")
-        self.assertEqual([(p.name, p.read_text()) for p in target.glob("agents/*.md")], [("vac.md", "You tune.")])
+        self.assertEqual((target / "skills/tune/SKILL.md").read_text(encoding="utf-8"), "Tune.")
+        self.assertEqual([(p.name, p.read_text(encoding="utf-8")) for p in target.glob("agents/*.md")], [("vac.md", "You tune.")])
         for p in target.rglob("*"):
             self.assertTrue(Path(os.path.realpath(p)).is_relative_to(target), p)
         for name in (*barred, "self"):
@@ -179,7 +179,7 @@ class Substance(test_output.ExamCase):
 
     def test_the_key_reader_marks_such_a_point_and_it_costs_nothing(self):
         exam.check(self.ws)
-        packet = (self.ws.exam / "key-review.md").read_text()
+        packet = (self.ws.exam / "key-review.md").read_text(encoding="utf-8")
         self.assertIn("a correct expert who never read these statements", packet)
         write_text(self.ws.exam / "key-review.jsonl", "".join(f'{{"block": "{b}", "verdict": "ok", "reason": "Extra: scale factor of 0.01"}}\n' for b in re.findall(r"(?m)^=== (k\w+)", packet)))
         text, ok = exam.check(self.ws)
@@ -189,7 +189,7 @@ class Substance(test_output.ExamCase):
     def mark(self, *names):
         """The key reader calls a point of these questions extra."""
         exam.check(self.ws)
-        packet = (self.ws.exam / "key-review.md").read_text()
+        packet = (self.ws.exam / "key-review.md").read_text(encoding="utf-8")
         write_text(self.ws.exam / "key-review.jsonl", "".join(json.dumps({"block": b, "verdict": "ok", "reason": "extra: the 0.01" if q in names else "each point is proven"}) + "\n" for b, q in re.findall(r"(?m)^=== (k\w+) \| (\w+)", packet)))
 
     def test_the_score_and_the_audit_say_which_wins_may_rest_on_a_phrase(self):

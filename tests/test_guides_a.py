@@ -20,7 +20,7 @@ def bash(script, *args, given="", **env):
     return subprocess.run(["bash", str(script), *args], input=given, capture_output=True, text=True, timeout=120, env={**os.environ, **env})
 
 
-@unittest.skipUnless(shutil.which("bash") and shutil.which("jq"), "needs bash and jq")
+@unittest.skipUnless(os.name != "nt" and shutil.which("bash") and shutil.which("jq"), "needs no Windows, bash and jq")
 class BashGuard(unittest.TestCase):
     def test_the_guard_reads_the_whole_command(self):
         """A command that began like a safe one was passed unread, "sum" counted as "su", and /dev/null as a disk (TRDD-P2KODFZD)."""
@@ -36,7 +36,7 @@ class BashGuard(unittest.TestCase):
                 self.assertEqual((r.returncode, '"ask"' in r.stdout), (code, asks), r)
 
 
-@unittest.skipUnless(shutil.which("bash"), "needs bash")
+@unittest.skipUnless(os.name != "nt" and shutil.which("bash"), "needs no Windows, bash")
 class Linter(unittest.TestCase):
     def test_the_linter_leaves_other_languages_alone(self):
         """A Python hook got "does not parse" and shell advice (TRDD-MXHQMACL)."""
@@ -65,11 +65,11 @@ def pages():
 
 def fenced(path, kind):
     """The fenced blocks of one language, without the indent of a list."""
-    return [re.sub(rf"(?m)^{m[1]}", "", m[3]) for m in re.finditer(rf"(?ms)^([ \t]*)(`{{3,}}){kind}[^\n]*\n(.*?)^\1\2`*[ \t]*$", path.read_text())]
+    return [re.sub(rf"(?m)^{m[1]}", "", m[3]) for m in re.finditer(rf"(?ms)^([ \t]*)(`{{3,}}){kind}[^\n]*\n(.*?)^\1\2`*[ \t]*$", path.read_text(encoding="utf-8"))]
 
 
 def script_after(path, label):
-    return re.search(r"(?ms)^```bash\n(.*?)^```", path.read_text().split(label, 1)[1])[1]
+    return re.search(r"(?ms)^```bash\n(.*?)^```", path.read_text(encoding="utf-8").split(label, 1)[1])[1]
 
 
 class HookPatterns(unittest.TestCase):
@@ -98,9 +98,9 @@ class HookPatterns(unittest.TestCase):
 
     def test_no_text_says_that_one_matching_hook_can_spare_another(self):
         for path in HOOKS.rglob("*.md"):
-            self.assertIsNone(re.search(r"quickly approves obviously safe|followed by intelligent analysis|multi-stage validation", path.read_text()), path)
+            self.assertIsNone(re.search(r"quickly approves obviously safe|followed by intelligent analysis|multi-stage validation", path.read_text(encoding="utf-8")), path)
 
-    @unittest.skipUnless(shutil.which("bash") and shutil.which("jq"), "needs bash and jq")
+    @unittest.skipUnless(os.name != "nt" and shutil.which("bash") and shutil.which("jq"), "needs no Windows, bash and jq")
     def test_the_stop_hook_of_the_guide_blocks_only_once(self):
         with tempfile.TemporaryDirectory() as folder:
             script = Path(folder) / "stop.sh"
@@ -109,7 +109,7 @@ class HookPatterns(unittest.TestCase):
                 r = bash(script, given=json.dumps({"session_id": "no-such-" + Path(folder).name, "stop_hook_active": active}))
                 self.assertEqual(r.returncode, code, r)
 
-    @unittest.skipUnless(shutil.which("bash") and shutil.which("jq"), "needs bash and jq")
+    @unittest.skipUnless(os.name != "nt" and shutil.which("bash") and shutil.which("jq"), "needs no Windows, bash and jq")
     def test_what_the_linter_of_the_guide_finds_reaches_claude(self):
         """Output of a PostToolUse hook that exits 0 goes to the debug log only."""
         with tempfile.TemporaryDirectory() as folder:
@@ -124,7 +124,7 @@ class HookPatterns(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r)
 
 
-@unittest.skipUnless(shutil.which("bash"), "needs bash")
+@unittest.skipUnless(os.name != "nt" and shutil.which("bash"), "needs no Windows, bash")
 class Tmux(unittest.TestCase):
     def test_no_value_of_a_settings_file_is_typed_unchecked(self):
         """Whatever stood in the file was typed into another session, followed by Enter (TRDD-X19M9543)."""
@@ -171,17 +171,17 @@ class Commands(unittest.TestCase):
                 self.assertEqual(re.findall(r"(?m)^\s*(?:if \[.*|if command .*|elif .*|fi|for \w+ in .*|case .* in|esac|done|[A-Z_]+=.*|.*\$\(.*|echo .*|rm .*)$", block), [], name)
                 # A result or a saved file that no step of the command produces is reported as fact by the model
                 self.assertEqual(re.findall(r"(?m)^(?:- [\w ]+: PASS|(?:Running validation|Updating state to|Written to|Reading deployment state|Creating workflow state).*)$", block), [], name)
-            self.assertNotIn("monitor all processes", path.read_text())
+            self.assertNotIn("monitor all processes", path.read_text(encoding="utf-8"))
 
     def test_the_guide_gives_both_rules_of_a_failing_command(self):
         """An unapproved command ends the invocation too, and a search that finds nothing does not (TRDD-HG0ZV8PL)."""
-        section = (ROOT / "skills/command-development/SKILL.md").read_text().split("## Bash Execution in Commands")[1].split("\n## ")[0]
+        section = (ROOT / "skills/command-development/SKILL.md").read_text(encoding="utf-8").split("## Bash Execution in Commands")[1].split("\n## ")[0]
         self.assertRegex(section, r"not already allow.{0,60}aborts")
         self.assertRegex(section, r"except exit 1 .{0,60}`grep`.{0,80}`git diff`")
 
     def test_the_guide_names_the_declaration_that_the_validator_asks_for(self):
         """Ten of its own examples were refused, and nothing said why before the check did (TRDD-YJGRWWLG)."""
-        named = re.search(r"unless its frontmatter says `([\w-]+): (\w+)`", (ROOT / "skills/command-development/SKILL.md").read_text())
+        named = re.search(r"unless its frontmatter says `([\w-]+): (\w+)`", (ROOT / "skills/command-development/SKILL.md").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as folder:
             command, manifest = Path(folder) / "commands/status.md", Path(folder) / ".claude-plugin/plugin.json"
             for path in (command, manifest):
@@ -195,7 +195,7 @@ class Commands(unittest.TestCase):
     def test_no_guide_uses_a_condition_syntax_that_does_not_exist(self):
         """$IF(...) reaches the model as text, with the argument pasted into both branches (TRDD-DO3GN2EU)."""
         for path in pages():
-            self.assertNotIn("$IF(", path.read_text(), path)
+            self.assertNotIn("$IF(", path.read_text(encoding="utf-8"), path)
 
 
 class Mcp(unittest.TestCase):
@@ -204,8 +204,8 @@ class Mcp(unittest.TestCase):
         guide = ROOT / "skills/mcp-integration"
         for path in guide.rglob("*"):
             if path.is_file():
-                self.assertNotIn("mcp.github.com", path.read_text(), path)
-        server = json.loads((guide / "examples/http-server.json").read_text())["mcpServers"]["github"]
+                self.assertNotIn("mcp.github.com", path.read_text(encoding="utf-8"), path)
+        server = json.loads((guide / "examples/http-server.json").read_text(encoding="utf-8"))["mcpServers"]["github"]
         self.assertEqual((server["type"], server["url"], "Authorization" in server["headers"]), ("http", "https://api.githubcopilot.com/mcp/", True))
 
 
@@ -217,14 +217,14 @@ class Features(unittest.TestCase):
                             ("command-development/references/interactive-commands.md", (r"subagent has no `AskUserQuestion`",)),
                             ("mcp-integration/SKILL.md", (r"`url` and no `type`", r"`timeout`.{0,80}milliseconds", r"becomes `_`")),
                             ("mcp-integration/references/server-types.md", (r"`timeout`.{0,80}milliseconds",))):
-            text = (ROOT / "skills" / name).read_text()
+            text = (ROOT / "skills" / name).read_text(encoding="utf-8")
             for fact in facts:
                 with self.subTest(name, fact=fact):
                     self.assertIsNotNone(re.search(fact, text))
-        self.assertNotIn("${CLAUDE_SKILL_DIR}", (ROOT / "skills/command-development/SKILL.md").read_text(), "Claude Code would fill in a folder of this machine")
+        self.assertNotIn("${CLAUDE_SKILL_DIR}", (ROOT / "skills/command-development/SKILL.md").read_text(encoding="utf-8"), "Claude Code would fill in a folder of this machine")
 
 
-@unittest.skipUnless(shutil.which("bash") and shutil.which("awk"), "needs bash and awk")
+@unittest.skipUnless(os.name != "nt" and shutil.which("bash") and shutil.which("awk"), "needs no Windows, bash and awk")
 class Frontmatter(unittest.TestCase):
     """TRDD-LYH4WT1W."""
 
@@ -249,9 +249,9 @@ class Frontmatter(unittest.TestCase):
         for path in sorted((ROOT / "skills").glob("*/**/*")):
             if path.suffix not in (".md", ".sh") or path.relative_to(ROOT / "skills").parts[0] not in {guide.name for guide in GUIDES}:
                 continue
-            text = path.read_text().split("# BAD: the range")[0]
+            text = path.read_text(encoding="utf-8").split("# BAD: the range")[0]
             self.assertNotIn(r"sed -n '/^---$/,/^---$/", text, path)
-            for program in re.findall(r"awk '([^'\n]*\^---\$[^'\n]*)'", path.read_text()):
+            for program in re.findall(r"awk '([^'\n]*\^---\$[^'\n]*)'", path.read_text(encoding="utf-8")):
                 seen += 1
                 out = subprocess.run(["awk", program, str(self.file)], capture_output=True, text=True, timeout=30).stdout
                 self.assertIn(out, (self.HEAD, self.BODY), f"{path}: {program}")

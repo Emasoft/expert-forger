@@ -115,8 +115,8 @@ class Statements(ForgeCase):
         for change, why in (({"quote": " "}, "missing .quote."), ({"type": "idea"}, "type .idea. is not one of"), ({"value": "top"}, "value .top. is not one of"), ({"chunk": "c0"}, "chunk .c0. is not in this packet")):
             text, ok = self.check(self.good, {**self.good, **change})
             self.assertFalse(ok)
-            self.assertRegex(text + (self.ws.root / "rejected.jsonl").read_text(), why)
-        text = self.check(self.good, "[1, 2]")[0] + (self.ws.root / "rejected.jsonl").read_text()
+            self.assertRegex(text + (self.ws.root / "rejected.jsonl").read_text(encoding="utf-8"), why)
+        text = self.check(self.good, "[1, 2]")[0] + (self.ws.root / "rejected.jsonl").read_text(encoding="utf-8")
         self.assertIn("not an object", text, "a list is no statement")
 
     def test_a_packet_without_an_answer_is_open(self):
@@ -143,7 +143,7 @@ class Statements(ForgeCase):
         self.assertGreater(len(parts), 1)
         self.assertFalse((self.ws.topics / "vacuum.md").exists())
         self.assertRegex(text, rf"(?m)^vacuum\tcore\t6\t.*\t{len(parts)}$")
-        read = [p.read_text() for p in parts]
+        read = [p.read_text(encoding="utf-8") for p in parts]
         for n, page in enumerate(read, 1):
             self.assertIn(f"Part {n} of {len(parts)}.", page)
         ids = [i for page in read for i in digest.re.findall(r"(?m)^\[(a\w+)\]", page)]
@@ -159,7 +159,7 @@ class Statements(ForgeCase):
 class Plans(test_output.Built):
     def test_each_defect_of_a_plan_is_named(self):
         skill = self.plan["skills"][0]
-        write_text(self.ws.map, self.ws.map.read_text() + "locks\trare\tLocks\tWhat waits?\n")
+        write_text(self.ws.map, self.ws.map.read_text(encoding="utf-8") + "locks\trare\tLocks\tWhat waits?\n")
         for change, why in (({"name": "P G"}, "name is missing or not kebab-case"), ({"description": " "}, "description is missing"), ({"skills": [{**skill, "topics": []}]}, "description and topics are required"),
                             ({"agent_topics": ["ghost"]}, "topic ghost is not in the map"), ({"agent_topics": ["locks"]}, "topic locks is not merged")):
             write_json(self.ws.plan, {**self.plan, **change})
@@ -172,7 +172,7 @@ class Plans(test_output.Built):
         write_text(self.ws.sources_db, json.dumps({**row, "origin": "https://github.com/a/b", "commit": "0123456789abcdef"}) + "\n")
         draft.assemble(self.ws, False)
         self.assertEqual(read_json(self.out / ".claude-plugin/plugin.json")["author"], {"name": "Ann"})
-        self.assertIn("https://github.com/a/b at 0123456789ab |", (self.out / "SOURCES.md").read_text())
+        self.assertIn("https://github.com/a/b at 0123456789ab |", (self.out / "SOURCES.md").read_text(encoding="utf-8"))
         self.assertEqual(draft.public("http://[::1"), "an address that cannot be read")
 
 
@@ -340,7 +340,7 @@ class OneLine(test_output.ExamCase):
     """A line break in a statement made lines of its own in the lists and sheets for readers (TRDD-DXMSCXT5)."""
 
     def lines(self, name):
-        return (self.ws.root / name).read_text().splitlines()
+        return (self.ws.root / name).read_text(encoding="utf-8").splitlines()
 
     def sound(self, name):
         said = self.lines(name)
@@ -414,11 +414,11 @@ class Frames(test_output.ExamCase):
         self.add("heads.md", f"# Vacuum\n\n{HEADS}")
         chunks = self.ingest()[1]
         self.packets()
-        self.sound("".join(p.read_text() for p in self.ws.packets.glob("*.md")))
+        self.sound("".join(p.read_text(encoding="utf-8") for p in self.ws.packets.glob("*.md")))
         chunk = next(c for c in chunks if "fsync" in c["text"])
         digest.write_sheets(self.ws, [("=== a1234567 | p001 | vacuum | FACT\nIt is slow.", chunk["text"])])
-        sheet = next(p for p in self.ws.root.glob("second-reading/*.md") if "a1234567" in p.read_text())
-        self.sound(sheet.read_text())
+        sheet = next(p for p in self.ws.root.glob("second-reading/*.md") if "a1234567" in p.read_text(encoding="utf-8"))
+        self.sound(sheet.read_text(encoding="utf-8"))
         write_text(sheet.with_suffix(".jsonl"), json.dumps({"block": "a1234567", "verdict": "ok"}) + "\n")
         self.assertEqual([n for n in digest.write_sheets(self.ws, []) if "a0000001" in n], [], "nobody waits for the block of a stranger")
 
@@ -427,7 +427,7 @@ class Frames(test_output.ExamCase):
         atoms = {aid: read_jsonl(self.ws.atoms)[0], "a00000002": {"id": "a00000002", "topic": "vacuum", "text": "Use 0.02."}}
         with mock.patch.object(digest, "halves", return_value=[("vacuum", aid, "a00000002", "busy tables", "the rest")]), mock.patch.object(digest, "passages", return_value=[HEADS]):
             digest.drop_review(self.ws, atoms, True)
-        said = (self.ws.root / "drop-review.md").read_text()
+        said = (self.ws.root / "drop-review.md").read_text(encoding="utf-8")
         self.assertIn("[a00000002] Use 0.02.\n--- the text now\nVacuum is slow.", said)
         self.sound(said)
         proof = f"[a00000002] Use 0.02.\n--- the text now\n{HEADS}"
@@ -436,13 +436,13 @@ class Frames(test_output.ExamCase):
     def test_the_sheets_of_drafts_keys_and_answers(self):
         q = {"id": "q1", "topic": "vacuum", "question": "Which?", "must": ["0.01"]}
         exam.check_meaning(self.ws, [(q, [f"section c1: {HEADS}"])])
-        self.sound((self.ws.exam / "key-review.md").read_text())
+        self.sound((self.ws.exam / "key-review.md").read_text(encoding="utf-8"))
         bid, text = exam.block(q, HEADS)
         self.sound(text)
         self.assertEqual(bid, "g" + core.short_hash(f"Question: Which?\n- must: 0.01\n--- answer\n{HEADS}\n", 10), "gradings under way still count")
         draft.assemble(self.ws, False)
         self.write(f"=== b0000001 | x | y | FACT\nUse 0.01. <!-- a:{self.atom} -->")
-        self.assertIn("\n === b0000001 | x | y | FACT\nUse 0.01.", (self.ws.root / "draft-review.md").read_text())
+        self.assertIn("\n === b0000001 | x | y | FACT\nUse 0.01.", (self.ws.root / "draft-review.md").read_text(encoding="utf-8"))
 
 
 class Told(test_output.Built):
@@ -462,7 +462,7 @@ class Told(test_output.Built):
             self.assertIn("can run: hooks/hooks.json: 'uname -a' (no check here judges it: read it)", audit.check_plugin(self.ws, self.out)[0])
         write_text(self.out / ".mcp.json", json.dumps({"mcpServers": {"x": {"command": f"echo {test_fetch.ATTACK}"}}}))
         audit.audit(self.ws, self.out)
-        said = (self.out / "AUDIT.md").read_text()
+        said = (self.out / "AUDIT.md").read_text(encoding="utf-8")
         self.assertIn("- Can run code on the machine of its user, and no check judges that: hooks/hooks.json: 'uname -a'", said)
         self.assertIn("- Pictures, which nobody read: 3 (2 .png, 1 .jpg)", said)
         self.assertNotIn("a.png", said)

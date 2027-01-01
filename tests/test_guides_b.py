@@ -188,7 +188,7 @@ class ShellExamples(unittest.TestCase):
             for run in re.findall(r"(?:!|BANG)`([^`\n]+)`", path.read_text(encoding="utf-8")):
                 self.assertNotRegex(run, r"\.(sh|js|py)\"? *\|\| *(true|:)", path)
 
-    @unittest.skipUnless(all(map(shutil.which, ("bash", "jq", "git"))), "needs bash, jq and git")
+    @unittest.skipUnless(os.name != "nt" and all(map(shutil.which, ("bash", "jq", "git"))), "needs no Windows, bash, jq and git")
     def test_the_stop_hook_of_the_standard_example_sees_every_changed_file(self):
         """It looked at staged files only and then reported that the validation had passed (TRDD-YJGRWWLG)."""
         script = re.search(r"(?ms)^### hooks/scripts/validate-commit\.sh\n.*?^```bash\n(.*?)^```", read("skills/plugin-structure/examples/standard-plugin.md"))[1]

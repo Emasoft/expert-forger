@@ -37,7 +37,7 @@ MAP = ("topic\tpriority\ttitle\tquestions\n"
 # an old pass stand. So every test that runs a check also tests the list (TRDD-H3DMLHDZ).
 LAYERS = []  # for each watched function that runs now, the files opened so far
 LOGS = ("checks.jsonl", "made.json")  # the record itself
-ANSWERS = ("exam/answers-*.md", "exam/grading", "exam/locked.json", "exam/not-blind.json", "exam/history.jsonl", "exam/scored.json", "exam/exam-cases.json")  # what a score was taken from, not what it is about
+ANSWERS = ("exam/answers-*.md", "exam/grading", "exam/locked.json", "exam/not-blind.json", "exam/history.jsonl", "exam/scored.json", "exam/exam-cases.json", "out/*/evals/*")  # what a score was taken from, not what it is about
 
 
 def note(event, args):
@@ -60,7 +60,8 @@ def watched(module, name, kind, *known):
         except BaseException:
             LAYERS.pop()
             raise
-        inside = {p[len(str(ws.root)) + 1:] for p in LAYERS.pop() if p.startswith(f"{ws.root}/")}
+        tops = {f"{top}{os.sep}" for top in (ws.root, ws.root.resolve())}  # a check can open a file by either name: /var is a link on a Mac
+        inside = {p[len(top):].replace(os.sep, "/") for p in LAYERS.pop() for top in tops if p.startswith(top)}
         lost = sorted(p for p in inside if "/.tmp-" not in f"/{p}" and not any(p.startswith(f"{one}/") or fnmatch.fnmatchcase(p, one) for one in (*LOGS, *known)))  # whole names: "draft" is not "draft-review.jsonl"
         assert not lost, f"{kind} opens files that forgekit/state.py does not name: {', '.join(lost)}"
         return out
@@ -123,7 +124,7 @@ class ForgeCase(unittest.TestCase):
                 write_text(out, "".join(json.dumps({"atom": a["id"], "verdict": "ok"}) + "\n" for a in read_jsonl(f) if a["value"] == "high" or a.get("doubt")))
         digest.check_atoms(self.ws)
         for f in (self.ws.root / "second-reading").glob("*.md"):
-            write_text(f.with_suffix(".jsonl"), "".join(json.dumps({"block": b, "verdict": verdict, "reason": "says more"}) + "\n" for b in re.findall(r"(?m)^=== (a\w+)", f.read_text())))
+            write_text(f.with_suffix(".jsonl"), "".join(json.dumps({"block": b, "verdict": verdict, "reason": "says more"}) + "\n" for b in re.findall(r"(?m)^=== (a\w+)", f.read_text(encoding="utf-8"))))
         return digest.check_atoms(self.ws)
 
 
