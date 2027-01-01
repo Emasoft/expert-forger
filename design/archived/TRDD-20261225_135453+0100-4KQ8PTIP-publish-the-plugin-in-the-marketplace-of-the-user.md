@@ -1,10 +1,10 @@
 ---
 trdd-id: 4KQ8PTIP
 title: Publish the plugin in the marketplace of the user
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-12-25T13:54:53+0100
-updated: 2027-01-01T12:48:56+0100
+updated: 2027-01-01T13:34:25+0100
 current-owner: main-agent@expert-forger
 created-by: main-agent@expert-forger
 task-type: infra
@@ -19,6 +19,7 @@ unblock-when: [decision:user-adds-the-git-remote]
 pre-block-column: dev
 review-after: 2026-12-28
 blocked-by: []
+implementation-commits: [b7c07f1, 942ba4b, a6709bb, 9b0212b, b8fac49]
 ---
 
 # Publish the plugin in the marketplace of the user
@@ -32,11 +33,11 @@ This order lifts the standing rule "never push" for this release. The open cards
 What a public reader must know stands in the README: what was tried, what was not, and what costs money.
 
 ## Acceptance
-- [ ] Every open card is done, or named in the README or on the board as open
-- [ ] All tests, the strict check and the official validator pass on the commit that is published
-- [ ] No secret, address, user name or path of this machine is in the published files or their history
-- [ ] The tests pass on GitHub on Linux, macOS and Windows, or the README says where they do not
-- [ ] The plugin can be installed from the marketplace into an empty home folder, and its commands run there
+- [x] Every open card is done, or named in the README or on the board as open
+- [x] All tests, the strict check and the official validator pass on the commit that is published
+- [x] No secret, address, user name or path of this machine is in the published files or their history
+- [x] The tests pass on GitHub on Linux, macOS and Windows, or the README says where they do not
+- [x] The plugin can be installed from the marketplace into an empty home folder, and its commands run there
 
 ## Approval log
 
@@ -44,6 +45,7 @@ What a public reader must know stands in the README: what was tried, what was no
 - 2026-12-25T15:50:13+0100 — column → dev by main-agent@expert-forger.
 - 2026-12-26T19:03:47+0100 — column → blocked by main-agent@expert-forger. the user adds the git remote, the harness leaves that to the person
 - 2027-01-01T12:48:56+0100 — column → dev by main-agent@expert-forger.
+- 2027-01-01T13:34:25+0100 — COMPLETE by main-agent@expert-forger. archived as complete (from column dev).
 
 ## Notes
 
@@ -61,3 +63,7 @@ On 62b74c5, 2026-12-26: 661 of 661 tests and the strict check pass with Python 3
 Correction, 2026-12-26: eleven names of the old worktrees are missing in main today, not eight. The other three, from the worktree next, were replaced on purpose: edited and newest compared file times and gave way to comparing contents (ad8ad43), proof was rewritten when the version of a statement stopped proving numbers (eba5849). The comparison shows that the work reached main, not that each line is still there. On f833f44: 661 of 661 tests with both Pythons, the strict check, CPV 6 critical and 20 major, the history search with the same two traces and no secret.
 2026-12-27, CPV 5.39.8 on 04c2609: 6 critical, 21 major. One was real (order of imports, fixed in fd0c093). The other 26 were opened one by one: all false alarms. Patterns of our own gate and signature checks (gate.py, ingest.py, convert.py), a refusal text of the guard, defaults of a test script (test-hook.sh sets a variable only when it is empty), attacks as inputs of tests/test_guard.py, example paths in the bundled guides, and cards that quote attacks and paths.
 USER, 2027-01-01, answers in a dialog (the question named the remote, the private push, the tests on three systems, the change to public, tag 0.5.0 and the entry in emasoft-plugins): publishing "Yes, publish it all (Recommended)"; the disk name in the history "Leave it in (Recommended)"; a forge of a whole book "No, publish without it (Recommended)".
+2027-01-01, published from b8fac49. Checks on it: 778 of 778 tests with Python 3.15.3 and 3.9.6, the strict check and the official validator of Claude Code 2.1.358. CPV 5.39.8: the same 6 critical and 20 major findings as on a9e7114, each opened there, all false alarms. History search (459 commits, messages, file names, tags, gitleaks): no secret; only the two traces that the user was told of, and accepted (the disk name) or saw named in the question (the invented address).
+GitHub run 53138336685 on b8fac49: ubuntu 3.9 and 3.14, macOS 3.9 and 3.14, Windows 3.14 pass. Skipped: 17 of 778 on Linux, 16 on macOS, 45 on Windows; the README and the changelog say which. Nobody has used the plugin on Linux or Windows.
+What the runs on Windows and Linux found was more than test wording: a quoted backslash path of a corpus script passed the guard, the audit kept folders of the machine, text was written in the letters of the console, and without pdfimages a PDF with text could be refused as a scan (b7c07f1, a6709bb, 9b0212b).
+Repository public, tag and release v0.5.0 on b8fac49, entry merged as pull request 12 of Emasoft/emasoft-plugins (f29e3ee). Installed from there into an empty home folder on macOS: version 0.5.0, files equal to the repository; init, add, ingest, outline, sources, changed, status, scan and validate ran, and the guard refused a corpus script. No slash command and no paid practice case ran on this build.
