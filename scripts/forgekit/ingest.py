@@ -1,20 +1,30 @@
 """Convert, gate, chunk and index the corpus in one step."""
+import json
 import re
 import unicodedata
 import zlib
 from pathlib import Path
 
-from .convert import Unreadable, convert
-from .core import ForgeError, append_jsonl, short_hash, norm, read_jsonl, runs, tokens, write_jsonl
+from .convert import Passing, Unreadable, convert, endings, fingerprint
+from .core import ForgeError, append_jsonl, short_hash, norm, read_jsonl, runs, tokens, write_jsonl, write_text
 from .gate import clean
-from .licence import rule_for
+from .licence import IMAGES, rule_for
 from .state import stamp
 
 FENCE = re.compile(r"[ \t]*(`{3,}(?=[^`\n]*(?:\n|\Z))|~{3,})")  # a backtick behind the mark means code inside a line
 SETTING = re.compile(r"[\w.$\"'-][^:]*:(?:\s|$)|-\s|#")
-HEADING = re.compile(r"^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$")  # closing signs stand behind a space: "# Programming in C#"
+HEADING = re.compile(r"^(#{1,6})\s+(\S(?:.*\S)?)\s*$")
+CLOSING = re.compile(r"(?<!\s)\s+#+$")  # closing signs stand behind a space: "# Programming in C#"
 UNDERLINE = re.compile(r"^(=+|-{3,})\s*$")
 TITLE = 1000  # characters; a longer line is a page without line breaks. The longest heading in 7077 study documents has 633.
+SYSTEM = re.compile(r"(?i)\._|(?:\.DS_Store|\.localized|Thumbs\.db|ehthumbs\.db|desktop\.ini)$")  # made by the system of a computer, not written by anybody
+PICTURES = IMAGES | {".bmp", ".tif", ".tiff", ".heic", ".icns"}
+# The terms of a source are no knowledge of its subject. Only names made of nothing but terms: "license-mitigation.md" and "licensing-guide.md" are guides, and "copying.md" may be one on COPY.
+TERMS = re.compile(r"(?:(?i:licen[sc]e|unlicense)|COPYING)(?i:[-_.](?:(?:mit|apache|bsd|a?gpl|lgpl|mpl|cc)(?:v?\d+)?|v?\d+|lesser|by|sa|isc|clause|only|or-later|third[-_]?party|code|docs?|notice))*(?i:\.(?:md|txt|rst))?$")
+# Where a comment that starts its line hides headings and code too. In other sources its sign is text that a reader sees.
+MARKDOWN = {".md", ".mdx", ".markdown", ".ipynb", ".adoc"}
+TABLE_RULE = re.compile(r"\|[ \t:|-]+$")
+
 
 
 def front_matter(lines):
@@ -64,7 +74,7 @@ def blocks(text):
             h = len(line) <= TITLE and HEADING.match(line)
             if h:
                 yield from flush()
-                yield "heading", len(h.group(1)), " ".join(h.group(2).split()), page
+                yield "heading", len(h.group(1)), " ".join(CLOSING.sub("", h.group(2)).split()), page
             elif UNDERLINE.match(line) and len(buf) == 1 and 0 < len(buf[0].strip()) <= TITLE and "|" not in buf[0]:
                 title = buf.pop().strip()
                 yield "heading", 1 if line[0] == "=" else 2, title, page
@@ -111,6 +121,13 @@ def split_long(text, limit):
     """Split an over-long block. Text of many lines is cut at lines first, other text at sentences."""
     if tokens(text) <= limit:
         return [text]
+    rows = text.split("\n")
+    if len(rows) > 2 and all(row.startswith("|") for row in rows):  # each piece of a table gets its header
+        top = rows[:2] if TABLE_RULE.match(rows[1]) else rows[:1]
+        room = limit - tokens("\n".join(top) + "\n") - 1
+        if room > limit // 2:
+            pieces = pack([part for row in rows[len(top):] for part in cut(row + "\n", room, [SENTENCES, WORDS])], room)
+            return ["\n".join([*top, p.strip("\n")]) for p in pieces]
     fence, (head, _, body) = FENCE.match(text), text.partition("\n")
     if fence and tokens(head) <= limit // 4:  # each piece of code gets the marks; a page on one line behind a mark is no language name
         mark, (inner, _, last) = fence.group(1), body.rpartition("\n")
@@ -202,11 +219,30 @@ def remember(ws, before, now):
             append_jsonl(ws.left_runs, {"id": c["id"], "sid": c["sid"], "runs": left})
 
 
+def converted(ws, f, lang, ocr):
+    """(text, notes, where they are kept): what convert() gives, kept so that an unchanged file is converted once.
+
+    It is in sources/, where the guard keeps the workers from text that the gate has not seen.
+    """
+    kept = ws.sources / ".converted" / f"{fingerprint(f, lang, ocr)}.json"
+    if kept.is_file():
+        try:
+            return (*json.loads(kept.read_text(encoding="utf-8")), kept)
+        except ValueError:
+            pass
+    text, notes = convert(f, lang, ocr, ws.sources / ".ocr")
+    if not any(isinstance(note, Passing) for note in notes):
+        write_text(kept, json.dumps([text, notes]))
+    return text, notes, kept
+
+
 def ingest(ws, limit=800, lang="eng", ocr=True):
+    if limit < 1:
+        raise ForgeError(f"--max-tokens is the size of a chunk and must be 1 or more, not {limit}")
     sources = [r for r in read_jsonl(ws.need(ws.sources_db, "add sources first")) if not r.get("skip")]
     if not sources:
         raise ForgeError("no usable source; run expert-forge add")
-    rows, report, gate, by_text, before = [], [], [], {}, read_jsonl(ws.chunks)
+    rows, report, gate, by_text, before, used = [], [], [], {}, read_jsonl(ws.chunks), set()
     ids = {(c["sid"], c["file"], " ".join(c["text"].split())): c["id"] for c in before}  # what has not changed keeps its id, also one that an earlier version made
     for s in sources:
         base = ws.sources / s["sid"]
@@ -215,14 +251,23 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
             report.append({"sid": s["sid"], "file": "(all files)", "status": "missing", "tokens": 0, "notes": ["its copy is gone; add the source again"]})
         for f in files:
             rel = str(f.relative_to(base))
+            if SYSTEM.match(f.name):
+                continue
             entry = {"sid": s["sid"], "file": rel, "status": "read", "tokens": 0, "notes": []}
             report.append(entry)
             reuse, why = rule_for(rel, s, f)
             if reuse == "forbidden":
                 entry.update(status="excluded", notes=[f"licence: {why}"])
                 continue
+            if f.suffix.lower() in PICTURES:
+                entry.update(status="picture", notes=["pictures are not read"])
+                continue
+            if TERMS.match(f.name):
+                entry.update(status="licence", notes=["terms of use are no knowledge of the subject"])
+                continue
             try:
-                text, entry["notes"] = convert(f, lang, ocr, ws.sources / ".ocr")
+                text, entry["notes"], kept = converted(ws, f, lang, ocr)
+                used.add(kept)
             except Unreadable as e:
                 entry.update(status="unreadable", notes=[str(e)])
                 continue
@@ -232,7 +277,7 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
             text, halves = re.subn("[\ud800-\udfff]", "\ufffd", text)  # half a character, as JSON can hold it, cannot be written to a file
             if halves:
                 entry["notes"] = [*entry["notes"], f"damaged characters: {halves}, shown as \ufffd"]
-            text, found = clean(text, s.get("trusted", False))
+            text, found = clean(text, s.get("trusted", False), f.suffix.lower() in MARKDOWN)
             gate += [{"sid": s["sid"], "file": rel, **x} for x in found]
             if any(x["action"] == "quarantined" for x in found):
                 entry["status"] = "quarantined"
@@ -260,18 +305,27 @@ def ingest(ws, limit=800, lang="eng", ocr=True):
                 entry["tokens"] += row["tokens"]
             if not pieces:
                 entry["status"] = "empty"
+    for old in set((ws.sources / ".converted").glob("*.json")) - used:  # of files that changed or are gone
+        old.unlink()
     mark_near(rows)
     remember(ws, before, rows)
     write_jsonl(ws.chunks, rows)
     write_jsonl(ws.ingest_report, report)
     write_jsonl(ws.gate_report, gate)
     stamp(ws, "INGEST")
-    bad = [r for r in report if r["status"] != "read"]
-    lines = [f"files read {len(report) - len(bad)}/{len(report)}; chunks {len(rows)}; tokens {sum(r['tokens'] for r in rows)}; "
+    pictures = [Path(r["file"]) for r in report if r["status"] == "picture"]  # one line for all: they would hide the gaps that somebody can close
+    terms = [f"{r['sid']}/{r['file']}" for r in report if r["status"] == "licence"]
+    bad = [r for r in report if r["status"] not in ("read", "picture", "licence")]
+    meant = len(report) - len(pictures) - len(terms)
+    lines = [f"files read {meant - len(bad)}/{meant}; chunks {len(rows)}; tokens {sum(r['tokens'] for r in rows)}; "
              f"near duplicates {sum('near' in r for r in rows)}; exact duplicates merged {sum(len(r.get('also', [])) for r in rows)}"]
     lines += [f"GAP {r['sid']}/{r['file']}: {r['status']} {'; '.join(r['notes'])}" for r in bad[:20]]
     if len(bad) > 20:
         lines.append(f"GAP {len(bad) - 20} more in {ws.ingest_report.name}")
+    if pictures:
+        lines.append(f"NOT READ: {len(pictures)} pictures ({endings(pictures)})")
+    if terms:
+        lines.append(f"NOT READ: {len(terms)} licence files: {', '.join(terms[:5])}" + (" and others" if len(terms) > 5 else ""))
     noted = [r for r in report if r["status"] == "read" and r["notes"]]
     lines += [f"NOTE {r['sid']}/{r['file']}: {'; '.join(r['notes'])}" for r in noted[:20]]
     if len(noted) > 20:
