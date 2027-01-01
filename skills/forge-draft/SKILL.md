@@ -32,7 +32,7 @@ Write `plan.json` in the workspace:
 - A small corpus (merged topics under about 4,000 tokens together) needs no skills: list the topics in `agent_topics`.
 - `tools`: `Skill` always, or the agent cannot open its own skills. Add only what the tasks need: Bash to run diagnostics, Write and Edit to change files.
 - `version_covered`: only numbers that a source (title, version or year), a statement or the subject gives as a version; `assemble` refuses others. If a source lacks its version, add it again with `--version`, or say in words what the plugin covers.
-- Descriptions decide whether anything is ever loaded. Say what it does, then `Use for` with the words, symptoms and error texts users type. Two skills must not share a phrase. Then say when: a skill ends with "Load it before the first command and before you answer, also when you think you know the answer.", the agent with "Start it before you act yourself." A model that knows the field does the task by itself otherwise: of 12 phrases for a Git expert 3 started it without these sentences, and all 12 with them (Haiku, one run each). Under 400 characters.
+- Descriptions decide whether anything is ever loaded. Say what it does, then `Use for` with the words, symptoms and error texts users type. Two skills must not share a phrase. Then say when: a skill ends with "Load it before the first command and before you answer, also when you think you know the answer.", the agent with "Start it before you act yourself." A model that knows the field does the task by itself otherwise: of 12 phrases for a Git expert 3 started it without these sentences, and all 12 with them (Haiku, one run each; for a SQLite expert it was 2 of 14 and 14 of 14). Under 400 characters.
 
 ```bash
 expert-forge assemble

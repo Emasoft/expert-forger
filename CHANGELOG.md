@@ -2,12 +2,20 @@
 
 Dates are those of the release. The reasons for each change stand in the commits and in `design/`.
 
+## 0.5.3 (2027-01-01)
+
+- A description that was changed in `plan.json` did not reach an agent or skill that was already written: `assemble` stopped its warning, and the plugin kept the old description. It is carried over now. So the advice given with 0.5.2 for experts that you forged before did not work; with this version it does.
+- The practice cases also tell when another part of the plugin started on a phrase that is none for the part it names.
+- Corrected: the price of the practice cases, and the figures under 0.5.2.
+
 ## 0.5.2 (2027-01-01)
 
-- A forged expert hardly ever started by itself. The practice cases were run for the first time, on the Git expert named under 0.5.0: 2 of 12 phrases started it (Haiku), because a model that knows the field does the task by itself. With one more sentence in each description, to load it before the first command and before an answer, all 12 did, in one run each. The forger now writes that sentence, and `assemble` names a description without it. An expert that you forged before needs it too: change the descriptions in `plan.json` and assemble again. If `assemble` then asks for `ingest`, because an earlier version read the sources, statements may be gone and have to be digested again; in that case change the `description` lines in the finished files instead.
-- Measured again after the release, on the SQLite expert with the exact sentences of the rule (Haiku, one run each): 2 of 14 phrases started it before and all 14 after, 10 of 10 others were left alone, and it did 4 of 4 tasks, the model without it 3 of 4. Four tasks are too few to call that a gain.
-- In the same run 8 of 8 phrases that are none for the expert were left alone, and 4 of 4 tasks were done, with the plugin and without it: again no gain is shown. With Sonnet only 2 phrases were tried; both started it.
-- The practice cases give the model 10 turns instead of 4, and count a start of the agent for a phrase that was meant for a skill, and the other way round. The share with the very part that was meant stands beside it.
+- A forged expert hardly ever started by itself, because a model that knows the field does the task by itself. One more sentence in each description, to load it before the first command and before an answer, changes that. The forger is told to write it, and `assemble` names an English description without the word "before". No expert has been forged under this rule yet: in both trials below the sentences were put into finished experts.
+- Git expert, Haiku, one run for each phrase: with the same corrected cases 3 of 12 phrases started it without the sentence and 12 of 12 with it, 10 of them the very part that was meant. (The first run, with the old cases, gave 2 of 12.) Of 8 phrases that are none for the part they name, 8 were left alone before and 7 after: the agent took a question on squashing commits, which is its field.
+- SQLite expert, the same way: 2 of 14 before and 14 of 14 after. 10 of 10 other phrases did not start the part they name; whether another part started was not recorded.
+- Tasks: 4 of 4 with and without the Git expert, before the change; 4 of 4 with the SQLite expert and 3 of 4 without it, after the change. Too few to call that a gain. With Sonnet only 2 phrases were tried; both started the expert.
+- The practice cases give the model 10 turns instead of 4, and count a start of the agent for a phrase that was meant for a skill, and the other way round.
+- For an expert that you forged before: see 0.5.3. If `assemble` asks for `ingest`, because an earlier version read the sources, statements may be gone and have to be digested again. The `description` lines in the finished files can be changed by hand instead, but then `check-draft` fails, and the results of the exam and the audit are no longer about that plugin.
 
 ## 0.5.1 (2027-01-01)
 

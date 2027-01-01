@@ -1,6 +1,6 @@
 {
   "name": "expert-forger",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Forges expert agent plugins: digests books, PDFs, docs and existing skills or agents (local or GitHub) into verified, merged knowledge, drafts the expert, and examines it against a no-plugin baseline.",
   "author": {
     "name": "Emasoft",
