@@ -125,9 +125,8 @@ def write_cases(ws, plugin, agent):
             ways = {"Agent": ("subagent_type", rf"(?:[\w-]+:)?{agent}"), "Skill": ("skill", rf"(?:[\w-]+:)?{r['for']}" if r["for"] != agent else rf"{agent}:[\w-]+")}
             meant = "Agent" if r["for"] == agent else "Skill"
             for tool, (key, who) in ways.items():
-                if tool == meant or r["kind"] == "start":  # the agent may well take a question that is none for this skill
-                    asked = quoted(rf'"{key}"\s*:\s*"{who}"')
-                    write_text(case / f"graders/{'choice' if tool == meant else 'other'}.md", f"---\ntype: tool_used\ntool: {tool}\ninput_match: {asked}\n" + ("min: 0\nmax: 0\narm: both\n" if r["kind"] == "near-miss" else "") + "---\n")
+                asked = quoted(rf'"{key}"\s*:\s*"{who}"')
+                write_text(case / f"graders/{'choice' if tool == meant else 'other'}.md", f"---\ntype: tool_used\ntool: {tool}\ninput_match: {asked}\n" + ("min: 0\nmax: 0\narm: both\n" if r["kind"] == "near-miss" else "") + "---\n")
         write_text(case / "prompt.md", f"---\ntags: [{tag}]\nmax_turns: {turns}\nallowed_tools: [{tools}]\n---\n\n{body}\n")
     write_text(plugin / "evals/.gitignore", "results/\n")
 
@@ -159,7 +158,7 @@ def export(ws, plugin):
 def ways_in(case):
     """{grader: share of the runs in which it passed} of a phrase, or {} for a result that does not name them."""
     runs = [run for run in (case.get("arms") or {}).get("with") or [] if run.get("graders")]
-    return {n: sum(g.get("passed") is True for run in runs for g in run["graders"] if g.get("name") == n) / len(runs) for n in ("choice", "other")} if runs else {}
+    return {n: sum(g.get("passed") is True for run in runs for g in run["graders"] if g.get("name") == n) / len(runs) for n in ("choice", "other") if any(g.get("name") == n for run in runs for g in run["graders"])} if runs else {}
 
 
 def score(ws, results):
@@ -167,7 +166,7 @@ def score(ws, results):
     rows = {r.get("id"): r for r in rows_of(ws) if not r.get("missing")}
     if any(not name or r.get("kind") not in KINDS or not r.get("topic" if r.get("kind") == "task" else "for") for name, r in rows.items()):
         raise ForgeError("practice.jsonl has changed since the cases were written, and no longer passes its check; run expert-forge exam-practice")
-    got, base, direct = {}, {}, {}
+    got, base, direct, stray = {}, {}, {}, []
     for path in results:
         check_cases(ws, path, "try")
         data = read_json(path)
@@ -176,8 +175,12 @@ def score(ws, results):
         for case in data.get("cases", []):
             name, value = str(case.get("name", "")), case.get("aggregates") or {}
             if name.startswith("try-") and name[4:] in rows and isinstance(value.get("score"), (int, float)):
-                ways = ways_in(case) if rows[name[4:]]["kind"] == "start" else {}
-                got[name[4:]] = max(ways.values()) if ways else value["score"]  # either way in helps the user; the mean of both graders would call one of them a half
+                kind = rows[name[4:]]["kind"]
+                ways = ways_in(case) if kind != "task" else {}
+                # Either way in helps the user; the mean of both graders would call one of them a half. A question that is none for this skill may be one for the agent, so that is told and not judged.
+                got[name[4:]] = value["score"] if "choice" not in ways else max(ways.values()) if kind == "start" else ways["choice"]
+                if kind == "near-miss" and ways.get("other", 1) < 1:
+                    stray.append(name[4:])
                 direct[name[4:]] = ways.get("choice", value["score"])
                 if isinstance(value.get("delta"), (int, float)):
                     base[name[4:]] = value["score"] - value["delta"]
@@ -210,6 +213,8 @@ def score(ws, results):
     lines = ["; ".join(said)]
     if dead:
         lines.append(f"never or rarely started: {', '.join(sorted(dead))}. Does each description say to load it before the first command and before an answer?")
+    if stray:
+        lines.append(f"another part of the plugin started on {len(stray)} phrases that are none for the part they name; judge whether it should have: {', '.join(sorted(stray))}")
     if worse:
         lines.append("HARM: the model does these tasks better without the plugin")
     if failed:

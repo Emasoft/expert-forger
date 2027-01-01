@@ -351,6 +351,11 @@ def assemble(ws, force):
         else:
             put(drafts, rel, skeleton, f"draft/{rel}")
         text = draft.read_text(encoding="utf-8")
+        line = re.search(r"(?m)^description: .*$", skeleton)[0]  # it comes from the plan: in a written draft the old one stayed, and shipped
+        fresh = re.sub(r"\A(---\n(?:(?!---\n).*\n)*?)description: .*$", lambda m: m[1] + line, text, count=1, flags=re.M)
+        if fresh != text:
+            text = fresh
+            write_text(draft, text)
         trace.append(f"{rel}\t-\t{' '.join(sorted(cited(text)))}")
         if re.search(rf"(?m)^{TODO}\b", text):
             unfinished.append(f"draft/{rel}")

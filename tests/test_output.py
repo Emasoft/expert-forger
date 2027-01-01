@@ -1491,7 +1491,7 @@ class Practice(Built):
         self.assertIn("max_turns: 10\nallowed_tools: [Read, Glob, Grep, Skill, Agent]", (case("s-1-start") / "prompt.md").read_text(encoding="utf-8"))
         self.assertIn('tool: Agent\ninput_match: \'"subagent_type"\\s*:\\s*"(?:[\\w-]+:)?pg-expert"\'\n---', (case("s-1-start") / "graders/other.md").read_text(encoding="utf-8"))
         self.assertIn('tool: Skill\ninput_match: \'"skill"\\s*:\\s*"pg-expert:[\\w-]+"\'\n---', (case("a-1-start") / "graders/other.md").read_text(encoding="utf-8"))
-        self.assertFalse((case("s-1-near-miss") / "graders/other.md").exists(), "a question that is none for the skill may be one for the agent")
+        self.assertIn("min: 0\nmax: 0", (case("s-1-near-miss") / "graders/other.md").read_text(encoding="utf-8"))
         self.assertIn("stats.txt:\n````\nn_dead_tup 9000000\n```\nx\n```\n````", (case("set-factor") / "prompt.md").read_text(encoding="utf-8"))
         self.assertIn("match: not_contains", (case("set-factor") / "graders/wrong.md").read_text(encoding="utf-8"))
         self.assertIn("8 phrases and 1 tasks, 10 agent runs", text)
@@ -1551,6 +1551,31 @@ class Practice(Built):
         plan["skills"][0]["description"] = "调整自动清理。表膨胀时使用，先加载再回答。"
         write_json(self.ws.plan, plan)
         self.assertNotIn("before acting", draft.assemble(self.ws, False), "nobody can look for an English word in another language")
+
+    def test_a_start_of_another_part_on_a_near_miss_is_told(self):
+        self.put()
+        cases = []
+        for r in self.rows[:-1]:
+            graders = [{"name": "choice", "passed": True}, {"name": "other", "passed": r["id"] != "s-1-near-miss"}]
+            cases.append({"name": f"try-{r['id']}", "aggregates": {"score": 0.5}, "arms": {"with": [{"graders": graders}]}})
+        write_json(self.tmp / "stray.json", {"cases": cases})
+        text, ok = practice.score(self.ws, [str(self.tmp / "stray.json"), self.result("task", **{"set-factor": 1.0})])
+        self.assertTrue(ok, text)
+        self.assertIn("another part of the plugin started on 1 phrases that are none for the part they name; judge whether it should have: s-1-near-miss", text)
+
+    def test_a_changed_description_reaches_a_written_draft(self):
+        """It stayed in plan.json, the warning went away, and the plugin kept the old one."""
+        self.write(f"Use a scale factor of 0.01. <!-- a:{self.atom} -->")
+        plan = json.loads(json.dumps(self.plan))
+        for who in (plan, *plan["skills"]):
+            who["description"] += " Load it before you act."
+        write_json(self.ws.plan, plan)
+        draft.assemble(self.ws, False)
+        for f in ("agents/pg-expert.md", "skills/tune-vacuum/SKILL.md"):
+            text = (self.out / f).read_text(encoding="utf-8")
+            self.assertIn("Load it before you act.", text.split("---")[1])
+            self.assertIn("scale factor of 0.01", text)
+        self.assertNotIn("put back", draft.check_draft(self.ws)[0])
 
     def test_one_dead_skill_or_a_better_bare_model_fails(self):
         self.put()
