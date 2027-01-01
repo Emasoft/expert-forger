@@ -1531,7 +1531,10 @@ def from_pdf(path, lang="eng", ocr=True, cache=None):
         # Poppler joins the words that a line end broke and drops the hyphen also of "well-known". A newer one can be told to leave them.
         r = run(["pdftotext", "-remove-hyphens", "none", "-enc", "UTF-8", str(path), "-"], 300)
         if r.returncode:  # an older one does not know the option
-            r = run(["pdftotext", "-enc", "UTF-8", str(path), "-"], 300)
+            xpdf = "xpdf" in "".join(filter(None, (r.stdout, r.stderr))).lower()  # Git for Windows brings this one: it writes a paragraph as one line, unless it is told to leave it
+            r = run(["pdftotext", *["-raw"] * xpdf, "-enc", "UTF-8", str(path), "-"], 300)
+            if xpdf:
+                flags.append("read with the pdftotext of Xpdf, which gives no layout of code and tables; Poppler does")
         if r.returncode:
             raise Unreadable(f"pdftotext: {r.stderr.strip()[:160] or r.returncode}")
         pages = r.stdout.split("\f")

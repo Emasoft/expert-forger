@@ -1449,7 +1449,7 @@ class Progress(ForgeCase):
         self.add("pg.md", TEXT)
         with contextlib.redirect_stdout(io.StringIO()) as out:
             cli.main(["-w", str(self.ws.root), "status"])
-        self.assertIn(f"scripts/expert-forge\" -w \"{self.ws.root}\" ingest", out.getvalue())
+        self.assertIn(f"scripts/expert-forge\" -w \"{self.ws.root.as_posix()}\" ingest", out.getvalue())
 
     def digested(self):
         """A run whose digest is finished and whose core question is open."""

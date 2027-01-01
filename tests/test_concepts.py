@@ -33,7 +33,7 @@ class Search(ForgeCase):
         write_text(self.root / where / "SKILL.md", SKILL.format(name, about, text))
 
     def found(self, **how):
-        return {row[2]: str(row[1].relative_to(self.root)) for row in sources.told_skills(sources.local_roots(), **{"agents": False, **how}).values()}
+        return {row[2]: row[1].relative_to(self.root).as_posix() for row in sources.told_skills(sources.local_roots(), **{"agents": False, **how}).values()}
 
     def test_only_the_folder_of_claude_code_is_searched_and_nothing_put_away(self):
         self.skill("skills/one", "one")

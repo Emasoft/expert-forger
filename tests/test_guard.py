@@ -350,6 +350,15 @@ class SearchFromAbove(Case):
             self.assertEqual(self.call("Grep", **{"pattern": "x", "output_mode": "content", **given}), "", given)
 
 
+class WindowsPaths(Case):
+    @unittest.skipUnless(os.name == "nt", "a backslash is a letter of a name elsewhere")
+    def test_a_path_with_backslashes_in_quotes(self):
+        """It has no "/", and so a corpus file that was started by it passed (TRDD-4KQ8PTIP)."""
+        there = str(self.cwd / S / "x.sh")
+        self.refused([f"'{there}'", f"'{there}' a b", f"bash '{there}'", f"echo '{there}' | xargs -n1 bash"])
+        self.refused([f"cat '{self.cwd / S / 'a.md'}'"], READS, None)
+
+
 class EverydayWork(Case):
     """What a second attack on the guard found: needless refusals, and ways to run the corpus by accident (TRDD-UXOYTUN4)."""
 

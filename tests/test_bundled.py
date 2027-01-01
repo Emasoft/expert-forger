@@ -96,7 +96,7 @@ class Examples(unittest.TestCase):
                 "hook-development/examples/validate-write.sh": ([], write("a.py"), [], write("/etc/hosts"), 2), "hook-development/examples/validate-bash.sh": ([], write("a"), [], json.dumps({"tool_input": {"command": "mkfs x"}}), 2),
                 "hook-development/examples/load-context.sh": ([], "", None, "", 1), "plugin-settings/scripts/parse-frontmatter.sh": ([str(good), "enabled"], "", [str(bad)], "", 1),
                 "plugin-settings/scripts/validate-settings.sh": ([str(good)], "", [str(bad)], "", 1), "plugin-settings/examples/read-settings-hook.sh": ([], write("a.py"), [], write("/etc/hosts"), 2)}
-        found = {str(p.relative_to(ROOT / "skills")): p for p in ROOT.glob("skills/**/*.sh")}
+        found = {p.relative_to(ROOT / "skills").as_posix(): p for p in ROOT.glob("skills/**/*.sh")}
         self.assertEqual(found.keys(), rows.keys())
         for name, (args, given, wrong, broken, code) in rows.items():
             with self.subTest(name):

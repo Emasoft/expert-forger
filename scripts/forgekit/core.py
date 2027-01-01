@@ -400,7 +400,7 @@ def ask_review(kind, sheet, path, blocks, odd):
     """The start line for the next second reader, with a file that no other reader has."""
     own = Path(path).with_suffix("") / f"{short_hash(' '.join(sorted(blocks)), 8)}.jsonl"
     there = "write it anew, no line in it counts" if own.exists() else "does not exist yet"
-    return f"start forge-verifier with three lines: \"{kind} review\", \"Read: {sheet}\", \"Write ({there}): {own}\"{odd_lines(path, odd)}"
+    return f"start forge-verifier with three lines: \"{kind} review\", \"Read: {Path(sheet).as_posix()}\", \"Write ({there}): {own.as_posix()}\"{odd_lines(path, odd)}"
 
 
 def odd_lines(path, odd):

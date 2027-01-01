@@ -442,7 +442,7 @@ class Shell:
             if not read:
                 return None
             words = ["cat"]  # $(<file)
-        if words[0].startswith(SOME) or "/" in words[0] and self.corpus(words[0]):
+        if words[0].startswith(SOME) or {"/", os.sep} & set(words[0]) and self.corpus(words[0]):  # a quoted path of Windows has no "/"
             deny(f"'{words[0].replace(SOME, '$(...)')}' is a corpus file")
         name, args = re.sub(r"\.exe$", "", os.path.basename(words[0])), words[1:]
         if re.match(r"[\w.-]+ ", words[0]):  # CMD="bash x.sh"; $CMD

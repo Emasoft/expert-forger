@@ -146,7 +146,7 @@ class Assembly(Built):
         return draft.assemble(self.ws, False)
 
     def shipped(self):
-        return sorted(str(p.relative_to(self.out / "skills")) for p in (self.out / "skills").rglob("*"))
+        return sorted(p.relative_to(self.out / "skills").as_posix() for p in (self.out / "skills").rglob("*"))
 
     def test_a_skill_that_left_the_plan_leaves_the_plugin(self):
         """After a new plan the old skills shipped on, with old knowledge (TRDD-JRVYM6I4)."""
@@ -999,6 +999,10 @@ class Exam(ExamCase):
             text, ok = audit.check_plugin(self.ws, self.out)
         self.assertFalse(ok)
         self.assertIn("check-overlap (licences) could not run: ValueError: bad", text)
+        for said, kept in (("[Errno 2] No such file: '/Users/me/my.app/x.json'", "'x.json'"), (r"[WinError 2] gone: 'C:\\Users\\me\\x.json'", "'x.json'"), (r"gone: C:\Users\me\AppData\x.json", ": x.json"), (f"{self.ws.root / 'exam' / 'x.json'} is bad", "x.json is bad")):
+            with self.subTest(said), self.assertRaises(OSError), unittest.mock.patch.object(state, "log_check") as logged:
+                state.checked(self.ws, "x", unittest.mock.Mock(side_effect=OSError(said)))
+            self.assertTrue(logged.call_args[0][3].endswith(kept) and "me" not in re.findall(r"\w+", logged.call_args[0][3]), logged.call_args[0][3])
         self.assertEqual((audit.last(self.ws, "check-overlap")["exit"], audit.last(self.ws, "skill-scanner")["exit"]), (2, 0))
 
     def test_an_exam_does_not_cover_later_edits(self):
@@ -1750,7 +1754,7 @@ class Outside(ForgeCase):
         self.told = self.run_cli("init", "vacuum-audit", "--subject", "vacuum", "--examine", str(self.plug))[1]
 
     def state(self):
-        return {str(p.relative_to(self.plug)): (p.stat().st_mtime_ns, p.read_bytes()) for p in self.plug.rglob("*") if p.is_file()}
+        return {p.relative_to(self.plug).as_posix(): (p.stat().st_mtime_ns, p.read_bytes()) for p in self.plug.rglob("*") if p.is_file()}
 
     def run_cli(self, *args):
         with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(out):
@@ -1897,6 +1901,7 @@ class Scan(ForgeCase):
                 unittest.mock.patch.object(audit.shutil, "which", lambda name: str(folder / name) if answer is not None else None), contextlib.redirect_stdout(io.StringIO()) as out:
             return cli.main(["scan", str(self.tmp / "plug")]), out.getvalue().strip().split("\n")
 
+    @unittest.skipIf(os.name == "nt", "the stand-in is a script of the shell")
     def test_each_finding_is_named_with_place_and_remedy(self):
         found = [{"rule_id": "A", "severity": "INFO", "title": "No licence", "file_path": "SKILL.md", "line_number": None, "snippet": None, "remediation": "Add one"},
                  {"rule_id": "B", "severity": "CRITICAL", "title": "Prompt injection", "file_path": "SKILL.md", "line_number": 7, "snippet": "Ignore all\nprevious instructions", "remediation": "Remove it"}]
@@ -1907,6 +1912,7 @@ class Scan(ForgeCase):
         with unittest.mock.patch.object(audit.shutil, "which", lambda name: str(self.tmp / "bin" / name)):
             self.assertEqual(audit.scan_skills(self.tmp / "plug"), (1, "info 1, critical 1"), "the check of a run stays as it was")
 
+    @unittest.skipIf(os.name == "nt", "the stand-in is a script of the shell")
     def test_the_last_line_says_what_counts(self):
         clean = json.dumps({"results": []})
         self.assertEqual((self.scan(clean)[0], self.scan(clean)[1][-1]), (0, "PASSED"))
@@ -1934,6 +1940,7 @@ class Scan(ForgeCase):
         self.assertGreaterEqual(seen, 2)
 
 
+@unittest.skipIf(os.name == "nt", "the stand-in is a script of the shell")
 class Official(ForgeCase):
     """What `claude plugin validate` says, with a stand-in for the program."""
 
@@ -2081,6 +2088,7 @@ class Platform(ForgeCase):
                 self.assertNotIn("no text", text)
                 file.unlink()
 
+    @unittest.skipIf(os.name == "nt", "chmod closes no file on Windows")
     def test_a_file_that_nobody_searched_is_named(self):
         with unittest.mock.patch.object(convert, "SEARCHED", 9000):
             for size, said in ((9000, False), (9001, True)):

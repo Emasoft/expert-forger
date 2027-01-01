@@ -947,6 +947,7 @@ class Collecting(ForgeCase):
         write_text(root / "references/more.md", "x" * 4000)
         self.assertEqual(int(size()), int(small) + 1000)
 
+    @unittest.skipIf(os.name == "nt", "lokii is a program for macOS, and its stand-in a script of the shell")
     def test_lokii_finds_skills_outside_the_usual_folders(self):
         """A stand-in for the program: it writes down what it is asked and gives what the test says."""
         skill = "---\nname: {}\ndescription: Tune postgres\n---\nText of {}"
@@ -1010,8 +1011,9 @@ class Copying(ForgeCase):
     """What is taken from a folder, a repository or an address, and what is said about the rest."""
 
     def files(self):
-        return sorted(str(f.relative_to(self.ws.sources)).partition("/")[2] for f in self.ws.sources.rglob("*") if f.is_file())
+        return sorted(f.relative_to(self.ws.sources).as_posix().partition("/")[2] for f in self.ws.sources.rglob("*") if f.is_file())
 
+    @unittest.skipIf(os.name == "nt", "chmod closes no file on Windows")
     def test_a_file_that_may_not_be_read_does_not_stop_the_others(self):
         for name in ("a.md", "locked.md", "shut/b.md"):
             write_text(self.tmp / "in" / name, f"# {name}\n\nText about vacuum.")
@@ -1045,7 +1047,7 @@ class Copying(ForgeCase):
                                           (None, False, ["book.odt", "docs/a.md", "docs/deep/b.md", "notes.org", "page.xhtml", "talk.pptx", "talk.vtt"])):
             shutil.rmtree(self.tmp / "to", ignore_errors=True)
             sources.copy_in(repo, self.tmp / "to", include, everything)
-            self.assertEqual(sorted(str(f.relative_to(self.tmp / "to")) for f in (self.tmp / "to").rglob("*") if f.is_file()), want)
+            self.assertEqual(sorted(f.relative_to(self.tmp / "to").as_posix() for f in (self.tmp / "to").rglob("*") if f.is_file()), want)
         self.assertEqual({e for e in sources.DOC_EXT if e not in convert.READABLE}, set(), "nothing is taken that nobody can read")
 
     def test_the_type_of_a_page_comes_from_the_server(self):
@@ -1097,7 +1099,7 @@ class Folders(ForgeCase):
     def added(self, root):
         out = sources.add(self.ws, str(root), {"license": "MIT"})
         base = next(self.ws.sources.iterdir())
-        return out, {str(p.relative_to(base)) for p in base.rglob("*") if p.is_file()}
+        return out, {p.relative_to(base).as_posix() for p in base.rglob("*") if p.is_file()}
 
     def test_folders_with_these_names_are_read(self):
         names = {"skills/build/SKILL.md", "skills/target/SKILL.md", "skills/dist/SKILL.md", "docs/build/guide.md", "docs/venv/intro.md", "package.json", "build/skills/one/SKILL.md"}
@@ -1133,7 +1135,7 @@ class Folders(ForgeCase):
         root = self.tree("a.md", "forge/notes.md", "skills/vacuum/SKILL.md")
         out = sources.add(self.ws, str(root), {"license": "MIT"})
         sid = read_jsonl(self.ws.sources_db)[0]["sid"]
-        self.assertEqual({str(p.relative_to(self.ws.sources / sid)) for p in (self.ws.sources / sid).rglob("*") if p.is_file()}, {"a.md", "forge/notes.md", "skills/vacuum/SKILL.md"})
+        self.assertEqual({p.relative_to(self.ws.sources / sid).as_posix() for p in (self.ws.sources / sid).rglob("*") if p.is_file()}, {"a.md", "forge/notes.md", "skills/vacuum/SKILL.md"})
         self.assertIn("forge/pg/ (the workspace of a run), runs/other/ (the workspace of a run)", out)
         self.assertEqual(sources.discover_local(["vacuum"], [str(root)], 10).count("\tskill\t"), 1)
         sources.add(self.ws, str(self.ws.root), {"license": "MIT"})  # nobody needs this, but it must end
@@ -1290,7 +1292,7 @@ class GitHub(ForgeCase):
 
     def test_a_whole_repository_brings_documents_and_skills_only(self):
         sources.add_github(self.ws, "owner/skills", None, None, {})
-        files = {str(p.relative_to(self.ws.sources)).split("/", 1)[1] for p in self.ws.sources.rglob("*") if p.is_file()}
+        files = {p.relative_to(self.ws.sources).as_posix().split("/", 1)[1] for p in self.ws.sources.rglob("*") if p.is_file()}
         self.assertIn("pg/SKILL.md", files)
         self.assertNotIn("src/engine.c", files)
 

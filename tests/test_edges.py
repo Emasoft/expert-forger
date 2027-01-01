@@ -3,6 +3,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 import unittest
 from unittest import mock
@@ -10,7 +11,7 @@ from unittest import mock
 import test_fetch
 import test_output
 import test_scan
-from helper import MAP, ForgeCase, make_zip
+from helper import MAP, ROOT, ForgeCase, make_zip
 
 # isort: split
 from forgekit import (
@@ -274,6 +275,27 @@ class Converters(ForgeCase):
             for name, why in (("a.odt", "pandoc: line\nbroken file"), ("b.pdf", "pdftotext: line\nbroken file"), ("c.doc", "broken file")):
                 with self.subTest(name), self.assertRaisesRegex(convert.Unreadable, why):
                     convert.convert(self.tmp / name)
+
+    def test_the_pdftotext_of_git_for_windows_keeps_lines(self):
+        """It is Xpdf: a paragraph came as one line, "well-known" as one word, and no header was found on the pages (TRDD-4KQ8PTIP)."""
+        seen = []
+
+        def run(args, *more, **kw):
+            seen.append(args)
+            if "-remove-hyphens" in args:
+                return answer(err="pdftotext version 4.06 [www.xpdfreader.com]", code=99)
+            return answer("Text of a page that is long enough to be one of its own.\n\f")
+
+        (self.tmp / "a.pdf").write_bytes(b"%PDF-1.4")
+        with mock.patch.object(convert.shutil, "which", side_effect=lambda name: "/bin/pdftotext" if name == "pdftotext" else None), mock.patch.object(convert, "run", side_effect=run):
+            notes = convert.convert(self.tmp / "a.pdf")[1]
+        self.assertIn("-raw", seen[1])
+        self.assertIn("read with the pdftotext of Xpdf, which gives no layout of code and tables; Poppler does", notes)
+
+    def test_letters_that_the_console_lacks_end_no_command(self):
+        r = subprocess.run([sys.executable, "-B", str(ROOT / "scripts/expert-forge"), "-w", str(self.tmp / "漢字"), "ingest"], capture_output=True, env={**os.environ, "PYTHONIOENCODING": "ascii", "PYTHONUTF8": "0"}, check=False, timeout=60)
+        self.assertNotIn(b"Traceback", r.stderr)
+        self.assertIn("漢字".encode(), r.stdout + r.stderr)
 
     def test_a_tesseract_that_fails_says_why(self):
         def run(args, *more, **kw):

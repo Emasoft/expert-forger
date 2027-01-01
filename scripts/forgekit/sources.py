@@ -562,7 +562,7 @@ def left_aside(folder, passed):
 
 
 def not_searched(passed):
-    names = sorted(map(str, passed))
+    names = sorted(p.as_posix() for p in passed)
     more = f" and {len(names) - 3} more" if len(names) > 3 else ""
     return [f"# not searched, as build output beside a project file: {', '.join(told(n) for n in names[:3])}{more}; name one with --root to search it"] * bool(names)
 
@@ -708,7 +708,7 @@ def by_concepts(terms, roots, agents, limit, passed):
                 above.append(told(name))
                 continue
             size = measured(path) if path.is_dir() else str(tokens(path.read_text(encoding="utf-8", errors="replace")))
-            lines.append("\t".join([f"{hit['score']:.2f}", kind, size, detect(path, look), told(path), ", ".join(hit["concepts"][:3] or hit["about"][:2]), told(desc, 160)]))
+            lines.append("\t".join([f"{hit['score']:.2f}", kind, size, detect(path, look), told(path.as_posix()), ", ".join(hit["concepts"][:3] or hit["about"][:2]), told(desc, 160)]))
         lines += [f"# listed above, and fit here too: {', '.join(above)}"] * bool(above)
     twins -= listed.keys()
     lines.append(f"# {len(listed)} of {len(found)} different skills, the best {limit} for each question" + (f"; {len(twins)} other versions of these left out" if twins else "") + "; raise --limit for more")
@@ -756,7 +756,7 @@ def discover_local(terms, extra_roots, limit=None, agents=False, everywhere=Fals
 
     def shown(score, kind, path, size, desc, _):
         """Size and licence need a look into other folders, which can be huge: only for what is shown."""
-        return "\t".join([f"{score:.1f}", kind, measured(path) if path.is_dir() else str(size), detect(path, look), told(path), told(desc, 110)])
+        return "\t".join([f"{score:.1f}", kind, measured(path) if path.is_dir() else str(size), detect(path, look), told(path.as_posix()), told(desc, 110)])
 
     lines = ranked or ["score\tkind\ttokens\tlicence\tpath\tdescription", *(shown(*r) for r in near[:limit])]
     if len(near) > limit and not ranked:

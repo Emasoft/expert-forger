@@ -1,6 +1,7 @@
 """Reading the sources: what is left out, what is refused and what the user is told."""
 import io
 import json
+import re
 import shutil
 import subprocess
 import threading
@@ -610,7 +611,7 @@ class Formats(ForgeCase):
         for name in guides:
             self.assertIn(f"What {name} teaches.", " ".join(c["text"] for c in chunks))
         self.assertNotIn("GAP", out)
-        self.assertRegex(out, r"NOT READ: 4 licence files: s\w+/COPYING.txt, s\w+/LICENSE, ")
+        self.assertEqual(sorted(re.findall(r"s\w+/([\w.-]+)", re.search(r"NOT READ: 4 licence files: (.*)", out)[1])), ["COPYING.txt", "LICENSE", "LICENSE-MIT", "licence.md"])
         for name in ("LICENSE.txt", "LICENSE-APACHE-2.0", "LICENSE-BSD-3-Clause", "LICENSE-CC-BY-4.0", "LICENSE-GPL-3.0-or-later", "LICENSE_NOTICE.md", "LICENSE-docs", "COPYING.LESSER"):
             self.assertTrue(ingest.TERMS.match(name), name)
 

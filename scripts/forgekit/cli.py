@@ -169,8 +169,8 @@ def run(a):
 
 def runnable(text, workspace):
     """Print commands as they can be typed: the bare name is not on PATH, and a chosen workspace must be named again."""
-    script = Path(__file__).resolve().parent.parent / "expert-forge"
-    chosen = f" -w \"{workspace}\"" if workspace else ""
+    script = (Path(__file__).resolve().parent.parent / "expert-forge").as_posix()  # with "/" on Windows too: these lines go to bash
+    chosen = f" -w \"{Path(workspace).as_posix()}\"" if workspace else ""
     return re.sub(r"\bexpert-forge (?=[a-z])", lambda m: f"\"{script}\"{chosen} ", text)
 
 

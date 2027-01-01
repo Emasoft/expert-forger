@@ -5,6 +5,7 @@ A file time says nothing here: a copied workspace is all new, a deleted file lea
 import functools
 import hashlib
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -89,7 +90,9 @@ def checked(ws, name, check, lines=1, plugin=None):
         text, ok = check()
     except Exception as e:
         reason = str(e) if isinstance(e, ForgeError) else f"{type(e).__name__}: {e}"
-        reason = re.sub(r"(?<![\w.:/])/(?:[^\s:;,'\"]+/)+", "", reason.replace(f"{ws.root}/", ""))  # the audit ships: where files lie on this machine is private
+        for root in (f"{ws.root}{os.sep}", f"{ws.root.as_posix()}/"):
+            reason = reason.replace(root, "")
+        reason = re.sub(r"(?<![\w.:/\\])(?:[A-Za-z]:)?[/\\]+(?:[^\s:;,'\"/\\]+[/\\]+)+", "", reason)  # the audit ships: where files lie on this machine is private
         log_check(ws, name, 2, f"could not run: {reason}".split("\n")[0], plugin)
         raise
     log_check(ws, name, 0 if ok else 1, "; ".join(text.split("\n")[:lines]), plugin)
